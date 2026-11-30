@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       host: "127.0.0.1",
       proxy: { "/api": { target: `http://127.0.0.1:${djangoPort}`, changeOrigin: false } },
-      fs: { allow: [path.resolve(import.meta.dirname, "..")] }, // includes ../shared
+      fs: { allow: [import.meta.dirname, path.resolve(import.meta.dirname, "../shared")] },
     },
     test: {
       globals: true,
