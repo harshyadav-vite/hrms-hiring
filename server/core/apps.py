@@ -10,3 +10,7 @@ class CoreConfig(AppConfig):
         from core.logging import configure_logging
 
         configure_logging()
+        # Fail at startup, not on the first request, if any app declares permissions badly.
+        from core.permissions import registry
+
+        registry.reload()

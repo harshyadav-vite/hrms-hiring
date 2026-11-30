@@ -19,7 +19,7 @@ class IdempotencyRecord(models.Model):
         default=STATE_IN_PROGRESS,
     )
     status_code = models.PositiveSmallIntegerField(null=True, blank=True)
-    response_body = models.JSONField(null=True, blank=True)
+    response_body = models.TextField(null=True, blank=True)  # exact bytes of the first response
     content_type = models.CharField(max_length=100, blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
