@@ -1,18 +1,26 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
+import { useAuthStore } from "@/shared/auth/authStore";
+import { ApiRequestError, normalizeError } from "./errors";
 
-// The ONLY axios instance in the app (ESLint forbids importing axios elsewhere). U02 completes the
-// auth header, 401 refresh handling and error normalisation (CONTRACTS section 9.2).
+// The ONLY axios instance in the app (ESLint forbids importing axios elsewhere). CONTRACTS 9.2.
 
 declare module "axios" {
   interface AxiosRequestConfig {
-    /** Reuse one key for a manual retry of the same user intent. */
+    /** One key per user intent; reused on a manual retry (useIdempotentMutation does this). */
     idempotencyKey?: string;
+    /** Do not attach the bearer token and do not try a silent refresh on 401 (the refresh call itself). */
+    skipAuthRefresh?: boolean;
+    /** A 401 here is an answer, not a reason to sign the user out (bootstrap, login). */
+    silentAuthFailure?: boolean;
+    /** Internal: this request was already replayed once after a refresh. */
+    _retried?: boolean;
   }
 }
 
 export const api: AxiosInstance = axios.create({
   baseURL: "/api/v1",
   withCredentials: true,
+  timeout: 60_000,
 });
 
 /** cpath("vdtc", "/jobs") -> "/c/vdtc/jobs" */
@@ -27,12 +35,84 @@ export function newIdempotencyKey(): string {
 
 const WRITE_METHODS = new Set(["post", "put", "patch", "delete"]);
 
+/** Request interceptor part 1: the Idempotency-Key header on every write. */
 export function addIdempotencyKey(config: InternalAxiosRequestConfig): InternalAxiosRequestConfig {
   const method = (config.method ?? "get").toLowerCase();
   if (WRITE_METHODS.has(method)) {
-    config.headers.set("Idempotency-Key", config.idempotencyKey ?? newIdempotencyKey());
+    // Stored on the config so a replay after a token refresh sends the very same key.
+    config.idempotencyKey ??= newIdempotencyKey();
+    config.headers.set("Idempotency-Key", config.idempotencyKey);
   }
   return config;
 }
 
+/** Request interceptor part 2: bearer token from the auth store. */
+function addBearer(config: InternalAxiosRequestConfig): InternalAxiosRequestConfig {
+  if (config.skipAuthRefresh) return config;
+  const token = useAuthStore.getState().accessToken;
+  if (token) config.headers.set("Authorization", `Bearer ${token}`);
+  else config.headers.delete("Authorization");
+  return config;
+}
+
 api.interceptors.request.use(addIdempotencyKey);
+api.interceptors.request.use(addBearer);
+
+interface TokenPair {
+  accessToken: string;
+  accessExpiresAt: string;
+  mustChangePassword?: boolean;
+}
+
+let refreshing: Promise<void> | null = null;
+
+/**
+ * Silent refresh. Single flight: every caller during a refresh shares one request, so five
+ * concurrent 401s cost one rotation (a second rotation with the old cookie would look like token theft).
+ */
+export function refreshSession(options: { silent?: boolean } = {}): Promise<void> {
+  refreshing ??= api
+    .post<TokenPair>("/auth/refresh", undefined, {
+      skipAuthRefresh: true,
+      silentAuthFailure: options.silent ?? false,
+    })
+    .then((res) => {
+      useAuthStore.getState().setToken(res.data.accessToken, res.data.accessExpiresAt);
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+/** Codes that mean the session is over: sign out and say why. */
+const SESSION_ENDED = new Set([
+  "TOKEN_REUSED",
+  "SESSION_EXPIRED",
+  "SESSION_IDLE",
+  "SESSION_REVOKED",
+  "REFRESH_INVALID",
+  "NOT_AUTHENTICATED",
+]);
+/** Codes a fresh access token can fix. */
+const TOKEN_REFRESHABLE = new Set(["TOKEN_EXPIRED", "TOKEN_INVALID"]);
+
+async function onResponseError(e: unknown): Promise<never> {
+  const error = normalizeError(e);
+
+  if (error.status === 401 && axios.isAxiosError(e) && e.config) {
+    const config = e.config;
+    if (TOKEN_REFRESHABLE.has(error.code) && !config.skipAuthRefresh && !config._retried) {
+      // If the refresh fails it rejects with its own ApiError (and has already ended the session).
+      await refreshSession();
+      config._retried = true;
+      return api.request(config);
+    }
+    if (SESSION_ENDED.has(error.code) && !config.silentAuthFailure) {
+      useAuthStore.getState().forceLogout(error.code);
+    }
+  }
+  throw new ApiRequestError(error);
+}
+
+api.interceptors.response.use((response) => response, onResponseError);
