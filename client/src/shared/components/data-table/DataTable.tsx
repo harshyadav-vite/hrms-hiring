@@ -1,5 +1,5 @@
 import Skeleton from "@mui/material/Skeleton";
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ListFilter, Search, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -11,15 +11,23 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { useParams } from "react-router";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useListQuery } from "@/shared/hooks/useListQuery";
 import { useUrlFilters } from "@/shared/hooks/useUrlFilters";
 import { cn } from "@/shared/utils/cn";
 import { formatNumber } from "@/shared/utils/format";
 import "./data-table.css";
+import { ColumnMenu } from "./ColumnMenu";
+import { ExportMenu } from "./ExportMenu";
+import type { ExportFormat, ExportRequest } from "./exportData";
+import { FilterChips } from "./FilterChips";
+import { buildChips, filterableColumns, type FilterChip } from "./filterModel";
+import { FilterPanel } from "./FilterPanel";
 import { Pagination } from "./Pagination";
 import { ariaSortFor, cycleSort, formatSort, parseSort } from "./sort";
 import type { ColumnDef, DataTableProps } from "./types";
+import { useColumnPrefs } from "./useColumnPrefs";
 
 const SKELETON_ROWS = 8;
 const INTERACTIVE = "a,button,input,select,textarea,label,[role='checkbox'],[data-no-row-open]";
@@ -59,11 +67,13 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     density = "compact",
     label,
     company,
+    exportScreen,
   } = props;
 
   const tableLabel = label ?? `${humanize(id)} list`;
   const url = useUrlFilters(id, defaultSort ? { defaultSort } : {});
   const searchRef = useRef<HTMLInputElement>(null);
+  const routeCompany = useParams().company;
 
   // ---- search: local text, pushed to the URL 300 ms after typing stops ----
   const [searchText, setSearchText] = useState(url.search);
@@ -99,10 +109,33 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   const firstLoad = query.isLoading && !query.data;
   const refetching = query.isFetching && !firstLoad;
 
-  const visibleColumns = useMemo<ColumnDef<Row>[]>(
-    () => columns.filter((c) => !c.hiddenByDefault),
-    [columns],
+  // ---- column control (show/hide, order, density; saved per grid) ----
+  const prefs = useColumnPrefs(id, columns, density);
+  const visibleColumns: ColumnDef<Row>[] = prefs.visible;
+
+  // ---- filters and chips ----
+  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null);
+  const hasFilterColumns = useMemo(() => filterableColumns(columns).length > 0, [columns]);
+  const labels = useRelationLabels(id);
+  const chips = useMemo(
+    () => buildChips(columns, url.filters, labels.get),
+    [columns, url.filters, labels.get],
   );
+  const removeChip = (chip: FilterChip) => url.setFilterMany(chip.patch);
+  const buildExport = (format: ExportFormat): ExportRequest => {
+    const { cursor: _c, pageSize: _p, ...view } = { ...url.params, ...fixedParams };
+    void _c;
+    void _p;
+    return {
+      endpoint,
+      scope,
+      company: company ?? routeCompany,
+      format,
+      columns: visibleColumns.filter((c) => c.exportable !== false).map((c) => c.key),
+      params: view,
+      screen: exportScreen ?? id,
+    };
+  };
 
   // ---- sorting ----
   const sortKeys = useMemo(() => parseSort(url.sort), [url.sort]);
@@ -182,7 +215,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   const headerId = useId();
 
   return (
-    <section className="dt-root" data-density={density} aria-labelledby={headerId}>
+    <section className="dt-root" data-density={prefs.density} aria-labelledby={headerId}>
       <h2 id={headerId} className="sr-only">
         {tableLabel}
       </h2>
@@ -207,9 +240,47 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             </button>
           )}
         </div>
+        {hasFilterColumns && (
+          <button
+            type="button"
+            className="dt-btn"
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(filterAnchor)}
+            onClick={(e) => setFilterAnchor(e.currentTarget)}
+          >
+            <ListFilter size={15} aria-hidden="true" />
+            Filters{chips.length > 0 ? ` (${chips.length})` : ""}
+          </button>
+        )}
         <div className="dt-toolbar-spacer" />
         {toolbarExtra}
+        <ColumnMenu prefs={prefs} />
+        {exportScreen && <ExportMenu build={buildExport} screen={exportScreen} />}
       </div>
+
+      <FilterChips
+        chips={chips}
+        search={url.search}
+        onRemoveChip={removeChip}
+        onClearSearch={() => {
+          setSearchText("");
+          url.setSearch("");
+        }}
+        onClearAll={clearAll}
+      />
+      <FilterPanel
+        anchor={filterAnchor}
+        onClose={() => setFilterAnchor(null)}
+        columns={columns}
+        values={url.filters}
+        scope={scope}
+        company={company ?? routeCompany}
+        labelOf={labels.get}
+        onApply={(patch, found) => {
+          labels.add(found);
+          url.setFilterMany(patch);
+        }}
+      />
 
       {/* The scroll container must be keyboard-reachable so wide tables can be scrolled (a11y guide 9). */}
       <div
@@ -235,7 +306,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             <strong>{hasFilters ? emptyMessage.noMatch : emptyMessage.noData}</strong>
             {hasFilters && (
               <button type="button" className="dt-btn" onClick={clearAll}>
-                Clear all
+                Clear all filters
               </button>
             )}
           </div>
@@ -308,6 +379,37 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
       </div>
     </section>
   );
+}
+
+const labelsKey = (id: string) => `dt:${id}:labels`;
+
+/** Remembers display names of relation filter values so chips can read "Department: Audit" after a reload. */
+function useRelationLabels(id: string) {
+  const [map, setMap] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(labelsKey(id));
+      const v: unknown = raw ? JSON.parse(raw) : {};
+      return typeof v === "object" && v !== null ? (v as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const add = useCallback(
+    (found: Record<string, string>) => {
+      setMap((cur) => {
+        const next = { ...cur, ...found };
+        try {
+          window.sessionStorage.setItem(labelsKey(id), JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    },
+    [id],
+  );
+  const get = useCallback((columnKey: string, value: string) => map[`${columnKey}:${value}`], [map]);
+  return { get, add };
 }
 
 function SortButton<Row>({
