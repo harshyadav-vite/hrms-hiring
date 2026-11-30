@@ -1,5 +1,7 @@
 from .base import *  # noqa: F403
 
+INSTALLED_APPS = [*INSTALLED_APPS, "core.tests"]  # noqa: F405  (test-only models)
+
 ENVIRONMENT = "test"
 IS_PROD = False
 DEBUG = False

@@ -5,6 +5,9 @@ extend-exclude = [".venv", "**/migrations/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "B", "UP", "DJ"]
+# DJ001: dedupe keys are nullable strings on purpose (partial unique index). DJ008: internal
+# bookkeeping models have no human-readable name.
+ignore = ["DJ001", "DJ008"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["config", "core", "apps"]

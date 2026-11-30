@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",  # ArrayField
     "rest_framework",
     "corsheaders",
     "django_celery_beat",
@@ -86,7 +87,7 @@ TEMPLATES = [
 
 APPEND_SLASH = False  # no trailing slashes anywhere (CONTRACTS section 2.1)
 
-# AUTH_USER_MODEL = "accounts.User"  (enabled in C2 together with the model)
+AUTH_USER_MODEL = "accounts.User"
 
 DB_NAME = env_required("DB_NAME")
 DATABASES = {
@@ -100,10 +101,13 @@ DATABASES = {
         "TEST": {"NAME": f"test_{DB_NAME}"},
     }
 }
-# Our own models use UUIDv7 primary keys (core.base_models.BaseModel); the few that do not (internal
-# bookkeeping tables) get BigAutoField. Third-party apps pin their own default_auto_field in their
-# AppConfig, so their migrations are unaffected. One value everywhere, no per-app surprises.
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Settled (U00 follow-up): the project-wide default stays Django's legacy AutoField because
+# third-party
+# apps (django-celery-beat) ship migrations for it and would otherwise want a new migration. Every
+# domain model uses a UUIDv7 primary key (core.base_models.BaseModel); the few bookkeeping tables
+# without one (Sequence, IdempotencyRecord, ...) get BigAutoField from their own AppConfig
+# (`default_auto_field`), which every apps/<x>/apps.py and core/apps.py sets explicitly.
+DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 
 LANGUAGE_CODE = "en-in"
 USE_TZ = True

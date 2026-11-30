@@ -221,4 +221,8 @@ def test_camel_case_settings_contract(settings):
             "params", "value"} == set(settings.JSON_UNDERSCOREIZE["ignore_fields"])  # fmt: skip
     assert settings.USE_TZ and settings.TIME_ZONE == "Asia/Kolkata"
     assert settings.CELERY_TIMEZONE == "Asia/Kolkata"
-    assert settings.DEFAULT_AUTO_FIELD == "django.db.models.BigAutoField"
+    assert settings.DEFAULT_AUTO_FIELD == "django.db.models.AutoField"
+    from django.apps import apps
+
+    for label in ("core", "accounts", "companies", "masters", "notifications"):
+        assert apps.get_app_config(label).default_auto_field == "django.db.models.BigAutoField"
