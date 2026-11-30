@@ -35,7 +35,8 @@ export interface BulkAction<Row> {
   confirm(count: number): string;
   disabledReason?(rows: Row[]): string | null;
   sendsEmailType?: EmailType;
-  run?(sel: Selection): Promise<BulkResult>;
+  /** `opts.idempotencyKey` is stable across a manual retry of the same action; pass it as `idempotencyKey` to the api call. */
+  run?(sel: Selection, opts?: { idempotencyKey: string }): Promise<BulkResult>;
   Dialog?: ComponentType<{
     selection: Selection;
     rows: Row[];

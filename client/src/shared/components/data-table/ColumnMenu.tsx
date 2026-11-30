@@ -27,7 +27,7 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } } }}
+        slotProps={{ paper: { className: "dt-theme", role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } } }}
       >
         <div className="dt-panel">
           <h3 id={headingId} style={{ margin: 0, fontSize: 14 }}>

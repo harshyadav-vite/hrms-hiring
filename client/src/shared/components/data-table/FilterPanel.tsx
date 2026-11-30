@@ -84,7 +84,7 @@ export function FilterPanel<Row>({ anchor, onClose, columns, values, scope, comp
       anchorEl={anchor}
       onClose={onClose}
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      slotProps={{ paper: { role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } } }}
+      slotProps={{ paper: { className: "dt-theme", role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } } }}
     >
       <form
         className="dt-panel"

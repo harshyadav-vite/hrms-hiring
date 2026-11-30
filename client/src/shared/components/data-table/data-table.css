@@ -1,6 +1,7 @@
 /* DataTable styles. Colours come from the theme tokens (--ink-*, --line, --surface*, --brand, --focus);
    the fallbacks keep the grid readable before the theme is mounted (WCAG AA on white). */
-.dt-root {
+.dt-root,
+.dt-theme {
   --dt-ink-1: var(--ink-1, #1b2230);
   --dt-ink-2: var(--ink-2, #3a4458);
   --dt-ink-3: var(--ink-3, #566074);
@@ -12,7 +13,8 @@
   --dt-hover: color-mix(in srgb, var(--dt-brand) 6%, var(--dt-surface));
   --dt-selected: color-mix(in srgb, var(--dt-brand) 11%, var(--dt-surface));
   --dt-row-h: var(--row-h-compact, 32px);
-
+}
+.dt-root {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -117,7 +119,8 @@
   text-decoration: underline;
   padding: 0 6px;
 }
-.dt-root :focus-visible {
+.dt-root :focus-visible,
+.dt-theme :focus-visible {
   outline: 2px solid var(--dt-focus);
   outline-offset: 1px;
 }

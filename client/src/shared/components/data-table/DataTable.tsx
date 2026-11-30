@@ -11,13 +11,19 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
+import { toast } from "sonner";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useListQuery } from "@/shared/hooks/useListQuery";
+import { useRowSelection } from "@/shared/hooks/useRowSelection";
 import { useUrlFilters } from "@/shared/hooks/useUrlFilters";
 import { cn } from "@/shared/utils/cn";
 import { formatNumber } from "@/shared/utils/format";
 import "./data-table.css";
+import { BulkActionBar } from "../bulk/BulkActionBar";
+import { BulkResultDialog } from "../bulk/BulkResultDialog";
+import type { BulkResult } from "../bulk/types";
 import { ColumnMenu } from "./ColumnMenu";
 import { ExportMenu } from "./ExportMenu";
 import type { ExportFormat, ExportRequest } from "./exportData";
@@ -68,6 +74,9 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     label,
     company,
     exportScreen,
+    selectable = false,
+    bulkActions,
+    getRowLabel,
   } = props;
 
   const tableLabel = label ?? `${humanize(id)} list`;
@@ -144,6 +153,40 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     [sortKeys, url],
   );
 
+  // ---- selection and bulk actions ----
+  const queryClient = useQueryClient();
+  const filterParams = useMemo(() => {
+    const f: Record<string, string> = { ...url.filters, ...fixedParams };
+    if (url.search) f.search = url.search;
+    return f;
+  }, [url.filters, url.search, fixedParams]);
+  const sel = useRowSelection<Row>(getRowId, { filter: filterParams, total: count ?? 0 });
+  const [result, setResult] = useState<{ result: BulkResult; label: string } | null>(null);
+
+  // A different filter means a different set of rows: drop the selection and say so.
+  const filterSig = JSON.stringify(filterParams);
+  const prevSig = useRef(filterSig);
+  const { clear: clearSelection } = sel;
+  const hadSelection = sel.count > 0;
+  useEffect(() => {
+    if (prevSig.current === filterSig) return;
+    prevSig.current = filterSig;
+    if (hadSelection) {
+      clearSelection();
+      toast.message("Selection cleared because the filters changed.");
+    }
+  }, [filterSig, hadSelection, clearSelection]);
+
+  const pageRows = rows;
+  const pageState = sel.pageState(pageRows);
+  const checkAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (checkAllRef.current) checkAllRef.current.indeterminate = pageState === "some";
+  }, [pageState]);
+  const rowLabel = (r: Row) => getRowLabel?.(r) ?? `Select row ${getRowId(r)}`;
+  const showSelectAllMatching =
+    selectable && pageState === "all" && !sel.allMatching && count !== undefined && count > pageRows.length;
+
   // ---- row focus and keyboard (roving tabindex) ----
   const [focusIdx, setFocusIdx] = useState(0);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
@@ -178,6 +221,12 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
         if (onRow) {
           e.preventDefault();
           focusRowAt(rows.length - 1);
+        }
+        break;
+      case " ":
+        if (onRow && selectable) {
+          e.preventDefault();
+          sel.toggle(row);
         }
         break;
       case "Enter":
@@ -283,6 +332,38 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
       />
 
       {/* The scroll container must be keyboard-reachable so wide tables can be scrolled (a11y guide 9). */}
+      {selectable && sel.selection && (
+        <BulkActionBar<Row>
+          selection={sel.selection}
+          rows={sel.rows}
+          actions={bulkActions ?? []}
+          company={company ?? routeCompany}
+          allMatching={sel.allMatching}
+          onClear={sel.clear}
+          onResult={(r, action) => {
+            setResult({ result: r, label: action.label });
+            void queryClient.invalidateQueries({ queryKey: [endpoint] });
+            sel.clear();
+          }}
+        />
+      )}
+      {showSelectAllMatching && (
+        <div className="dt-selectall" role="status">
+          All {formatNumber(pageRows.length)} rows on this page are selected.{" "}
+          <button type="button" className="dt-btn dt-btn--link" onClick={sel.selectAllMatching}>
+            Select all {formatNumber(count ?? 0)} matching
+          </button>
+        </div>
+      )}
+      {sel.allMatching && (
+        <div className="dt-selectall" role="status">
+          All {formatNumber(count ?? 0)} rows matching the filters are selected.{" "}
+          <button type="button" className="dt-btn dt-btn--link" onClick={sel.clear}>
+            Clear selection
+          </button>
+        </div>
+      )}
+
       <div
         className="dt-scroll"
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -311,10 +392,27 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             )}
           </div>
         ) : (
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- grid: arrow-key row model (a11y guide 9)
-          <table className="dt-table" role="grid" aria-label={tableLabel} aria-colcount={visibleColumns.length}>
+          <table
+            className="dt-table"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- grid: arrow-key row model (a11y guide 9)
+            role="grid"
+            aria-label={tableLabel}
+            aria-colcount={visibleColumns.length + (selectable ? 1 : 0)}
+            aria-multiselectable={selectable || undefined}
+          >
             <thead>
               <tr>
+                {selectable && (
+                  <th scope="col" className="dt-col-select">
+                    <input
+                      ref={checkAllRef}
+                      type="checkbox"
+                      aria-label="Select all rows on this page"
+                      checked={pageState === "all"}
+                      onChange={() => sel.togglePage(pageRows)}
+                    />
+                  </th>
+                )}
                 {visibleColumns.map((c) => (
                   <th
                     key={c.key}
@@ -346,7 +444,19 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
                     onFocus={() => setFocusIdx(i)}
                     onClick={(e) => onRowClick(e, row)}
                     onKeyDown={(e) => onRowKeyDown(e, row, i)}
+                    aria-selected={selectable ? sel.isSelected(rid) || sel.allMatching : undefined}
                   >
+                    {selectable && (
+                      <td className="dt-col-select" data-no-row-open>
+                        <input
+                          type="checkbox"
+                          aria-label={rowLabel(row)}
+                          checked={sel.isSelected(rid) || sel.allMatching}
+                          onChange={() => sel.toggle(row)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      </td>
+                    )}
                     {visibleColumns.map((c) => (
                       <td
                         key={c.key}
@@ -377,6 +487,9 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
       <div role="status" aria-live="polite" className="sr-only">
         {statusText}
       </div>
+      {result && (
+        <BulkResultDialog result={result.result} actionLabel={result.label} onClose={() => setResult(null)} />
+      )}
     </section>
   );
 }
