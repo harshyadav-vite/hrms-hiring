@@ -8,3 +8,5 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 MAIL_TRANSPORT = "locmem"
+LOG_FILE_DIR = ""  # tests never write log files
+BROWSER_ORIGIN_GUARD = False

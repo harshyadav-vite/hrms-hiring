@@ -60,11 +60,15 @@ INSTALLED_APPS = [
 ]
 # drf_spectacular is added in dev.py only (C16).
 
+# Order is part of the contract (CONTRACTS section 4.21). Later checkpoints insert the CORS, browser
+# origin guard and audit middleware at the marked places.
 MIDDLEWARE = [
-    "corsheaders.middleware.CorsMiddleware",
+    "core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.AccessLogMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -82,7 +86,7 @@ TEMPLATES = [
 
 APPEND_SLASH = False  # no trailing slashes anywhere (CONTRACTS section 2.1)
 
-# U01: AUTH_USER_MODEL  (accounts.User is created by U01; set it there, not before the model exists)
+# AUTH_USER_MODEL = "accounts.User"  (enabled in C2 together with the model)
 
 DB_NAME = env_required("DB_NAME")
 DATABASES = {
@@ -96,9 +100,10 @@ DATABASES = {
         "TEST": {"NAME": f"test_{DB_NAME}"},
     }
 }
-# Third-party apps (django-celery-beat) ship migrations for AutoField; our own models use UUID PKs
-# (core.base_models) and our app configs set BigAutoField explicitly.
-DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
+# Our own models use UUIDv7 primary keys (core.base_models.BaseModel); the few that do not (internal
+# bookkeeping tables) get BigAutoField. Third-party apps pin their own default_auto_field in their
+# AppConfig, so their migrations are unaffected. One value everywhere, no per-app surprises.
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LANGUAGE_CODE = "en-in"
 USE_TZ = True
@@ -126,9 +131,11 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = FILE_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["djangorestframework_camel_case.render.CamelCaseJSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["djangorestframework_camel_case.parser.CamelCaseJSONParser"],
-    "DEFAULT_AUTHENTICATION_CLASSES": [],  # U01: core.auth.JWTAuthentication
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],  # U01 tightens
+    "DEFAULT_AUTHENTICATION_CLASSES": [],  # C3: core.auth.JWTAuthentication
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "EXCEPTION_HANDLER": "core.errors.handler.problem_exception_handler",
     "UNAUTHENTICATED_USER": None,
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
 JSON_UNDERSCOREIZE = {
     "no_underscore_before_number": True,
@@ -145,7 +152,12 @@ JSON_UNDERSCOREIZE = {
     ),
 }
 
+# Refresh-cookie Secure flag (U04 reads it); True only in prod.py (B07).
+AUTH_COOKIE_SECURE = False
+
 # --- CORS ----------------------------------------------------------------------------------------
+# Staff paths allow only PUBLIC_URL; public paths allow the union of the companies' allowed origins
+# (core.middleware, C09). CORS_ALLOWED_ORIGINS is an extra static list; prod requires it explicitly.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", PUBLIC_URL)
 CORS_ALLOW_CREDENTIALS = True
 
