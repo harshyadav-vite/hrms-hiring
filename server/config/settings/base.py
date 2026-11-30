@@ -96,7 +96,9 @@ DATABASES = {
         "TEST": {"NAME": f"test_{DB_NAME}"},
     }
 }
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Third-party apps (django-celery-beat) ship migrations for AutoField; our own models use UUID PKs
+# (core.base_models) and our app configs set BigAutoField explicitly.
+DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 
 LANGUAGE_CODE = "en-in"
 USE_TZ = True
