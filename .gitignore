@@ -29,3 +29,8 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# HRMS additions (U00)
+.mail/
+.worktrees/
+server/.venv/

@@ -1,0 +1,113 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "**/migrations/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP", "DJ"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "core", "apps"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+testpaths = ["tests", "apps", "core"]
+addopts = "--strict-markers"
+markers = [
+    "libreoffice: needs the LibreOffice binary (SOFFICE_PATH)",
+    "slow: slow test",
+]
+
+[tool.importlinter]
+root_packages = ["apps", "core", "config"]
+include_external_packages = false
+
+# Starter contract: no app imports another app's views, serializers, urls or tasks. An app may of
+# course import its own (ignore_imports lists the own-app edges). U01 completes the set per
+# CONTRACTS section 0.5.
+[[tool.importlinter.contracts]]
+name = "Apps do not import other apps' views, serializers, urls or tasks"
+type = "forbidden"
+source_modules = ["apps.*"]
+forbidden_modules = ["apps.*.views", "apps.*.serializers", "apps.*.urls", "apps.*.tasks"]
+allow_indirect_imports = true
+unmatched_ignore_imports_alerting = "none"
+ignore_imports = [
+    "apps.accounts.** -> apps.accounts.views",
+    "apps.accounts.** -> apps.accounts.serializers",
+    "apps.accounts.** -> apps.accounts.urls",
+    "apps.accounts.** -> apps.accounts.tasks",
+    "apps.companies.** -> apps.companies.views",
+    "apps.companies.** -> apps.companies.serializers",
+    "apps.companies.** -> apps.companies.urls",
+    "apps.companies.** -> apps.companies.tasks",
+    "apps.masters.** -> apps.masters.views",
+    "apps.masters.** -> apps.masters.serializers",
+    "apps.masters.** -> apps.masters.urls",
+    "apps.masters.** -> apps.masters.tasks",
+    "apps.notifications.** -> apps.notifications.views",
+    "apps.notifications.** -> apps.notifications.serializers",
+    "apps.notifications.** -> apps.notifications.urls",
+    "apps.notifications.** -> apps.notifications.tasks",
+    "apps.messaging.** -> apps.messaging.views",
+    "apps.messaging.** -> apps.messaging.serializers",
+    "apps.messaging.** -> apps.messaging.urls",
+    "apps.messaging.** -> apps.messaging.tasks",
+    "apps.requisitions.** -> apps.requisitions.views",
+    "apps.requisitions.** -> apps.requisitions.serializers",
+    "apps.requisitions.** -> apps.requisitions.urls",
+    "apps.requisitions.** -> apps.requisitions.tasks",
+    "apps.jobs.** -> apps.jobs.views",
+    "apps.jobs.** -> apps.jobs.serializers",
+    "apps.jobs.** -> apps.jobs.urls",
+    "apps.jobs.** -> apps.jobs.tasks",
+    "apps.forms.** -> apps.forms.views",
+    "apps.forms.** -> apps.forms.serializers",
+    "apps.forms.** -> apps.forms.urls",
+    "apps.forms.** -> apps.forms.tasks",
+    "apps.assessments.** -> apps.assessments.views",
+    "apps.assessments.** -> apps.assessments.serializers",
+    "apps.assessments.** -> apps.assessments.urls",
+    "apps.assessments.** -> apps.assessments.tasks",
+    "apps.candidates.** -> apps.candidates.views",
+    "apps.candidates.** -> apps.candidates.serializers",
+    "apps.candidates.** -> apps.candidates.urls",
+    "apps.candidates.** -> apps.candidates.tasks",
+    "apps.applications.** -> apps.applications.views",
+    "apps.applications.** -> apps.applications.serializers",
+    "apps.applications.** -> apps.applications.urls",
+    "apps.applications.** -> apps.applications.tasks",
+    "apps.stages.** -> apps.stages.views",
+    "apps.stages.** -> apps.stages.serializers",
+    "apps.stages.** -> apps.stages.urls",
+    "apps.stages.** -> apps.stages.tasks",
+    "apps.interviews.** -> apps.interviews.views",
+    "apps.interviews.** -> apps.interviews.serializers",
+    "apps.interviews.** -> apps.interviews.urls",
+    "apps.interviews.** -> apps.interviews.tasks",
+    "apps.documents.** -> apps.documents.views",
+    "apps.documents.** -> apps.documents.serializers",
+    "apps.documents.** -> apps.documents.urls",
+    "apps.documents.** -> apps.documents.tasks",
+    "apps.offers.** -> apps.offers.views",
+    "apps.offers.** -> apps.offers.serializers",
+    "apps.offers.** -> apps.offers.urls",
+    "apps.offers.** -> apps.offers.tasks",
+    "apps.blacklist.** -> apps.blacklist.views",
+    "apps.blacklist.** -> apps.blacklist.serializers",
+    "apps.blacklist.** -> apps.blacklist.urls",
+    "apps.blacklist.** -> apps.blacklist.tasks",
+    "apps.search.** -> apps.search.views",
+    "apps.search.** -> apps.search.serializers",
+    "apps.search.** -> apps.search.urls",
+    "apps.search.** -> apps.search.tasks",
+    "apps.printing.** -> apps.printing.views",
+    "apps.printing.** -> apps.printing.serializers",
+    "apps.printing.** -> apps.printing.urls",
+    "apps.printing.** -> apps.printing.tasks",
+    "apps.ops.** -> apps.ops.views",
+    "apps.ops.** -> apps.ops.serializers",
+    "apps.ops.** -> apps.ops.urls",
+    "apps.ops.** -> apps.ops.tasks",
+]
