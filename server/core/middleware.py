@@ -60,3 +60,39 @@ class AccessLogMiddleware:
             ip=client_ip(request),
         )
         return response
+
+
+class AuditSafetyNetMiddleware:
+    """Innermost middleware: a successful write that recorded no event gets an ``api.mutation``
+    event, so no change is ever missing from the log even if a service forgot to record one."""
+
+    WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from core import events
+
+        token = events.event_recorded.set(False)
+        try:
+            response = self.get_response(request)
+            if (
+                request.method in self.WRITE_METHODS
+                and 200 <= response.status_code < 400
+                and request.path.startswith("/api/")
+                and not events.event_recorded.get()
+                and response.get("Idempotent-Replay") != "true"
+            ):
+                events.record_event(
+                    event_type="api.mutation",
+                    request=request,
+                    payload={
+                        "method": request.method,
+                        "path": sanitize_path(request.path),
+                        "status": response.status_code,
+                    },
+                )
+            return response
+        finally:
+            events.event_recorded.reset(token)

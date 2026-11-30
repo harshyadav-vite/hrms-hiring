@@ -64,7 +64,7 @@ class CompanyOwned(models.Model):
 # --- snapshots and diffs ---
 
 
-def _json_safe(value: Any) -> Any:
+def json_safe(value: Any) -> Any:
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, uuid.UUID):
@@ -78,10 +78,10 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, (bytes, memoryview)):
         return "[binary]"
     if isinstance(value, (list, tuple, set, frozenset)):
-        items = [_json_safe(v) for v in value]
+        items = [json_safe(v) for v in value]
         return sorted(items, key=str) if isinstance(value, (set, frozenset)) else items
     if isinstance(value, dict):
-        return {str(k): _json_safe(v) for k, v in value.items()}
+        return {str(k): json_safe(v) for k, v in value.items()}
     return str(value)
 
 
@@ -92,7 +92,7 @@ def snapshot(instance: models.Model, fields: Iterable[str]) -> dict:
         try:
             field = instance._meta.get_field(name)
         except Exception:  # noqa: BLE001 - properties and annotations
-            out[name] = _json_safe(getattr(instance, name, None))
+            out[name] = json_safe(getattr(instance, name, None))
             continue
         if field.many_to_many:
             out[name] = (
@@ -101,9 +101,9 @@ def snapshot(instance: models.Model, fields: Iterable[str]) -> dict:
                 else []
             )
         elif field.is_relation and field.many_to_one:
-            out[name] = _json_safe(getattr(instance, field.attname))
+            out[name] = json_safe(getattr(instance, field.attname))
         else:
-            out[name] = _json_safe(getattr(instance, name))
+            out[name] = json_safe(getattr(instance, name))
     return out
 
 
