@@ -138,6 +138,27 @@ describe("Requisitions grid", () => {
     expect(await screen.findByRole("button", { name: "New requisition" })).toBeInTheDocument();
   });
 
+  it("puts Import and Download template beside New requisition, for people who may create", async () => {
+    mockLists([req()]);
+    const user = userEvent.setup();
+    const { unmount } = setupGrid(["requisitions.view"]);
+    await screen.findByText("Audit Associate");
+    expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download template" })).not.toBeInTheDocument();
+    unmount();
+    server.use(
+      http.get("*/api/v1/c/vdtc/imports/requisitions/schema", () =>
+        HttpResponse.json({ entity: "requisitions", columns: [], maxRows: 5000 }),
+      ),
+    );
+    setupGrid(["requisitions.view", "requisitions.create"]);
+    const importButton = await screen.findByRole("button", { name: "Import" });
+    expect(screen.getByRole("button", { name: "Download template" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New requisition" })).toBeInTheDocument();
+    await user.click(importButton);
+    expect(await screen.findByRole("dialog", { name: /Import requisitions/ })).toBeInTheDocument();
+  });
+
   it("shows bulk approve and return only with the approve key", async () => {
     mockLists([req()]);
     const user = userEvent.setup();

@@ -1,15 +1,18 @@
 import { Button } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   bulkApproveRequisitions,
   REQUISITIONS_ENDPOINT,
+  requisitionKeys,
   type Requisition,
 } from "@/api/hooks/requisitions";
 import { useCurrentCompany, usePermission } from "@/shared/auth";
 import { selectionBody } from "@/shared/components/bulk/types";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
 import { Icon, NotFoundPage } from "@/shared/components/feedback";
+import { ImportButton, TemplateDownloadLink } from "@/shared/components/import";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDate, formatDateTime, formatINR, formatNumber } from "@/shared/utils/format";
 import { REASON_LABEL, STATE_OPTIONS, StateChip } from "../chips";
@@ -119,6 +122,11 @@ export default function RequisitionsPage() {
   const canCreate = usePermission("requisitions.create");
   const canApprove = usePermission("requisitions.approve");
   const [creating, setCreating] = useState(false);
+  const qc = useQueryClient();
+  const refresh = useCallback(
+    () => void qc.invalidateQueries({ queryKey: requisitionKeys.all(company ?? "") }),
+    [qc, company],
+  );
 
   const bulkActions = useMemo<BulkAction<Requisition>[]>(() => {
     if (!canApprove || !company) return [];
@@ -157,6 +165,12 @@ export default function RequisitionsPage() {
         actions={
           canCreate ? (
             <div className="flex flex-wrap items-center gap-2">
+              <TemplateDownloadLink entity="requisitions" />
+              <ImportButton
+                entity="requisitions"
+                title="Import requisitions"
+                onCommitted={refresh}
+              />
               <Button
                 variant="contained"
                 startIcon={<Icon name="Plus" size={15} decorative />}
