@@ -162,6 +162,9 @@ JSON_UNDERSCOREIZE = {
         "value",
     ),
 }
+# djangorestframework-camel-case reads only JSON_CAMEL_CASE; without this the fields above were
+# underscoreized on input (e.g. brandTokens.headingFont arrived as heading_font).
+JSON_CAMEL_CASE = {"JSON_UNDERSCOREIZE": JSON_UNDERSCOREIZE}
 
 # Refresh-cookie Secure flag (U04 reads it); True only in prod.py (B07).
 AUTH_COOKIE_SECURE = False
