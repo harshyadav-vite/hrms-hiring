@@ -33,10 +33,10 @@ include_external_packages = false
 # course import its own (ignore_imports lists the own-app edges). U01 completes the set per
 # CONTRACTS section 0.5.
 [[tool.importlinter.contracts]]
-name = "Apps do not import other apps' views, serializers, urls or tasks"
+name = "Apps import other apps only through models, selectors, scoping, kernel and services"
 type = "forbidden"
 source_modules = ["apps.*"]
-forbidden_modules = ["apps.*.views", "apps.*.serializers", "apps.*.urls", "apps.*.tasks"]
+forbidden_modules = ["apps.*.views", "apps.*.serializers", "apps.*.urls", "apps.*.tasks", "apps.*.schedules", "apps.*.imports", "apps.*.registrations", "apps.*.permissions", "apps.*.events"]
 allow_indirect_imports = true
 unmatched_ignore_imports_alerting = "none"
 ignore_imports = [
@@ -116,4 +116,130 @@ ignore_imports = [
     "apps.ops.** -> apps.ops.serializers",
     "apps.ops.** -> apps.ops.urls",
     "apps.ops.** -> apps.ops.tasks",
+    "apps.accounts.** -> apps.accounts.schedules",
+    "apps.accounts.** -> apps.accounts.imports",
+    "apps.accounts.** -> apps.accounts.registrations",
+    "apps.accounts.** -> apps.accounts.permissions",
+    "apps.accounts.** -> apps.accounts.events",
+    "apps.companies.** -> apps.companies.schedules",
+    "apps.companies.** -> apps.companies.imports",
+    "apps.companies.** -> apps.companies.registrations",
+    "apps.companies.** -> apps.companies.permissions",
+    "apps.companies.** -> apps.companies.events",
+    "apps.masters.** -> apps.masters.schedules",
+    "apps.masters.** -> apps.masters.imports",
+    "apps.masters.** -> apps.masters.registrations",
+    "apps.masters.** -> apps.masters.permissions",
+    "apps.masters.** -> apps.masters.events",
+    "apps.notifications.** -> apps.notifications.schedules",
+    "apps.notifications.** -> apps.notifications.imports",
+    "apps.notifications.** -> apps.notifications.registrations",
+    "apps.notifications.** -> apps.notifications.permissions",
+    "apps.notifications.** -> apps.notifications.events",
+    "apps.messaging.** -> apps.messaging.schedules",
+    "apps.messaging.** -> apps.messaging.imports",
+    "apps.messaging.** -> apps.messaging.registrations",
+    "apps.messaging.** -> apps.messaging.permissions",
+    "apps.messaging.** -> apps.messaging.events",
+    "apps.requisitions.** -> apps.requisitions.schedules",
+    "apps.requisitions.** -> apps.requisitions.imports",
+    "apps.requisitions.** -> apps.requisitions.registrations",
+    "apps.requisitions.** -> apps.requisitions.permissions",
+    "apps.requisitions.** -> apps.requisitions.events",
+    "apps.jobs.** -> apps.jobs.schedules",
+    "apps.jobs.** -> apps.jobs.imports",
+    "apps.jobs.** -> apps.jobs.registrations",
+    "apps.jobs.** -> apps.jobs.permissions",
+    "apps.jobs.** -> apps.jobs.events",
+    "apps.forms.** -> apps.forms.schedules",
+    "apps.forms.** -> apps.forms.imports",
+    "apps.forms.** -> apps.forms.registrations",
+    "apps.forms.** -> apps.forms.permissions",
+    "apps.forms.** -> apps.forms.events",
+    "apps.assessments.** -> apps.assessments.schedules",
+    "apps.assessments.** -> apps.assessments.imports",
+    "apps.assessments.** -> apps.assessments.registrations",
+    "apps.assessments.** -> apps.assessments.permissions",
+    "apps.assessments.** -> apps.assessments.events",
+    "apps.candidates.** -> apps.candidates.schedules",
+    "apps.candidates.** -> apps.candidates.imports",
+    "apps.candidates.** -> apps.candidates.registrations",
+    "apps.candidates.** -> apps.candidates.permissions",
+    "apps.candidates.** -> apps.candidates.events",
+    "apps.applications.** -> apps.applications.schedules",
+    "apps.applications.** -> apps.applications.imports",
+    "apps.applications.** -> apps.applications.registrations",
+    "apps.applications.** -> apps.applications.permissions",
+    "apps.applications.** -> apps.applications.events",
+    "apps.stages.** -> apps.stages.schedules",
+    "apps.stages.** -> apps.stages.imports",
+    "apps.stages.** -> apps.stages.registrations",
+    "apps.stages.** -> apps.stages.permissions",
+    "apps.stages.** -> apps.stages.events",
+    "apps.interviews.** -> apps.interviews.schedules",
+    "apps.interviews.** -> apps.interviews.imports",
+    "apps.interviews.** -> apps.interviews.registrations",
+    "apps.interviews.** -> apps.interviews.permissions",
+    "apps.interviews.** -> apps.interviews.events",
+    "apps.documents.** -> apps.documents.schedules",
+    "apps.documents.** -> apps.documents.imports",
+    "apps.documents.** -> apps.documents.registrations",
+    "apps.documents.** -> apps.documents.permissions",
+    "apps.documents.** -> apps.documents.events",
+    "apps.offers.** -> apps.offers.schedules",
+    "apps.offers.** -> apps.offers.imports",
+    "apps.offers.** -> apps.offers.registrations",
+    "apps.offers.** -> apps.offers.permissions",
+    "apps.offers.** -> apps.offers.events",
+    "apps.blacklist.** -> apps.blacklist.schedules",
+    "apps.blacklist.** -> apps.blacklist.imports",
+    "apps.blacklist.** -> apps.blacklist.registrations",
+    "apps.blacklist.** -> apps.blacklist.permissions",
+    "apps.blacklist.** -> apps.blacklist.events",
+    "apps.search.** -> apps.search.schedules",
+    "apps.search.** -> apps.search.imports",
+    "apps.search.** -> apps.search.registrations",
+    "apps.search.** -> apps.search.permissions",
+    "apps.search.** -> apps.search.events",
+    "apps.printing.** -> apps.printing.schedules",
+    "apps.printing.** -> apps.printing.imports",
+    "apps.printing.** -> apps.printing.registrations",
+    "apps.printing.** -> apps.printing.permissions",
+    "apps.printing.** -> apps.printing.events",
+    "apps.ops.** -> apps.ops.schedules",
+    "apps.ops.** -> apps.ops.imports",
+    "apps.ops.** -> apps.ops.registrations",
+    "apps.ops.** -> apps.ops.permissions",
+    "apps.ops.** -> apps.ops.events",
+]
+
+# CONTRACTS section 0.5 / ADR-U01-02: core knows only the tenant models. Anything else it needs from
+# an app arrives through a registry (core.registries), filled by that app's registrations.py. The
+# test harness may build departments; test modules may import anything.
+[[tool.importlinter.contracts]]
+name = "core imports only accounts.models and companies.models"
+type = "forbidden"
+source_modules = ["core"]
+forbidden_modules = ["apps"]
+allow_indirect_imports = true
+unmatched_ignore_imports_alerting = "none"
+ignore_imports = [
+    "core.** -> apps.accounts.models",
+    "core.** -> apps.companies.models",
+    "core.testing.** -> apps.masters.models",
+    "core.tests.** -> apps.**",
+]
+
+# Nothing in production code may depend on the test harness.
+[[tool.importlinter.contracts]]
+name = "Production code does not import test helpers"
+type = "forbidden"
+source_modules = ["apps", "config"]
+forbidden_modules = ["core.testing", "core.tests"]
+allow_indirect_imports = true
+unmatched_ignore_imports_alerting = "none"
+ignore_imports = [
+    "apps.**.tests.** -> core.testing.**",
+    "apps.**.tests.** -> core.tests.**",
+    "apps.**.factories -> core.testing.**",
 ]

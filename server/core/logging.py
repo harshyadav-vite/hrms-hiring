@@ -43,6 +43,7 @@ REDACT_KEYS = frozenset(
         "account_number",
         # Grid search text often holds phone numbers or emails (AS-42): never log or store it.
         "search",
+        "q",  # defence in depth: an older client or a hand-typed URL may still use ?q=
     }
 )
 

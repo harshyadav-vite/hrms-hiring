@@ -66,7 +66,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
+    "core.middleware.DynamicCorsMiddleware",
+    "core.middleware.BrowserOriginGuardMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.AccessLogMiddleware",
@@ -144,6 +145,8 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "core.errors.handler.problem_exception_handler",
     "UNAUTHENTICATED_USER": None,
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
+    # `?format=` belongs to the export endpoints (xlsx|csv), not to DRF content negotiation.
+    "URL_FORMAT_OVERRIDE": None,
 }
 JSON_UNDERSCOREIZE = {
     "no_underscore_before_number": True,
@@ -167,7 +170,13 @@ AUTH_COOKIE_SECURE = False
 # Staff paths allow only PUBLIC_URL; public paths allow the union of the companies' allowed origins
 # (core.middleware, C09). CORS_ALLOWED_ORIGINS is an extra static list; prod requires it explicitly.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", PUBLIC_URL)
-CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_CREDENTIALS = True  # DynamicCorsMiddleware grants it on staff paths only
+CORS_EXPOSE_HEADERS = ["X-Request-Id", "Idempotent-Replay", "Retry-After", "Content-Disposition"]
+CORS_ALLOW_HEADERS = [
+    "accept", "authorization", "content-type", "origin", "user-agent",
+    "idempotency-key", "x-apply-token", "x-hrms-background", "x-request-id",
+]  # fmt: skip
+CORS_PREFLIGHT_MAX_AGE = 600
 
 # --- Celery (CONTRACTS section 4.15; U01 completes) ----------------------------------------------
 CELERY_BROKER_URL = env_optional("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
@@ -217,8 +226,14 @@ CLAMAV_HOST = env_optional("CLAMAV_HOST")
 TECHNICAL_ADMIN_EMAIL = env_optional("TECHNICAL_ADMIN_EMAIL", "tech@vite.co.in")
 TECHNICAL_ADMIN_NAME = env_optional("TECHNICAL_ADMIN_NAME", "Technical Admin")
 TECHNICAL_ADMIN_INITIAL_PASSWORD = env_optional("TECHNICAL_ADMIN_INITIAL_PASSWORD")
+# Refresh and logout use the SameSite=Strict cookie: their Origin must always be the app's own.
+# Leave on; the test settings switch it off so API tests need not send an Origin header.
+COOKIE_ORIGIN_CHECK = env_bool("COOKIE_ORIGIN_CHECK", True)
 BROWSER_ORIGIN_GUARD = env_bool("BROWSER_ORIGIN_GUARD", False)
 BROWSER_GUARD_BYPASS_SECRET = env_optional("BROWSER_GUARD_BYPASS_SECRET")
 TRUSTED_PROXY_COUNT = env_int("TRUSTED_PROXY_COUNT", 0)
 DJANGO_PORT = env_int("DJANGO_PORT", 8000)
 VITE_PORT = env_int("VITE_PORT", 5173)
+
+# URL names follow the contract "<app>:<thing>-<action>" (CONTRACTS 2.1), which this check dislikes.
+SILENCED_SYSTEM_CHECKS = ["urls.W003"]

@@ -7,7 +7,7 @@ from django.utils import timezone
 from core.event_partitions import ensure_partitions
 from core.idempotency import RETENTION
 from core.jobs import hrms_task, tracked_job
-from core.models import IdempotencyRecord, RateCounter
+from core.models import IdempotencyRecord, JobRun, RateCounter
 
 
 @hrms_task(queue="beat", name="core.ensure_event_partitions")
@@ -31,6 +31,36 @@ def purge_idempotency() -> dict:
 def purge_ratecounters() -> dict:
     deleted, _ = RateCounter.objects.filter(expires_at__lt=timezone.now()).delete()
     return {"deleted": deleted}
+
+
+@hrms_task(queue="heavy", name="core.run_export", max_retries=2)
+def run_export(job_run_id: str) -> None:
+    """Build a large export in a worker: re-run the list view's ``build_rows`` as the requester."""
+    from django.http import QueryDict
+
+    from apps.companies.models import Company
+    from core.exporter import ExportColumn, load_view_class, store_export
+    from core.tenancy import build_context
+
+    run = JobRun.objects.select_related("triggered_by").get(pk=job_run_id)
+    if run.state != JobRun.STATE_RUNNING or run.counts.get("document_id"):
+        return  # already finished: running twice is a no-op
+    spec = run.counts
+    company = Company.objects.get(pk=spec["company_id"])
+    ctx = build_context(run.triggered_by, company, source="celery")
+    view = load_view_class(spec["view"])()
+    wanted = {c.key: c for c in view.columns}
+    columns: list[ExportColumn] = [wanted[k] for k in spec["columns"] if k in wanted]
+    rows = list(view.build_rows(ctx, QueryDict(spec["query"])))
+    store_export(rows=rows, columns=columns, screen=spec["screen"], ctx=ctx, run=run)
+
+
+@hrms_task(queue="heavy", name="core.run_bulk", max_retries=1)
+def run_bulk_task(job_run_id: str) -> None:
+    """Run a large bulk action (more than 500 rows) as the requester."""
+    from core.bulk import run_bulk_job
+
+    run_bulk_job(job_run_id)
 
 
 from core.messaging import tasks as _messaging_tasks  # noqa: E402,F401  (registers deliver and requeue)

@@ -15,3 +15,11 @@ class CoreConfig(AppConfig):
 
         registry.reload()
         import core.jobs  # noqa: F401  (connects the Celery signal handlers)
+        from core.exporter import register_export_access
+
+        register_export_access()
+
+        from django.conf import settings
+
+        if "drf_spectacular" in settings.INSTALLED_APPS:  # development only (C16)
+            import core.schema  # noqa: F401

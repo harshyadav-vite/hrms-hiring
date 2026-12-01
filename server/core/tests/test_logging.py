@@ -232,7 +232,8 @@ def test_camel_case_settings_contract(settings):
 
 
 def test_search_is_a_redacted_key():
-    assert hlog.is_redacted_key("search")
+    assert hlog.is_redacted_key("search") and hlog.is_redacted_key("q")
+    assert not hlog.is_redacted_key("query_keys") and not hlog.is_redacted_key("quota")
     assert hlog.redact({"filters": {"search": "9876543210", "status": "active"}}) == {
         "filters": {"search": "[redacted]", "status": "active"}
     }
@@ -242,9 +243,9 @@ def test_access_log_never_contains_query_values(client):
     from structlog.testing import capture_logs
 
     with capture_logs() as logs:
-        client.get("/api/v1/c/vdtc/nothing?search=ravi%40gmail.com&status=open")
+        client.get("/api/v1/c/vdtc/nothing?search=ravi%40gmail.com&q=9876543210&status=open")
     line = next(r for r in logs if r["event"] == "http.request")
-    assert line["query_keys"] == ["search", "status"]
+    assert line["query_keys"] == ["q", "search", "status"] and "9876543210" not in repr(logs)
     assert "ravi" not in repr(logs) and "gmail" not in repr(logs)
 
 
