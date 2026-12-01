@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { useParams } from "react-router";
 import { api, cpath } from "@/api/client";
+import { useCurrentCompany } from "@/shared/auth";
 
 /** CONTRACTS section 3: every list endpoint answers with this envelope. */
 export interface ListResponse<Row> {
@@ -68,7 +68,7 @@ export function useListQuery<Row>(
   params: Record<string, string | undefined | null>,
   options: UseListQueryOptions = {},
 ): UseQueryResult<ListResponse<Row>> {
-  const routeCompany = useParams().company;
+  const routeCompany = useCurrentCompany()?.slug;
   const scope = options.scope ?? "company";
   const company = options.company ?? routeCompany;
   const clean = cleanParams(params);

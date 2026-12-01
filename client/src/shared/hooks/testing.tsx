@@ -1,10 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, type RenderResult } from "@testing-library/react";
-import axe from "axe-core";
-import type { ReactElement, ReactNode } from "react";
+import { type RenderResult } from "@testing-library/react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { renderWithProviders as renderApp } from "@/test/render";
+import { makeMe, signInAs } from "@/test/fixtures";
 
-// Test helpers shared by the U03 component tests (not imported by app code).
+// Test helpers shared by the U03 tests (not imported by app code). Components render through the
+// shell's `src/test/render` (theme, confirm provider, query client, signed-in user); `Providers` is a
+// lighter wrapper for renderHook.
+
+export { axeViolations } from "@/test/axe";
 
 export function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -21,7 +26,7 @@ export function currentUrl(): string {
   return lastLocation;
 }
 
-function LocationProbe(): null {
+export function LocationProbe(): null {
   const loc = useLocation();
   lastLocation = `${loc.pathname}${loc.search}`;
   return null;
@@ -31,18 +36,21 @@ export interface ProvidersOptions {
   route?: string;
   /** Route pattern; default has the :company param. */
   path?: string;
-  queryClient?: QueryClient;
 }
 
+/** Signed in as the default test user (company vdtc) inside a memory router and a query client. */
 export function Providers({
   children,
   route = "/c/vdtc/things",
   path = "/c/:company/*",
   queryClient,
-}: ProvidersOptions & { children: ReactNode }): ReactElement {
-  const qc = queryClient ?? makeQueryClient();
+}: ProvidersOptions & { children: ReactNode; queryClient?: QueryClient }): ReactElement {
+  const [client] = useState(() => {
+    signInAs(makeMe());
+    return queryClient ?? makeQueryClient();
+  });
   return (
-    <QueryClientProvider client={qc}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
         <LocationProbe />
         <Routes>
@@ -53,20 +61,16 @@ export function Providers({
   );
 }
 
+/** Render a component inside the shell's providers, signed in, at `route` (default /c/vdtc/things). */
 export function renderWithProviders(
   ui: ReactElement,
   options: ProvidersOptions = {},
 ): RenderResult {
-  return render(<Providers {...options}>{ui}</Providers>);
-}
-
-/** Runs axe on a rendered container and returns the violations (empty array = clean). */
-export async function axeViolations(container: Element): Promise<string[]> {
-  const result = await axe.run(container, {
-    // jsdom has no layout engine: colour contrast and "region" need a real browser (Playwright smoke).
-    rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
-  });
-  return result.violations.map(
-    (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
+  return renderApp(
+    <>
+      <LocationProbe />
+      {ui}
+    </>,
+    { me: true, route: options.route ?? "/c/vdtc/things", path: options.path ?? "/c/:company/*" },
   );
 }

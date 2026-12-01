@@ -1,9 +1,10 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import Button from "@mui/material/Button";
 import { useId, useState } from "react";
-import { useParams } from "react-router";
 import { api, cpath } from "@/api/client";
 import type { ApiError } from "@/api/errors";
+import { useCurrentCompany } from "@/shared/auth";
+import { Icon } from "@/shared/components/feedback";
 import { formatDateTime } from "@/shared/utils/format";
 import "./history.css";
 
@@ -22,7 +23,7 @@ export function useHistory(
   path: string,
   options: { company?: string; scope?: "company" | "absolute"; enabled?: boolean } = {},
 ): UseQueryResult<HistoryItem[], ApiError> {
-  const routeCompany = useParams().company;
+  const routeCompany = useCurrentCompany()?.slug;
   const company = options.company ?? routeCompany;
   const scope = options.scope ?? "company";
   const clean = path.startsWith("/") ? path : `/${path}`;
@@ -82,20 +83,16 @@ function HistoryRow({ item }: { item: HistoryItem }) {
       </div>
       {changes.length > 0 && (
         <>
-          <button
-            type="button"
+          <Button
+            variant="text"
             className="ht-toggle"
+            startIcon={<Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} decorative />}
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((v) => !v)}
           >
-            {open ? (
-              <ChevronDown size={14} aria-hidden="true" />
-            ) : (
-              <ChevronRight size={14} aria-hidden="true" />
-            )}
             {open ? "Hide changes" : `Show changes (${changes.length})`}
-          </button>
+          </Button>
           {open && (
             <table id={panelId} className="ht-changes">
               <caption className="sr-only">Changes made</caption>

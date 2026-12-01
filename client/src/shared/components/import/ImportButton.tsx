@@ -1,6 +1,7 @@
-import { Upload } from "lucide-react";
+import Button from "@mui/material/Button";
 import { useState } from "react";
 import type { CommitResponse, ImportScope } from "@/api/hooks/imports";
+import { Icon } from "@/shared/components/feedback";
 import "../data-table/data-table.css";
 import { ImportDialog } from "./ImportDialog";
 
@@ -26,10 +27,14 @@ export function ImportButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="dt-btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <Upload size={15} aria-hidden="true" />
+      <Button
+        variant="outlined"
+        startIcon={<Icon name="Upload" size={15} decorative />}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
         {label}
-      </button>
+      </Button>
       <ImportDialog
         open={open}
         onClose={() => setOpen(false)}

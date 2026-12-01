@@ -1,21 +1,13 @@
 .dv-root {
-  --dv-ink-1: var(--ink-1, #1b2230);
-  --dv-ink-2: var(--ink-2, #3a4458);
-  --dv-line: var(--line, #d3d9e3);
-  --dv-surface: var(--surface, #ffffff);
-  --dv-surface-2: var(--surface-2, #f3f5f9);
-  --dv-brand: var(--brand, #1b2a4a);
-  --dv-focus: var(--focus, #1a5fd0);
-
   display: flex;
   flex-direction: column;
   min-height: 420px;
   height: 100%;
-  border: 1px solid var(--dv-line);
-  border-radius: var(--radius, 6px);
-  background: var(--dv-surface);
-  color: var(--dv-ink-1);
-  font-size: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-1);
+  font-size: 0.875rem;
 }
 .dv-root:fullscreen {
   border: 0;
@@ -27,8 +19,8 @@
   align-items: center;
   gap: 4px 6px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--dv-line);
-  background: var(--dv-surface-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
 }
 .dv-title {
   max-width: 28ch;
@@ -42,40 +34,10 @@
   width: 1px;
   height: 20px;
   margin: 0 2px;
-  background: var(--dv-line);
+  background: var(--line-strong);
 }
 .dv-spacer {
   flex: 1 1 auto;
-}
-.dv-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--dv-line);
-  border-radius: 4px;
-  background: var(--dv-surface);
-  color: var(--dv-ink-1);
-  font: inherit;
-  cursor: pointer;
-}
-.dv-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dv-brand) 8%, var(--dv-surface));
-}
-.dv-btn:disabled {
-  color: #6b7384;
-  cursor: not-allowed;
-}
-.dv-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--dv-brand) 14%, var(--dv-surface));
-  border-color: var(--dv-brand);
-}
-.dv-root :focus-visible {
-  outline: 2px solid var(--dv-focus);
-  outline-offset: 1px;
 }
 .dv-readout {
   min-width: 56px;
@@ -96,8 +58,8 @@
   margin: 0;
   overflow-y: auto;
   list-style: none;
-  border-right: 1px solid var(--dv-line);
-  background: var(--dv-surface-2);
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
 }
 .dv-thumb {
   display: flex;
@@ -108,18 +70,15 @@
   padding: 4px;
   border: 2px solid transparent;
   border-radius: 4px;
-  background: transparent;
-  color: var(--dv-ink-2);
-  font: inherit;
-  cursor: pointer;
+  color: var(--ink-2);
 }
 .dv-thumb[aria-current="page"] {
-  border-color: var(--dv-brand);
-  color: var(--dv-ink-1);
+  border-color: var(--brand);
+  color: var(--ink-1);
 }
 .dv-thumb canvas {
   max-width: 100%;
-  background: #fff;
+  background: #fff; /* a PDF page is white paper whatever the theme */
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 }
 .dv-stage {
@@ -127,12 +86,12 @@
   min-width: 0;
   padding: 16px;
   overflow: auto;
-  background: #e3e7ee;
+  background: var(--surface-3);
   text-align: center;
 }
 .dv-stage canvas,
 .dv-stage img {
-  background: #fff;
+  background: #fff; /* page paper */
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.3);
 }
 .dv-stage img {
@@ -145,11 +104,11 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 100%;
+  width: 100%;
   min-height: 240px;
   padding: 24px;
   text-align: center;
-  color: var(--dv-ink-2);
+  color: var(--ink-2);
 }
 @media (max-width: 720px) {
   .dv-thumbs {

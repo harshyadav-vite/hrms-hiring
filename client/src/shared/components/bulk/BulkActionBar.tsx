@@ -1,12 +1,13 @@
+import Button from "@mui/material/Button";
 import Tooltip from "@mui/material/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import { newIdempotencyKey } from "@/api/client";
 import { toastApiError } from "@/api/errors";
+import { useConfirm } from "@/shared/components/confirm";
 import { formatNumber } from "@/shared/utils/format";
 import "../data-table/data-table.css";
-import { SentHistoryIcon } from "../sent-history/SentHistoryIcon";
 import type { BulkAction } from "../data-table/types";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { SentHistoryIcon } from "../sent-history/SentHistoryIcon";
 import { selectionCount, type BulkResult, type Selection } from "./types";
 
 interface Props<Row> {
@@ -34,7 +35,7 @@ export function BulkActionBar<Row>({
   allMatching,
 }: Props<Row>) {
   const count = selectionCount(selection);
-  const [confirming, setConfirming] = useState<BulkAction<Row> | null>(null);
+  const confirm = useConfirm();
   const [dialogFor, setDialogFor] = useState<BulkAction<Row> | null>(null);
   const [busy, setBusy] = useState(false);
   // One key per user intent: reused if the same action is retried after a failure.
@@ -47,26 +48,32 @@ export function BulkActionBar<Row>({
 
   const reasonFor = (a: BulkAction<Row>): string | null => a.disabledReason?.(rows) ?? null;
 
-  const start = (a: BulkAction<Row>) => {
-    if (reasonFor(a)) return;
-    if (a.Dialog) setDialogFor(a);
-    else setConfirming(a);
-  };
-
-  const confirm = async () => {
-    const action = confirming;
-    if (!action?.run || inFlight.current) return;
+  const start = async (a: BulkAction<Row>) => {
+    if (reasonFor(a) || inFlight.current) return;
+    if (a.Dialog) {
+      setDialogFor(a);
+      return;
+    }
+    const run = a.run;
+    if (!run) return;
+    // Held from the click until the server answers, so a double click sends one request.
     inFlight.current = true;
     setBusy(true);
-    if (keyRef.current?.actionId !== action.id)
-      keyRef.current = { actionId: action.id, key: newIdempotencyKey() };
     try {
-      const result = await action.run(selection, { idempotencyKey: keyRef.current.key });
+      const ok = await confirm({
+        title: a.label,
+        body: a.confirm(count),
+        confirmLabel: a.label,
+        tone: a.tone ?? "primary",
+      });
+      if (!ok) return;
+      if (keyRef.current?.actionId !== a.id)
+        keyRef.current = { actionId: a.id, key: newIdempotencyKey() };
+      const result = await run(selection, { idempotencyKey: keyRef.current.key });
       keyRef.current = null;
-      setConfirming(null);
-      onResult(result, action);
+      onResult(result, a);
     } catch (e) {
-      toastApiError(e, `${action.label} failed`);
+      toastApiError(e, `${a.label} failed`);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -84,32 +91,28 @@ export function BulkActionBar<Row>({
       {actions.map((a) => {
         const reason = reasonFor(a);
         return (
-          <span key={a.id} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+          <span key={a.id} className="dt-bulk-action">
             <Tooltip
               title={reason ?? ""}
               describeChild
               disableHoverListener={!reason}
               disableFocusListener={!reason}
             >
-              <button
-                type="button"
-                className="dt-btn"
+              <Button
+                variant="outlined"
+                disabled={busy}
                 aria-disabled={reason ? true : undefined}
                 data-reason={reason ?? undefined}
-                style={
+                sx={
                   reason
-                    ? {
-                        cursor: "not-allowed",
-                        color: "var(--ink-3, #566074)",
-                        background: "var(--surface-2, #f3f5f9)",
-                      }
+                    ? { cursor: "not-allowed", color: "var(--ink-4)", bgcolor: "var(--surface-3)" }
                     : undefined
                 }
-                onClick={() => start(a)}
+                onClick={() => void start(a)}
               >
                 {a.label}
                 {reason && <span className="sr-only"> (unavailable: {reason})</span>}
-              </button>
+              </Button>
             </Tooltip>
             {a.sendsEmailType && company && singleIds && (
               <SentHistoryIcon
@@ -122,19 +125,10 @@ export function BulkActionBar<Row>({
         );
       })}
       <div className="dt-toolbar-spacer" />
-      <button type="button" className="dt-btn dt-btn--link" onClick={onClear}>
+      <Button variant="text" onClick={onClear}>
         Clear selection
-      </button>
+      </Button>
 
-      <ConfirmDialog
-        open={confirming !== null}
-        title={confirming?.label ?? ""}
-        body={confirming ? confirming.confirm(count) : null}
-        confirmLabel={confirming?.label ?? "Confirm"}
-        busy={busy}
-        onConfirm={() => void confirm()}
-        onCancel={() => setConfirming(null)}
-      />
       {DialogComponent && dialogFor && (
         <DialogComponent
           selection={selection}

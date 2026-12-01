@@ -1,4 +1,6 @@
-import { X } from "lucide-react";
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import { Icon } from "@/shared/components/feedback";
 import type { FilterChip } from "./filterModel";
 
 interface Props {
@@ -17,27 +19,23 @@ export function FilterChips({ chips, search, onRemoveChip, onClearSearch, onClea
       {search && (
         <li className="dt-chip">
           <span className="dt-chip-text">Search: “{search}”</span>
-          <button type="button" aria-label={`Remove search “${search}”`} onClick={onClearSearch}>
-            <X size={12} aria-hidden="true" />
-          </button>
+          <IconButton aria-label={`Remove search “${search}”`} onClick={onClearSearch}>
+            <Icon name="X" size={12} decorative />
+          </IconButton>
         </li>
       )}
       {chips.map((chip) => (
         <li key={chip.id} className="dt-chip">
           <span className="dt-chip-text">{chip.text}</span>
-          <button
-            type="button"
-            aria-label={`Remove filter ${chip.text}`}
-            onClick={() => onRemoveChip(chip)}
-          >
-            <X size={12} aria-hidden="true" />
-          </button>
+          <IconButton aria-label={`Remove filter ${chip.text}`} onClick={() => onRemoveChip(chip)}>
+            <Icon name="X" size={12} decorative />
+          </IconButton>
         </li>
       ))}
       <li>
-        <button type="button" className="dt-btn dt-btn--link" onClick={onClearAll}>
+        <Button variant="text" onClick={onClearAll}>
           Clear all
-        </button>
+        </Button>
       </li>
     </ul>
   );

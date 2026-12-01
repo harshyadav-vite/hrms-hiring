@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { axeViolations, currentUrl, renderWithProviders } from "@/shared/hooks/testing";
+import { currentUrl, renderWithProviders } from "@/shared/hooks/testing";
+import { axeViolations } from "@/test/axe";
 import { server } from "@/test/msw";
 import { DataTable } from "./DataTable";
 import { makeRows, mockList, type Applicant } from "./fixtures";
@@ -13,8 +14,13 @@ vi.mock("@/shared/utils/download", async (orig) => ({
   saveBlob: (...a: unknown[]) => saveBlob(...a),
 }));
 const toastMessage = vi.fn();
+const toastError = vi.fn();
 vi.mock("sonner", () => ({
-  toast: { message: (...a: unknown[]) => toastMessage(...a), error: vi.fn(), success: vi.fn() },
+  toast: {
+    message: (...a: unknown[]) => toastMessage(...a),
+    error: (...a: unknown[]) => toastError(...a),
+    success: vi.fn(),
+  },
 }));
 
 const cols: ColumnDef<Applicant>[] = [
@@ -67,6 +73,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   saveBlob.mockClear();
   toastMessage.mockClear();
+  toastError.mockClear();
 });
 
 describe("filters and chips", () => {
@@ -285,6 +292,26 @@ describe("export", () => {
         "Export is being prepared — you'll get a notification",
       ),
     );
+    expect(saveBlob).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's reason when an export is refused (the error body is a blob)", async () => {
+    mockList("applications", () => ({ results: makeRows(1) }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications/export", () =>
+        HttpResponse.json(
+          { code: "FORBIDDEN", title: "Forbidden", detail: "You cannot export applications." },
+          { status: 403 },
+        ),
+      ),
+    );
+    setup({ exportScreen: "Applicants" });
+    const user = userEvent.setup();
+    await screen.findByText("Candidate 1");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    await user.click(await screen.findByRole("menuitem", { name: /CSV/ }));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(String(toastError.mock.calls[0]?.[0])).toContain("You cannot export applications.");
     expect(saveBlob).not.toHaveBeenCalled();
   });
 

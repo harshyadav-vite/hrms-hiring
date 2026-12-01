@@ -1,8 +1,9 @@
-import { Download } from "lucide-react";
+import Button from "@mui/material/Button";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { downloadImportTemplate, type ImportScope } from "@/api/hooks/imports";
 import { toastApiError } from "@/api/errors";
+import { useCurrentCompany } from "@/shared/auth";
+import { Icon } from "@/shared/components/feedback";
 import "../data-table/data-table.css";
 
 export interface TemplateDownloadLinkProps {
@@ -20,7 +21,7 @@ export function TemplateDownloadLink({
   company,
   label = "Download template",
 }: TemplateDownloadLinkProps) {
-  const routeCompany = useParams().company;
+  const routeCompany = useCurrentCompany()?.slug;
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
@@ -33,9 +34,13 @@ export function TemplateDownloadLink({
     }
   };
   return (
-    <button type="button" className="dt-btn dt-btn--link" disabled={busy} onClick={() => void go()}>
-      <Download size={14} aria-hidden="true" />
+    <Button
+      variant="text"
+      disabled={busy}
+      startIcon={<Icon name="Download" size={14} decorative />}
+      onClick={() => void go()}
+    >
       {busy ? "Preparing…" : label}
-    </button>
+    </Button>
   );
 }

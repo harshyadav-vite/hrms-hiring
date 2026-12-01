@@ -1,3 +1,4 @@
+import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
@@ -60,7 +61,6 @@ export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Pro
       aria-describedby={descId}
       maxWidth="sm"
       fullWidth
-      slotProps={{ paper: { className: "dt-theme" } }}
     >
       <DialogTitle component="div" id={`${titleId}-wrap`} sx={{ fontSize: 16, pb: 0.5 }}>
         <h2
@@ -104,13 +104,13 @@ export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Pro
       </DialogContent>
       <DialogActions>
         {failures.length > 0 && (
-          <button type="button" className="dt-btn" onClick={downloadFailures}>
+          <Button variant="outlined" onClick={downloadFailures}>
             Download failures as CSV
-          </button>
+          </Button>
         )}
-        <button type="button" className="dt-btn dt-btn--primary" onClick={onClose}>
+        <Button variant="contained" onClick={onClose}>
           Close
-        </button>
+        </Button>
       </DialogActions>
     </Dialog>
   );

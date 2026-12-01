@@ -1,10 +1,11 @@
 import Autocomplete from "@mui/material/Autocomplete";
+import Button from "@mui/material/Button";
 import Popover from "@mui/material/Popover";
 import TextField from "@mui/material/TextField";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
 import { api } from "@/api/client";
+import { useCurrentCompany } from "@/shared/auth";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import {
   listDomain,
@@ -105,7 +106,6 @@ export function FilterPanel<Row>({
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
       slotProps={{
         paper: {
-          className: "dt-theme",
           role: "dialog",
           "aria-labelledby": headingId,
           style: { maxHeight: "70vh" },
@@ -119,7 +119,7 @@ export function FilterPanel<Row>({
           apply();
         }}
       >
-        <h3 id={headingId} style={{ margin: 0, fontSize: 14 }}>
+        <h3 id={headingId} className="dt-panel-title">
           Filters
         </h3>
         {fields.map(({ column, def }) => (
@@ -140,17 +140,13 @@ export function FilterPanel<Row>({
             onLabels={(l) => setLabels((cur) => ({ ...cur, ...l }))}
           />
         ))}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button type="button" className="dt-btn" onClick={clear}>
+        <div className="dt-panel-actions">
+          <Button variant="outlined" onClick={clear}>
             Clear filters
-          </button>
-          <button
-            type="submit"
-            className="dt-btn dt-btn--primary"
-            disabled={Object.keys(errors).length > 0}
-          >
+          </Button>
+          <Button type="submit" variant="contained" disabled={Object.keys(errors).length > 0}>
             Apply
-          </button>
+          </Button>
         </div>
       </form>
     </Popover>
@@ -181,7 +177,7 @@ function FilterField(p: FieldProps): ReactNode {
           label={`${label} contains`}
           type="text"
           value={draft[key] ?? ""}
-          onChange={(e) => p.setParam(key, e.target.value.trim() ? e.target.value : null)}
+          onChange={(v) => p.setParam(key, v.trim() ? v : null)}
         />
       );
     case "enum": {
@@ -194,9 +190,9 @@ function FilterField(p: FieldProps): ReactNode {
               key={o.value}
               type="checkbox"
               checked={selected.has(o.value)}
-              onChange={(e) => {
+              onChange={(on) => {
                 const next = new Set(selected);
-                if (e.target.checked) next.add(o.value);
+                if (on) next.add(o.value);
                 else next.delete(o.value);
                 p.setParam(
                   key,
@@ -220,7 +216,7 @@ function FilterField(p: FieldProps): ReactNode {
         <LabeledSelect
           label={label}
           value={draft[key] ?? ""}
-          onChange={(e) => p.setParam(key, e.target.value || null)}
+          onChange={(v) => p.setParam(key, v || null)}
         >
           <option value="">Any</option>
           <option value="true">Yes</option>
@@ -239,14 +235,14 @@ function FilterField(p: FieldProps): ReactNode {
               type="number"
               inputMode="numeric"
               value={draft[min] ?? ""}
-              onChange={(e) => p.setParam(min, e.target.value)}
+              onChange={(v) => p.setParam(min, v)}
             />
             <LabeledInput
               label="To"
               type="number"
               inputMode="numeric"
               value={draft[max] ?? ""}
-              onChange={(e) => p.setParam(max, e.target.value)}
+              onChange={(v) => p.setParam(max, v)}
             />
           </div>
         </fieldset>
@@ -313,9 +309,8 @@ function DateBox({
       inputMode="numeric"
       placeholder={hint}
       value={text}
-      aria-invalid={bad}
-      onChange={(e) => {
-        const t = e.target.value;
+      error={bad}
+      onChange={(t) => {
         setText(t);
         const iso = t.trim() === "" ? null : parseDateInput(t);
         if (t.trim() !== "" && iso === null) {
@@ -341,7 +336,7 @@ function RelationBox({
   labelOf,
   onLabels,
 }: FieldProps & { id: string; def: Extract<FilterDef, { type: "relation" }> }) {
-  const routeCompany = useParams().company;
+  const routeCompany = useCurrentCompany()?.slug;
   const [input, setInput] = useState("");
   const term = useDebounce(input, 250);
   const labelKey = def.labelKey ?? "name";

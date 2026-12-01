@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { ImportSchema } from "@/api/hooks/imports";
-import { axeViolations, renderWithProviders } from "@/shared/hooks/testing";
+import { renderWithProviders } from "@/shared/hooks/testing";
+import { axeViolations } from "@/test/axe";
 import { server } from "@/test/msw";
 import { ImportDialog } from "./ImportDialog";
 

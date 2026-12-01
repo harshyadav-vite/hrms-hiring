@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { axeViolations, renderWithProviders } from "@/shared/hooks/testing";
+import { renderWithProviders } from "@/shared/hooks/testing";
+import { axeViolations } from "@/test/axe";
 import type { BulkResult, Selection } from "../bulk/types";
 import { DataTable } from "./DataTable";
 import { columns, makeRows, mockList, type Applicant } from "./fixtures";
@@ -95,7 +96,7 @@ describe("selection", () => {
     expect(screen.getByText(/1,432 selected \(all matching/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Reject 1432 applications?");
     await user.click(within(dialog).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(a.run).toHaveBeenCalledTimes(1));
@@ -127,7 +128,7 @@ describe("selection", () => {
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reject" }));
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Reject" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Reject" }),
     );
     await waitFor(() => expect(a.run).toHaveBeenCalled());
     expect(vi.mocked(a.run as NonNullable<typeof a.run>).mock.calls[0]?.[0]).toEqual({
@@ -172,7 +173,7 @@ describe("bulk actions", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select all rows on this page" }));
     await user.click(screen.getByRole("button", { name: "Reject" }));
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Reject" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Reject" }),
     );
 
     const result = await screen.findByRole("dialog", { name: /Reject: 1 succeeded, 2 failed/ });
@@ -213,12 +214,14 @@ describe("bulk actions", () => {
     setup({ bulkActions: [action({ run })] });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("checkbox", { name: "Select all rows on this page" }));
-    await user.click(screen.getByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.dblClick(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(run).toHaveBeenCalledTimes(1);
+    await user.dblClick(screen.getByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(run.mock.calls[0]?.[1]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
-    expect(within(dialog).getByRole("button", { name: "Working…" })).toBeDisabled();
+    // while the request is in flight the bar cannot start it again
+    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
     release({ succeeded: 2, failed: 0, results: [] });
     expect(
       await screen.findByRole("dialog", { name: /2 succeeded, 0 failed/ }),
@@ -240,28 +243,26 @@ describe("bulk actions", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: "Select application VDTC-AUD-2026-0001" }),
     );
-    await user.click(screen.getByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    const confirmReject = async () => {
+      await user.click(screen.getByRole("button", { name: "Reject" }));
+      const dialog = await screen.findByRole("alertdialog");
+      await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    };
+    await confirmReject();
     await waitFor(() => expect(keys).toHaveLength(1));
-    await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Reject" })).toBeEnabled(),
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled());
+    await confirmReject();
     await waitFor(() => expect(keys).toHaveLength(2));
     expect(keys[1]).toBe(keys[0]);
-    await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Reject" })).toBeEnabled(),
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled());
 
     await user.click(
       screen.getByRole("checkbox", { name: "Select application VDTC-AUD-2026-0002" }),
     );
     await user.click(screen.getByRole("button", { name: "Reject" }));
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Reject" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Reject" }),
     );
     await waitFor(() => expect(keys).toHaveLength(3));
     expect(keys[2]).not.toBe(keys[0]);

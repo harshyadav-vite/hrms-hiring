@@ -1,43 +1,93 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import Checkbox from "@mui/material/Checkbox";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import Radio from "@mui/material/Radio";
+import TextField from "@mui/material/TextField";
+import type { ReactNode } from "react";
 
-// Tiny labelled controls for the grid's popovers: the label wraps the control and points at it by id,
-// so assistive tech and the lint rules both see the association.
+// Small labelled controls for the grid's popovers, on the app's MUI theme (dense, tokens).
 
-type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id">;
-
-export function LabeledInput({ label, ...rest }: InputProps & { label: ReactNode }) {
-  const id = useId();
+export function LabeledInput({
+  label,
+  value,
+  onChange,
+  type = "text",
+  inputMode,
+  placeholder,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  type?: "text" | "number";
+  inputMode?: "numeric" | "text";
+  placeholder?: string;
+  error?: boolean;
+}) {
   return (
-    <label htmlFor={id}>
-      {label}
-      <input id={id} {...rest} />
-    </label>
+    <TextField
+      fullWidth
+      label={label}
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      error={error ?? false}
+      onChange={(e) => onChange(e.target.value)}
+      slotProps={{
+        inputLabel: { shrink: true },
+        htmlInput: { ...(inputMode ? { inputMode } : {}), "aria-invalid": error ?? false },
+      }}
+    />
   );
 }
 
 export function LabeledSelect({
   label,
+  value,
+  onChange,
   children,
-  ...rest
-}: Omit<SelectHTMLAttributes<HTMLSelectElement>, "id"> & { label: ReactNode }) {
-  const id = useId();
+}: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  children: ReactNode;
+}) {
   return (
-    <label htmlFor={id}>
-      {label}
-      <select id={id} {...rest}>
-        {children}
-      </select>
-    </label>
+    <TextField
+      select
+      fullWidth
+      label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      slotProps={{ inputLabel: { shrink: true }, select: { native: true } }}
+    >
+      {children}
+    </TextField>
   );
 }
 
 /** A checkbox or radio with its text on the right. */
-export function ChoiceRow({ children, ...rest }: InputProps & { children: ReactNode }) {
-  const id = useId();
-  return (
-    <label htmlFor={id} className="dt-choice">
-      <input id={id} {...rest} />
-      <span>{children}</span>
-    </label>
-  );
+export function ChoiceRow({
+  type,
+  checked,
+  onChange,
+  name,
+  children,
+}: {
+  type: "checkbox" | "radio";
+  checked: boolean;
+  onChange(checked: boolean): void;
+  name?: string;
+  children: ReactNode;
+}) {
+  const control =
+    type === "checkbox" ? (
+      <Checkbox checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    ) : (
+      <Radio
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        {...(name ? { name } : {})}
+      />
+    );
+  return <FormControlLabel className="dt-choice" control={control} label={children} />;
 }

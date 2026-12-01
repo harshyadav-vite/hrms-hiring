@@ -1,16 +1,10 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Maximize,
-  Minimize,
-  PanelLeft,
-  Printer,
-  ZoomIn,
-  ZoomOut,
-  MoveHorizontal,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import IconButton from "@mui/material/IconButton";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "@/shared/components/feedback";
+import type { IconName } from "@/shared/icons";
+import { ScrollRegion } from "../data-table/ScrollRegion";
 import { openPdf, type PdfDoc } from "./pdfEngine";
 import type { ViewerSource } from "./sources";
 import "./viewer.css";
@@ -236,14 +230,14 @@ export function DocumentViewer({
               label="Show page thumbnails"
               pressed={thumbs}
               onClick={() => setThumbs((v) => !v)}
-              icon={<PanelLeft size={16} />}
+              icon="PanelLeft"
             />
             <span className="dv-sep" aria-hidden="true" />
             <Btn
               label="Previous page"
               disabled={page <= 1}
               onClick={() => go(page - 1)}
-              icon={<ChevronLeft size={16} />}
+              icon="ChevronLeft"
             />
             <output className="dv-readout" aria-live="polite" aria-label="Current page">
               {page} / {pages}
@@ -252,50 +246,38 @@ export function DocumentViewer({
               label="Next page"
               disabled={!canPaginate || page >= pages}
               onClick={() => go(page + 1)}
-              icon={<ChevronRight size={16} />}
+              icon="ChevronRight"
             />
           </>
         )}
         {phase === "ready" && file?.kind !== "other" && (
           <>
             <span className="dv-sep" aria-hidden="true" />
-            <Btn label="Zoom out" onClick={() => zoomBy(-1)} icon={<ZoomOut size={16} />} />
+            <Btn label="Zoom out" onClick={() => zoomBy(-1)} icon="ZoomOut" />
             <output className="dv-readout" aria-label="Zoom level">
               {percent}%
             </output>
-            <Btn label="Zoom in" onClick={() => zoomBy(1)} icon={<ZoomIn size={16} />} />
+            <Btn label="Zoom in" onClick={() => zoomBy(1)} icon="ZoomIn" />
             {isPdf && (
               <Btn
                 label="Fit width"
                 pressed={fit}
                 onClick={() => setFit(true)}
-                icon={<MoveHorizontal size={16} />}
+                icon="MoveHorizontal"
               />
             )}
           </>
         )}
         <div className="dv-spacer" />
-        {showPrint && (
-          <Btn
-            label="Print"
-            onClick={() => onPrint?.()}
-            icon={<Printer size={16} />}
-            text="Print"
-          />
-        )}
+        {showPrint && <Btn label="Print" onClick={() => onPrint?.()} icon="Printer" text="Print" />}
         {showDownload && (
-          <Btn
-            label="Download"
-            onClick={() => void download?.()}
-            icon={<Download size={16} />}
-            text="Download"
-          />
+          <Btn label="Download" onClick={() => void download?.()} icon="Download" text="Download" />
         )}
         <Btn
           label={full ? "Exit full screen" : "Full screen"}
           pressed={full}
           onClick={toggleFull}
-          icon={full ? <Minimize size={16} /> : <Maximize size={16} />}
+          icon={full ? "Minimize" : "Maximize"}
         />
       </div>
 
@@ -309,9 +291,9 @@ export function DocumentViewer({
           <div className="dv-state" role="alert">
             <strong>This document could not be opened.</strong>
             <span>It may have been removed, or you may not have access.</span>
-            <button type="button" className="dv-btn" onClick={() => setAttempt((a) => a + 1)}>
+            <Button variant="outlined" onClick={() => setAttempt((a) => a + 1)}>
               Try again
-            </button>
+            </Button>
           </div>
         )}
         {phase === "ready" && file?.kind === "other" && (
@@ -331,25 +313,21 @@ export function DocumentViewer({
                 ))}
               </ol>
             )}
-            <div
+            <ScrollRegion
               ref={stageRef}
               className="dv-stage"
-              // A scrollable region must take focus so a zoomed page can be panned by keyboard (WCAG 2.1.1, a11y guide 9).
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-              tabIndex={0}
-              role="region"
-              aria-label={`${title}, page ${page} of ${pages}`}
+              label={`${title}, page ${page} of ${pages}`}
             >
-              {/* eslint-disable-next-line jsx-a11y/no-interactive-element-to-noninteractive-role -- a drawn page is an image to assistive tech */}
-              <canvas ref={canvasRef} role="img" aria-label={`Page ${page} of ${pages}`} />
-            </div>
+              <div role="img" aria-label={`Page ${page} of ${pages}`}>
+                <canvas ref={canvasRef} aria-hidden="true" />
+              </div>
+            </ScrollRegion>
           </>
         )}
         {phase === "ready" && file?.kind === "image" && (
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-          <div ref={stageRef} className="dv-stage" tabIndex={0} role="region" aria-label={title}>
+          <ScrollRegion ref={stageRef} className="dv-stage" label={title}>
             {imageUrl && <img src={imageUrl} alt={title} style={{ width: `${scale * 100}%` }} />}
-          </div>
+          </ScrollRegion>
         )}
       </div>
     </div>
@@ -365,26 +343,34 @@ function Btn({
   pressed,
 }: {
   label: string;
-  icon: ReactNode;
+  icon: IconName;
   text?: string;
   onClick(): void;
   disabled?: boolean;
   pressed?: boolean;
 }) {
+  if (text) {
+    return (
+      <Button
+        variant="outlined"
+        startIcon={<Icon name={icon} size={16} decorative />}
+        disabled={disabled ?? false}
+        onClick={onClick}
+      >
+        {text}
+      </Button>
+    );
+  }
   return (
-    <button
-      type="button"
-      className="dv-btn"
+    <IconButton
       aria-label={label}
-      disabled={disabled}
-      aria-pressed={pressed}
+      disabled={disabled ?? false}
       onClick={onClick}
+      {...(pressed !== undefined ? { "aria-pressed": pressed } : {})}
+      sx={pressed ? { bgcolor: "var(--surface-3)", outline: "1px solid var(--brand)" } : undefined}
     >
-      <span aria-hidden="true" style={{ display: "inline-flex" }}>
-        {icon}
-      </span>
-      {text && <span>{text}</span>}
-    </button>
+      <Icon name={icon} size={16} decorative />
+    </IconButton>
   );
 }
 
@@ -423,9 +409,8 @@ function Thumb({
   }, [visible, doc, pageNumber]);
 
   return (
-    <button
+    <ButtonBase
       ref={hostRef}
-      type="button"
       className="dv-thumb"
       aria-label={`Go to page ${pageNumber}`}
       aria-current={current ? "page" : undefined}
@@ -433,6 +418,6 @@ function Thumb({
     >
       <canvas ref={ref} aria-hidden="true" width={90} height={120} />
       <span aria-hidden="true">{pageNumber}</span>
-    </button>
+    </ButtonBase>
   );
 }

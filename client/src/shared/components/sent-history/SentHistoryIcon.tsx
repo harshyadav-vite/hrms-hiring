@@ -1,11 +1,13 @@
 /* The popover is a role="dialog": Esc closes it, and hover only keeps it open while the pointer is over it. */
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
 import ClickAwayListener from "@mui/material/ClickAwayListener";
+import IconButton from "@mui/material/IconButton";
+import MuiLink from "@mui/material/Link";
 import Popper from "@mui/material/Popper";
-import { Info } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useSentMessages, useSentSummary } from "@/api/hooks/sentHistory";
+import { Icon } from "@/shared/components/feedback";
 import { formatDate, formatDateTime } from "@/shared/utils/format";
 import "./sent-history.css";
 import type { EmailType, SentMessage, SentSummary } from "./types";
@@ -72,10 +74,8 @@ export function SentHistoryIcon({
 
   return (
     <>
-      <button
+      <IconButton
         ref={anchorRef}
-        type="button"
-        className="sh-btn"
         aria-label="Emails already sent"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -107,8 +107,8 @@ export function SentHistoryIcon({
           }
         }}
       >
-        <Info size={16} aria-hidden="true" />
-      </button>
+        <Icon name="Info" size={16} decorative />
+      </IconButton>
       <Popper
         open={open}
         anchorEl={anchorRef.current}
@@ -172,12 +172,13 @@ function SingleBody({
           <div className="sh-meta">
             From {m.fromEmail} · Triggered by {m.triggeredBy}
           </div>
-          <Link
+          <MuiLink
+            component={Link}
             className="sh-link"
             to={`/c/${company}/settings/send-log?message=${encodeURIComponent(m.id)}`}
           >
             View message
-          </Link>
+          </MuiLink>
         </li>
       ))}
     </ul>

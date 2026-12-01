@@ -35,19 +35,6 @@ export function buildExportRequest(req: ExportRequest): {
   };
 }
 
-/** A blob error body is JSON in disguise: decode it so toastApiError can show the real code. */
-async function unwrapBlobError(e: unknown): Promise<unknown> {
-  const response = (e as { response?: { data?: unknown } } | null)?.response;
-  if (response?.data instanceof Blob) {
-    try {
-      response.data = JSON.parse(await response.data.text());
-    } catch {
-      response.data = {};
-    }
-  }
-  return e;
-}
-
 /** Downloads the file, or toasts that a background export was queued (HTTP 202). */
 export async function runExport(req: ExportRequest): Promise<void> {
   const { path, params } = buildExportRequest(req);
@@ -63,6 +50,7 @@ export async function runExport(req: ExportRequest): Promise<void> {
     );
     saveBlob(res.data, name);
   } catch (e) {
-    toastApiError(await unwrapBlobError(e), "Export failed");
+    // normalizeError (U02) decodes a Blob error body, so the real code and detail are shown.
+    toastApiError(e, "Export failed");
   }
 }

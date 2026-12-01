@@ -1,11 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  axeViolations,
-  currentUrl,
-  makeQueryClient,
-  renderWithProviders,
-} from "@/shared/hooks/testing";
+import { getQueryClient } from "@/app/queryClient";
+import { currentUrl, renderWithProviders } from "@/shared/hooks/testing";
+import { axeViolations } from "@/test/axe";
 import { DataTable } from "./DataTable";
 import { columns, makeRows, mockList, type Applicant } from "./fixtures";
 import type { DataTableProps } from "./types";
@@ -61,7 +58,14 @@ describe("DataTable core", () => {
     await user.click(
       within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"),
     );
-    await waitFor(() => expect(list.last().searchParams.has("sort")).toBe(false));
+    // Back to the default sort: the earlier unsorted page is served from the cache, so check the URL.
+    await waitFor(() =>
+      expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute(
+        "aria-sort",
+        "none",
+      ),
+    );
+    expect(currentUrl()).toBe("/c/vdtc/things");
     // Columns that are not sortable carry no aria-sort.
     expect(screen.getByRole("columnheader", { name: "Amount" })).not.toHaveAttribute("aria-sort");
   });
@@ -114,7 +118,6 @@ describe("DataTable core", () => {
 
   it("refetches when its domain is invalidated with [domain, company]", async () => {
     const list = mockList("applications", () => ({ results: makeRows(1) }));
-    const qc = makeQueryClient();
     renderWithProviders(
       <DataTable<Applicant>
         id="applicants"
@@ -124,11 +127,10 @@ describe("DataTable core", () => {
         searchPlaceholder="Search applicants"
         emptyMessage={{ noData: "none", noMatch: "no match" }}
       />,
-      { queryClient: qc },
     );
     await screen.findByText("Candidate 1");
     const before = list.urls.length;
-    await qc.invalidateQueries({ queryKey: ["applications", "vdtc"] });
+    await getQueryClient().invalidateQueries({ queryKey: ["applications", "vdtc"] });
     await waitFor(() => expect(list.urls.length).toBeGreaterThan(before));
   });
 

@@ -2,13 +2,13 @@
   margin: 0;
   padding: 0 0 0 14px;
   list-style: none;
-  border-left: 2px solid var(--line, #d3d9e3);
+  border-left: 2px solid var(--line-strong);
 }
 .ht-item {
   position: relative;
   padding: 0 0 14px 8px;
-  color: var(--ink-1, #1b2230);
-  font-size: 13px;
+  color: var(--ink-1);
+  font-size: 0.875rem;
 }
 .ht-item::before {
   content: "";
@@ -18,45 +18,30 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--brand, #1b2a4a);
+  background: var(--brand);
 }
 .ht-summary {
   font-weight: 600;
 }
 .ht-meta {
-  color: var(--ink-3, #566074);
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: 0.75rem; /* secondary metadata */
 }
 .ht-empty {
-  color: var(--ink-3, #566074);
+  color: var(--ink-3);
 }
 .ht-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 4px;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--brand, #1b2a4a);
-  font: inherit;
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.ht-toggle:focus-visible {
-  outline: 2px solid var(--focus, #1a5fd0);
-  outline-offset: 1px;
+  margin-top: 2px;
 }
 .ht-changes {
   margin-top: 6px;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 .ht-changes th,
 .ht-changes td {
   padding: 3px 10px 3px 0;
-  border-bottom: 1px solid var(--line, #d3d9e3);
+  border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;

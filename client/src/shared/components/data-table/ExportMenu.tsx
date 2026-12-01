@@ -1,7 +1,8 @@
+import Button from "@mui/material/Button";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
-import { Download } from "lucide-react";
 import { useState } from "react";
+import { Icon } from "@/shared/components/feedback";
 import { runExport, type ExportFormat, type ExportRequest } from "./exportData";
 
 interface Props {
@@ -26,17 +27,16 @@ export function ExportMenu({ build, screen }: Props) {
 
   return (
     <>
-      <button
-        type="button"
-        className="dt-btn"
+      <Button
+        variant="outlined"
+        startIcon={<Icon name="Download" size={15} decorative />}
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         disabled={busy}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
-        <Download size={15} aria-hidden="true" />
         {busy ? "Exporting…" : "Export"}
-      </button>
+      </Button>
       <Menu
         open={Boolean(anchor)}
         anchorEl={anchor}

@@ -1,10 +1,11 @@
+import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
-import { useParams } from "react-router";
 import { newIdempotencyKey } from "@/api/client";
+import { useCurrentCompany } from "@/shared/auth";
 import { toastApiError } from "@/api/errors";
 import {
   useCommitImport,
@@ -73,7 +74,7 @@ export function ImportDialog({
   onCommitted,
   company,
 }: ImportDialogProps) {
-  const routeCompany = useParams().company;
+  const routeCompany = useCurrentCompany()?.slug;
   const target = useMemo(
     () => ({ entity, scope, company: company ?? routeCompany }),
     [entity, scope, company, routeCompany],
@@ -237,14 +238,7 @@ export function ImportDialog({
   const stepNo = STEP_NUMBER[step];
 
   return (
-    <Dialog
-      open={open}
-      onClose={close}
-      aria-labelledby={titleId}
-      maxWidth="md"
-      fullWidth
-      slotProps={{ paper: { className: "dt-theme" } }}
-    >
+    <Dialog open={open} onClose={close} aria-labelledby={titleId} maxWidth="md" fullWidth>
       <DialogTitle component="div" id={`${titleId}-wrap`} sx={{ pb: 1 }}>
         <h2 id={titleId} style={{ margin: 0, fontSize: 16 }}>
           {title}
@@ -258,7 +252,7 @@ export function ImportDialog({
             listStyle: "none",
             margin: "8px 0 0",
             padding: 0,
-            fontSize: 12,
+            fontSize: 14,
           }}
         >
           {STEPS.map((label, i) => (
@@ -267,7 +261,7 @@ export function ImportDialog({
               aria-current={i + 1 === stepNo ? "step" : undefined}
               style={{
                 fontWeight: i + 1 === stepNo ? 700 : 400,
-                color: i + 1 <= stepNo ? "var(--ink-1, #1b2230)" : "var(--ink-3, #566074)",
+                color: i + 1 <= stepNo ? "var(--ink-1)" : "var(--ink-3)",
               }}
             >
               {i + 1}. {label}
@@ -280,12 +274,12 @@ export function ImportDialog({
         </div>
       </DialogTitle>
 
-      <DialogContent dividers sx={{ fontSize: 13 }}>
+      <DialogContent dividers sx={{ fontSize: 14 }}>
         {schemaQ.isError && (
           <p role="alert">Could not load the import columns. Close this dialog and try again.</p>
         )}
         {problem && (
-          <p role="alert" style={{ color: "#b42318", margin: "0 0 8px" }}>
+          <p role="alert" style={{ color: "var(--danger)", margin: "0 0 8px" }}>
             {problem}
           </p>
         )}
@@ -386,55 +380,53 @@ export function ImportDialog({
       <DialogActions>
         {step === "map" && (
           <>
-            <button type="button" className="dt-btn" onClick={reset}>
+            <Button variant="outlined" onClick={reset}>
               Back
-            </button>
-            <button
-              type="button"
-              className="dt-btn dt-btn--primary"
+            </Button>
+            <Button
+              variant="contained"
               disabled={!parsed || missingRequired(columns, mapping).length > 0}
               onClick={() => parsed && void runChecks(parsed, mapping)}
             >
               Check rows
-            </button>
+            </Button>
           </>
         )}
         {step === "preview" && (
           <>
-            <button type="button" className="dt-btn" onClick={reset}>
+            <Button variant="outlined" onClick={reset}>
               Start over
-            </button>
+            </Button>
             {(counts.invalid > 0 || counts.duplicate > 0) && (
-              <button type="button" className="dt-btn" onClick={downloadReport}>
+              <Button variant="outlined" onClick={downloadReport}>
                 Download error report
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              className="dt-btn dt-btn--primary"
+            <Button
+              variant="contained"
               disabled={toImport.length === 0}
               onClick={() => void doCommit()}
             >
               Import {formatNumber(toImport.length)} valid {toImport.length === 1 ? "row" : "rows"}
-            </button>
+            </Button>
           </>
         )}
         {step === "result" && result && (
           <>
             {(result.failed > 0 || counts.invalid > 0 || counts.duplicate > 0) && (
-              <button type="button" className="dt-btn" onClick={downloadReport}>
+              <Button variant="outlined" onClick={downloadReport}>
                 Download error report
-              </button>
+              </Button>
             )}
-            <button type="button" className="dt-btn dt-btn--primary" onClick={onClose}>
+            <Button variant="contained" onClick={onClose}>
               Done
-            </button>
+            </Button>
           </>
         )}
         {(step === "upload" || step === "checking" || step === "committing") && (
-          <button type="button" className="dt-btn" disabled={busy} onClick={close}>
+          <Button variant="outlined" disabled={busy} onClick={close}>
             Cancel
-          </button>
+          </Button>
         )}
       </DialogActions>
     </Dialog>
@@ -499,9 +491,9 @@ function UploadStep({
           alignItems: "center",
           gap: 8,
           padding: 28,
-          border: `2px dashed ${over ? "var(--brand, #1b2a4a)" : "var(--line, #d3d9e3)"}`,
+          border: `2px dashed ${over ? "var(--brand)" : "var(--line-strong)"}`,
           borderRadius: 8,
-          background: over ? "var(--surface-2, #f3f5f9)" : "transparent",
+          background: over ? "var(--surface-2)" : "transparent",
         }}
       >
         <span>{pending ? `Reading ${fileName ?? "file"}…` : "Drag a file here, or"}</span>
@@ -518,14 +510,9 @@ function UploadStep({
             if (f) onFile(f);
           }}
         />
-        <button
-          type="button"
-          className="dt-btn dt-btn--primary"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
+        <Button variant="contained" disabled={disabled} onClick={() => inputRef.current?.click()}>
           Choose file
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -579,7 +566,7 @@ function MapStep({
         </tbody>
       </table>
       {missing.length > 0 && (
-        <p role="alert" style={{ color: "#b42318" }}>
+        <p role="alert" style={{ color: "var(--danger)" }}>
           Still needed: {missing.map((c) => c.header).join(", ")}.
         </p>
       )}
@@ -702,11 +689,15 @@ function PreviewStep({
                   const errs = r.errors[c.key];
                   return (
                     <td key={c.key} style={{ whiteSpace: "normal", verticalAlign: "top" }}>
-                      <span style={errs ? { textDecoration: "underline wavy #b42318" } : undefined}>
+                      <span
+                        style={
+                          errs ? { textDecoration: "underline wavy var(--danger)" } : undefined
+                        }
+                      >
                         {r.values[c.key] || "—"}
                       </span>
                       {errs?.map((m) => (
-                        <div key={m} style={{ color: "#b42318", fontSize: 12 }}>
+                        <div key={m} style={{ color: "var(--danger)", fontSize: 12 }}>
                           {m}
                         </div>
                       ))}

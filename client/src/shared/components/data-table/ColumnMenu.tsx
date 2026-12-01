@@ -1,6 +1,8 @@
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
 import Popover from "@mui/material/Popover";
-import { ArrowDown, ArrowUp, Columns3 } from "lucide-react";
 import { useId, useState } from "react";
+import { Icon } from "@/shared/components/feedback";
 import { ChoiceRow } from "./fields";
 import type { ColumnPrefs } from "./useColumnPrefs";
 
@@ -11,16 +13,15 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
   const last = prefs.ordered.length - 1;
   return (
     <>
-      <button
-        type="button"
-        className="dt-btn"
+      <Button
+        variant="outlined"
+        startIcon={<Icon name="Columns3" size={15} decorative />}
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchor)}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
-        <Columns3 size={15} aria-hidden="true" />
         Columns
-      </button>
+      </Button>
       <Popover
         open={Boolean(anchor)}
         anchorEl={anchor}
@@ -28,51 +29,37 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         slotProps={{
-          paper: {
-            className: "dt-theme",
-            role: "dialog",
-            "aria-labelledby": headingId,
-            style: { maxHeight: "70vh" },
-          },
+          paper: { role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } },
         }}
       >
         <div className="dt-panel">
-          <h3 id={headingId} style={{ margin: 0, fontSize: 14 }}>
+          <h3 id={headingId} className="dt-panel-title">
             Columns
           </h3>
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          <ul className="dt-colist">
             {prefs.ordered.map((c, i) => (
-              <li
-                key={c.key}
-                style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 30 }}
-              >
+              <li key={c.key}>
                 <ChoiceRow
                   type="checkbox"
                   checked={!prefs.isHidden(c.key)}
-                  onChange={(e) => prefs.setHidden(c.key, !e.target.checked)}
+                  onChange={(on) => prefs.setHidden(c.key, !on)}
                 >
                   {c.header}
                 </ChoiceRow>
-                <button
-                  type="button"
-                  className="dt-btn"
-                  style={{ height: 24, padding: "0 4px" }}
+                <IconButton
                   aria-label={`Move ${c.header} up`}
                   disabled={i === 0}
                   onClick={() => prefs.move(c.key, -1)}
                 >
-                  <ArrowUp size={13} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="dt-btn"
-                  style={{ height: 24, padding: "0 4px" }}
+                  <Icon name="ArrowUp" size={14} decorative />
+                </IconButton>
+                <IconButton
                   aria-label={`Move ${c.header} down`}
                   disabled={i === last}
                   onClick={() => prefs.move(c.key, 1)}
                 >
-                  <ArrowDown size={13} aria-hidden="true" />
-                </button>
+                  <Icon name="ArrowDown" size={14} decorative />
+                </IconButton>
               </li>
             ))}
           </ul>
@@ -95,15 +82,10 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
               Comfortable
             </ChoiceRow>
           </fieldset>
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="dt-btn"
-              disabled={!prefs.isCustomised}
-              onClick={prefs.reset}
-            >
+          <div className="dt-panel-actions">
+            <Button variant="outlined" disabled={!prefs.isCustomised} onClick={prefs.reset}>
               Reset to default
-            </button>
+            </Button>
           </div>
         </div>
       </Popover>

@@ -1,5 +1,7 @@
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import Checkbox from "@mui/material/Checkbox";
 import Skeleton from "@mui/material/Skeleton";
-import { ArrowDown, ArrowUp, ArrowUpDown, ListFilter, Search, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -12,8 +14,10 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router";
 import { toast } from "sonner";
+import { useCurrentCompany } from "@/shared/auth";
+import { Icon } from "@/shared/components/feedback";
+import { useShortcut } from "@/shared/layout/shortcuts";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { listKeyPrefix, useListQuery } from "@/shared/hooks/useListQuery";
 import { useRowSelection } from "@/shared/hooks/useRowSelection";
@@ -31,6 +35,7 @@ import { FilterChips } from "./FilterChips";
 import { buildChips, filterableColumns, type FilterChip } from "./filterModel";
 import { FilterPanel } from "./FilterPanel";
 import { Pagination } from "./Pagination";
+import { ScrollRegion } from "./ScrollRegion";
 import { ariaSortFor, cycleSort, formatSort, parseSort } from "./sort";
 import type { ColumnDef, DataTableProps } from "./types";
 import { useColumnPrefs } from "./useColumnPrefs";
@@ -82,7 +87,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   const tableLabel = label ?? `${humanize(id)} list`;
   const url = useUrlFilters(id, defaultSort ? { defaultSort } : {});
   const searchRef = useRef<HTMLInputElement>(null);
-  const routeCompany = useParams().company;
+  const routeCompany = useCurrentCompany()?.slug;
 
   // ---- search: local text, pushed to the URL 300 ms after typing stops ----
   const [searchText, setSearchText] = useState("");
@@ -95,17 +100,17 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     if (next !== latest.current.search) latest.current.setSearch(next);
   }, [debouncedSearch]);
 
-  // `/` focuses the search box (D13) unless the user is typing somewhere.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isTypingTarget(e.target)) return;
+  // `/` focuses the search box (D13). The shell skips single-key shortcuts while a field has focus, and
+  // this grid's priority (0) beats the global search box (-10).
+  useShortcut({
+    combo: "/",
+    priority: 0,
+    handler: (e) => {
       e.preventDefault();
       searchRef.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+      return true;
+    },
+  });
 
   // ---- data ----
   const params = useMemo(() => ({ ...url.params, ...fixedParams }), [url.params, fixedParams]);
@@ -176,10 +181,6 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
 
   const pageRows = rows;
   const pageState = sel.pageState(pageRows);
-  const checkAllRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (checkAllRef.current) checkAllRef.current.indeterminate = pageState === "some";
-  }, [pageState]);
   const rowLabel = (r: Row) => getRowLabel?.(r) ?? `Select row ${getRowId(r)}`;
   const showSelectAllMatching =
     selectable &&
@@ -272,7 +273,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
 
       <div className="dt-toolbar" role="search">
         <div className="dt-search">
-          <Search size={15} aria-hidden="true" />
+          <Icon name="Search" size={15} decorative className="dt-search-icon" />
           <input
             ref={searchRef}
             type="search"
@@ -285,27 +286,23 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             spellCheck={false}
           />
           {searchText && (
-            <button
-              type="button"
-              className="dt-search-clear"
-              aria-label="Clear search"
-              onClick={() => setSearchText("")}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
+            <span className="dt-search-clear">
+              <IconButton aria-label="Clear search" onClick={() => setSearchText("")}>
+                <Icon name="X" size={14} decorative />
+              </IconButton>
+            </span>
           )}
         </div>
         {hasFilterColumns && (
-          <button
-            type="button"
-            className="dt-btn"
+          <Button
+            variant="outlined"
+            startIcon={<Icon name="Filter" size={15} decorative />}
             aria-haspopup="dialog"
             aria-expanded={Boolean(filterAnchor)}
             onClick={(e) => setFilterAnchor(e.currentTarget)}
           >
-            <ListFilter size={15} aria-hidden="true" />
             Filters{chips.length > 0 ? ` (${chips.length})` : ""}
-          </button>
+          </Button>
         )}
         <div className="dt-toolbar-spacer" />
         {toolbarExtra}
@@ -337,7 +334,6 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
         }}
       />
 
-      {/* The scroll container must be keyboard-reachable so wide tables can be scrolled (a11y guide 9). */}
       {selectable && sel.selection && (
         <BulkActionBar<Row>
           selection={sel.selection}
@@ -361,27 +357,24 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
       {showSelectAllMatching && (
         <div className="dt-selectall" role="status">
           All {formatNumber(pageRows.length)} rows on this page are selected.{" "}
-          <button type="button" className="dt-btn dt-btn--link" onClick={sel.selectAllMatching}>
+          <Button variant="text" onClick={sel.selectAllMatching}>
             Select all {formatNumber(count ?? 0)} matching
-          </button>
+          </Button>
         </div>
       )}
       {sel.allMatching && (
         <div className="dt-selectall" role="status">
           All {formatNumber(count ?? 0)} rows matching the filters are selected.{" "}
-          <button type="button" className="dt-btn dt-btn--link" onClick={sel.clear}>
+          <Button variant="text" onClick={sel.clear}>
             Clear selection
-          </button>
+          </Button>
         </div>
       )}
 
-      <div
+      <ScrollRegion
         className="dt-scroll"
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        tabIndex={0}
-        role="region"
-        aria-label={`${tableLabel}, scrollable`}
-        aria-busy={firstLoad || refetching}
+        label={`${tableLabel}, scrollable`}
+        busy={firstLoad || refetching}
       >
         {firstLoad ? (
           <SkeletonTable columns={visibleColumns} />
@@ -389,21 +382,17 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
           <div className="dt-state" role="alert">
             <strong>Could not load {humanize(id).toLowerCase()}</strong>
             <span>Check your connection and try again.</span>
-            <button
-              type="button"
-              className="dt-btn dt-btn--primary"
-              onClick={() => void query.refetch()}
-            >
+            <Button variant="contained" onClick={() => void query.refetch()}>
               Retry
-            </button>
+            </Button>
           </div>
         ) : rows.length === 0 ? (
           <div className="dt-state">
             <strong>{hasFilters ? emptyMessage.noMatch : emptyMessage.noData}</strong>
             {hasFilters && (
-              <button type="button" className="dt-btn" onClick={clearAll}>
+              <Button variant="outlined" onClick={clearAll}>
                 Clear all filters
-              </button>
+              </Button>
             )}
           </div>
         ) : (
@@ -419,12 +408,11 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
               <tr>
                 {selectable && (
                   <th scope="col" className="dt-col-select">
-                    <input
-                      ref={checkAllRef}
-                      type="checkbox"
-                      aria-label="Select all rows on this page"
+                    <Checkbox
                       checked={pageState === "all"}
+                      indeterminate={pageState === "some"}
                       onChange={() => sel.togglePage(pageRows)}
+                      slotProps={{ input: { "aria-label": "Select all rows on this page" } }}
                     />
                   </th>
                 )}
@@ -466,12 +454,11 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
                   >
                     {selectable && (
                       <td className="dt-col-select" data-no-row-open>
-                        <input
-                          type="checkbox"
-                          aria-label={rowLabel(row)}
+                        <Checkbox
                           checked={sel.isSelected(rid) || sel.allMatching}
                           onChange={() => sel.toggle(row)}
                           onClick={(e) => e.stopPropagation()}
+                          slotProps={{ input: { "aria-label": rowLabel(row) } }}
                         />
                       </td>
                     )}
@@ -494,7 +481,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             </tbody>
           </table>
         )}
-      </div>
+      </ScrollRegion>
 
       <Pagination
         pageSize={url.pageSize}
@@ -564,17 +551,20 @@ function SortButton<Row>({
   sort: "ascending" | "descending" | "none";
   onSort(key: string, additive: boolean): void;
 }) {
-  const Icon = sort === "ascending" ? ArrowUp : sort === "descending" ? ArrowDown : ArrowUpDown;
+  const icon =
+    sort === "ascending" ? "ArrowUp" : sort === "descending" ? "ArrowDown" : "ArrowUpDown";
   return (
-    <button
-      type="button"
+    <Button
+      variant="text"
+      color="inherit"
       className="dt-sort"
       data-active={sort !== "none"}
+      endIcon={<Icon name={icon} size={13} decorative />}
+      sx={{ minWidth: 0, minHeight: 0, p: 0, fontWeight: "inherit", fontSize: "inherit" }}
       onClick={(e) => onSort(column.key, e.shiftKey)}
     >
       {column.header}
-      <Icon size={13} className="dt-sort-icon" aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 

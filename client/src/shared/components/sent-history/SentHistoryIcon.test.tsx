@@ -2,7 +2,8 @@ import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { axeViolations, Providers, renderWithProviders } from "@/shared/hooks/testing";
+import { Providers, renderWithProviders } from "@/shared/hooks/testing";
+import { axeViolations } from "@/test/axe";
 import { server } from "@/test/msw";
 import { SentHistoryIcon } from "./SentHistoryIcon";
 import type { SentSummary } from "./types";
@@ -69,16 +70,14 @@ function mockApis() {
 
 describe("SentHistoryIcon", () => {
   it("has the accessible name 'Emails already sent' and renders nothing without permission", () => {
-    const { container, rerender } = renderWithProviders(
-      <SentHistoryIcon company="vdtc" applicationId="app-1" />,
-    );
+    const first = renderWithProviders(<SentHistoryIcon company="vdtc" applicationId="app-1" />);
     expect(screen.getByRole("button", { name: "Emails already sent" })).toBeInTheDocument();
-    rerender(
-      <Providers>
-        <SentHistoryIcon company="vdtc" applicationId="app-1" canView={false} />
-      </Providers>,
+    first.unmount();
+    const second = renderWithProviders(
+      <SentHistoryIcon company="vdtc" applicationId="app-1" canView={false} />,
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(second.container).toBeEmptyDOMElement();
   });
 
   it("lists a single applicant's emails newest first on hover", async () => {

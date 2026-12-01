@@ -1,5 +1,6 @@
+import Button from "@mui/material/Button";
 import { useId } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Icon } from "@/shared/components/feedback";
 import { PAGE_SIZES } from "@/shared/hooks/useUrlFilters";
 import { formatNumber } from "@/shared/utils/format";
 
@@ -11,7 +12,7 @@ interface Props {
   prevCursor: string | null | undefined;
   nextCursor: string | null | undefined;
   onCursor(cursor: string | null): void;
-  /** True while the first page is the one on screen (no prev cursor means page one). */
+  /** True while a page is loading: the paging buttons wait. */
   busy?: boolean;
 }
 
@@ -48,26 +49,24 @@ export function Pagination({
         </label>
       </span>
       <nav className="dt-pager" aria-label="Pagination">
-        <button
-          type="button"
-          className="dt-btn"
+        <Button
+          variant="outlined"
           disabled={!prevCursor || busy}
           onClick={() => onCursor(prevCursor ?? null)}
           aria-label="Previous page"
+          startIcon={<Icon name="ChevronLeft" size={16} decorative />}
         >
-          <ChevronLeft size={16} aria-hidden="true" />
           Previous
-        </button>
-        <button
-          type="button"
-          className="dt-btn"
+        </Button>
+        <Button
+          variant="outlined"
           disabled={!nextCursor || busy}
           onClick={() => onCursor(nextCursor ?? null)}
           aria-label="Next page"
+          endIcon={<Icon name="ChevronRight" size={16} decorative />}
         >
           Next
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
+        </Button>
       </nav>
     </div>
   );

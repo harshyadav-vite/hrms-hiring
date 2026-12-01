@@ -33,6 +33,8 @@ export interface BulkAction<Row> {
   /** Informational: the caller passes only the actions the user may run. */
   permission?: string;
   confirm(count: number): string;
+  /** "danger" gives the confirm button the destructive style. Default "primary". */
+  tone?: "primary" | "danger";
   disabledReason?(rows: Row[]): string | null;
   sendsEmailType?: EmailType;
   /** `opts.idempotencyKey` is stable across a manual retry of the same action; pass it as `idempotencyKey` to the api call. */
