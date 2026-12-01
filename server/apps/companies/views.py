@@ -7,15 +7,21 @@ from rest_framework.response import Response
 
 from apps.companies import selectors
 from apps.companies.serializers import (
+    DeactivateSerializer,
     DomainsInputSerializer,
     OriginsInputSerializer,
+    SenderCreateSerializer,
+    SenderUpdateSerializer,
     SettingsInputSerializer,
     SmtpInputSerializer,
 )
 from apps.companies.services import logo as logo_service
+from apps.companies.services import senders as sender_service
 from apps.companies.services import smtp_config
 from apps.companies.services import update_settings as svc
-from core.errors import ValidationFailed
+from core.errors import NotFound, ValidationFailed
+from core.filters import EnumFilter, FilterSpec, apply_filters
+from core.pagination import paginate
 from core.permissions.drf import require_permission
 from core.ratelimit import throttle
 from core.views import CompanyAPIView
@@ -117,3 +123,100 @@ class SmtpTestView(SendersManageView):
                 field_errors=failed,
             )
         return Response(result)
+
+
+SENDER_SPEC = FilterSpec(
+    fields={"status": EnumFilter("status", choices=("active", "inactive"))},
+    search=["from_name", "from_email"],
+    sort={
+        "fromName": "from_name",
+        "fromEmail": "from_email",
+        "lastTestedAt": "last_tested_at",
+        "createdAt": "created_at",
+    },
+    default_sort="-is_default,from_name",
+)
+
+
+class SenderListView(SendersManageView):
+    def get(self, request, company):
+        qs = apply_filters(
+            selectors.senders_queryset(request.ctx.company), request.query_params, SENDER_SPEC
+        )
+        return Response(paginate(qs, request.query_params, to_payload=selectors.sender_payload))
+
+    def post(self, request, company):
+        data = SenderCreateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        sender = sender_service.create_sender(
+            ctx=request.ctx, data=data.validated_data, request=request
+        )
+        return Response(selectors.sender_payload(sender), status=201)
+
+
+class SenderOptionsView(CompanyAPIView):
+    """The From dropdown for every send dialog: any member of the company, no secrets."""
+
+    def get(self, request, company):
+        return Response({"results": selectors.list_senders(request.ctx.company)})
+
+
+class SenderDetailView(SendersManageView):
+    def get(self, request, company, id):
+        sender = selectors.senders_queryset(request.ctx.company).filter(pk=id).first()
+        if sender is None:
+            raise NotFound("We could not find that sender.")
+        return Response(selectors.sender_payload(sender))
+
+    def patch(self, request, company, id):
+        data = SenderUpdateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = dict(data.validated_data)
+        expected = values.pop("expected_updated_at", None)
+        sender = sender_service.update_sender(
+            ctx=request.ctx,
+            sender_id=id,
+            data=values,
+            request=request,
+            expected_updated_at=expected,
+        )
+        return Response(selectors.sender_payload(sender))
+
+
+class SenderTestView(SendersManageView):
+    throttle_classes = [throttle("sender-test", "6/m")]
+
+    def post(self, request, company, id):
+        result = sender_service.run_test(ctx=request.ctx, sender_id=id, request=request)
+        if not result["ok"]:
+            raise ValidationFailed(
+                "The test message could not be sent.",
+                code="SMTP_TEST_FAILED",
+                field_errors={"sender": [result["detail"]]},
+            )
+        return Response(result)
+
+
+class SenderDefaultView(SendersManageView):
+    def post(self, request, company, id):
+        sender = sender_service.set_default(ctx=request.ctx, sender_id=id, request=request)
+        return Response(selectors.sender_payload(sender))
+
+
+class SenderDeactivateView(SendersManageView):
+    def post(self, request, company, id):
+        data = DeactivateSerializer(data=request.data or {})
+        data.is_valid(raise_exception=True)
+        sender = sender_service.deactivate(
+            ctx=request.ctx,
+            sender_id=id,
+            reason=data.validated_data.get("reason", ""),
+            request=request,
+        )
+        return Response(selectors.sender_payload(sender))
+
+
+class SenderActivateView(SendersManageView):
+    def post(self, request, company, id):
+        sender = sender_service.activate(ctx=request.ctx, sender_id=id, request=request)
+        return Response(selectors.sender_payload(sender))

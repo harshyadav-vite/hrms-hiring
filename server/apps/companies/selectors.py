@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from django.conf import settings
 
-from apps.companies.models import Company, SmtpConfig
+from apps.companies.models import Company, SenderAddress, SmtpConfig
 
 
 def logo_url(company: Company, *, versioned: bool = False) -> str | None:
@@ -52,8 +52,13 @@ def smtp_payload(company: Company) -> dict:
     """Secrets are never returned: ``passwordSet`` says whether one is stored."""
     config = SmtpConfig.objects.filter(company=company).first()
     if config is None:
-        return {"configured": False, "smtp": None, "imap": None, "last_test": None,
-                "updated_at": None}  # fmt: skip
+        return {
+            "configured": False,
+            "smtp": None,
+            "imap": None,
+            "last_test": None,
+            "updated_at": None,
+        }
     return {
         "configured": True,
         "smtp": {
@@ -81,3 +86,42 @@ def smtp_payload(company: Company) -> dict:
         },
         "updated_at": config.updated_at,
     }
+
+
+def sender_payload(sender: SenderAddress) -> dict:
+    """Admin view of one sender. The login password is never returned."""
+    return {
+        "id": str(sender.id),
+        "from_name": sender.from_name,
+        "from_email": sender.from_email,
+        "login_username": sender.login_username,
+        "password_set": bool(sender.login_password),
+        "is_default": sender.is_default,
+        "status": sender.status,
+        "last_test_ok": sender.last_test_ok,
+        "last_tested_at": sender.last_tested_at,
+        "last_test_detail": sender.last_test_detail,
+        "created_at": sender.created_at,
+        "updated_at": sender.updated_at,
+    }
+
+
+def senders_queryset(company: Company):
+    return SenderAddress.objects.filter(company=company)
+
+
+def list_senders(company: Company) -> list[dict]:
+    """The sender dropdown (CONTRACTS 12.1): active senders, the default first. No secrets."""
+    rows = SenderAddress.objects.filter(company=company, status="active").order_by(
+        "-is_default", "from_name", "from_email"
+    )
+    return [
+        {
+            "id": str(s.id),
+            "from_name": s.from_name,
+            "from_email": s.from_email,
+            "is_default": s.is_default,
+            "last_test_ok": s.last_test_ok,
+        }
+        for s in rows
+    ]

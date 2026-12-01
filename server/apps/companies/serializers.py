@@ -41,3 +41,26 @@ class SmtpInputSerializer(serializers.Serializer):
     smtp = SmtpBlockSerializer()
     imap = ImapBlockSerializer()
     expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class SenderCreateSerializer(serializers.Serializer):
+    from_name = serializers.CharField(max_length=300)
+    from_email = serializers.CharField(max_length=400)
+    login_username = serializers.CharField(required=False, allow_blank=True, max_length=300)
+    login_password = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=600, trim_whitespace=False
+    )
+
+
+class SenderUpdateSerializer(serializers.Serializer):
+    from_name = serializers.CharField(required=False, max_length=300)
+    from_email = serializers.CharField(required=False, max_length=400)
+    login_username = serializers.CharField(required=False, allow_blank=True, max_length=300)
+    login_password = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=600, trim_whitespace=False
+    )
+    expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class DeactivateSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500)

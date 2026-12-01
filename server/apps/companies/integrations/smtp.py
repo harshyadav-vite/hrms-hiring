@@ -128,6 +128,8 @@ class SmtpTransport:
         self._sent_bytes: bytes | None = None
 
     def send(self, envelope: Envelope) -> str:
+        if not self._smtp.get("host"):
+            raise TransportError("The mail server is not set up for this company.")
         message = envelope.to_mime()
         mime = message.message()
         data = mime.as_bytes()

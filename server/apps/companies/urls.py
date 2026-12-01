@@ -9,6 +9,25 @@ company_urlpatterns: list = [
     path("allowed-origins", views.AllowedOriginsView.as_view(), name="companies:allowed-origins"),
     path("smtp", views.SmtpView.as_view(), name="companies:smtp"),
     path("smtp/test", views.SmtpTestView.as_view(), name="companies:smtp-test"),
+    path("senders", views.SenderListView.as_view(), name="companies:senders"),
+    path("senders/options", views.SenderOptionsView.as_view(), name="companies:sender-options"),
+    path("senders/<uuid:id>", views.SenderDetailView.as_view(), name="companies:sender-detail"),
+    path("senders/<uuid:id>/test", views.SenderTestView.as_view(), name="companies:sender-test"),
+    path(
+        "senders/<uuid:id>/default",
+        views.SenderDefaultView.as_view(),
+        name="companies:sender-default",
+    ),
+    path(
+        "senders/<uuid:id>/deactivate",
+        views.SenderDeactivateView.as_view(),
+        name="companies:sender-deactivate",
+    ),
+    path(
+        "senders/<uuid:id>/activate",
+        views.SenderActivateView.as_view(),
+        name="companies:sender-activate",
+    ),
 ]  # mounted at /api/v1/c/<slug:company>/
 global_urlpatterns: list = []  # mounted at /api/v1/
 public_urlpatterns: list = [
