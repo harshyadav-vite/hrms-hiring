@@ -331,11 +331,11 @@ export function DocumentViewer({
                 ))}
               </ol>
             )}
-            {/* The scrolling stage must be reachable by keyboard so a zoomed page can be panned (a11y guide 9). */}
-            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
             <div
               ref={stageRef}
               className="dv-stage"
+              // A scrollable region must take focus so a zoomed page can be panned by keyboard (WCAG 2.1.1, a11y guide 9).
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
               tabIndex={0}
               role="region"
               aria-label={`${title}, page ${page} of ${pages}`}

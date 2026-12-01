@@ -75,6 +75,16 @@ import {
   Workflow,
   X,
   type LucideIcon,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Columns3,
+  Maximize,
+  Minimize,
+  MoveHorizontal,
+  PanelLeft,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
 export const ICONS = {
@@ -151,6 +161,16 @@ export const ICONS = {
   UsersRound,
   Workflow,
   X,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Columns3,
+  Maximize,
+  Minimize,
+  MoveHorizontal,
+  PanelLeft,
+  ZoomIn,
+  ZoomOut,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
