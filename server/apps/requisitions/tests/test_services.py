@@ -341,7 +341,8 @@ def test_approve_locks_and_logs(hr_ctx, hr_admin, submitted):
     event = Event.objects.get(event_type="requisitions.requisition.approved", subject_id=req.pk)
     assert event.payload["before"]["state"] == "submitted"
     assert event.payload["after"]["state"] == "approved"
-    assert event.payload["after"]["decided_by"] == str(hr_admin.pk)
+    assert event.actor_id == hr_admin.pk
+    assert event.payload["after"] == {"state": "approved", "decision_note": "Go ahead"}
 
 
 def test_approve_runs_twice(hr_ctx, submitted):

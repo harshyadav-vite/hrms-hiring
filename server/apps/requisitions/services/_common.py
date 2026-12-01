@@ -16,9 +16,10 @@ from core.errors import Forbidden, NotFound, ValidationFailed
 from core.events import record_event
 
 EVENT_PREFIX = "requisitions.requisition"
+# What the history shows. The department is recorded by name and the decider is the event's
+# actor, so a timeline reads as words rather than ids.
 SNAPSHOT_FIELDS = (
     "number",
-    "department",
     "role_title",
     "grade",
     "openings",
@@ -29,8 +30,6 @@ SNAPSHOT_FIELDS = (
     "budget_max",
     "target_joining",
     "state",
-    "decided_by",
-    "decided_at",
     "decision_note",
 )
 LIMITS = {
@@ -50,7 +49,9 @@ def tidy(value: Any) -> str:
 
 
 def snap(requisition: Requisition) -> dict:
-    return snapshot(requisition, SNAPSHOT_FIELDS)
+    out = snapshot(requisition, SNAPSHOT_FIELDS)
+    out["department"] = requisition.department.name
+    return out
 
 
 def event_type(verb: str) -> str:
