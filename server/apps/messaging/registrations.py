@@ -1,0 +1,62 @@
+"""Hooks into core (CONTRACTS 4.16, 4.23). Imported by ``MessagingConfig.ready``.
+
+* the DB template resolver: the company's latest active template for a candidate type, else
+  ``None`` so core falls back to the file templates in ``server/templates/email``.
+* replay of an already-rendered message (Resend): a resend must send the same words even if the
+  template was edited since, and it must go through ``send_email``. While ``replaying`` is active
+  the resolver hands back a source that merges the stored subject and body as plain values.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import contextvars
+
+from core.messaging import RenderedTemplateSource, register_template_resolver, registry
+
+_replay: contextvars.ContextVar[tuple | None] = contextvars.ContextVar(
+    "hrms_messaging_replay", default=None
+)
+
+REPLAY_SOURCE = RenderedTemplateSource(
+    subject="{{ replay_subject }}",
+    body_html="{{ replay_body|safe }}",  # the stored body, sanitised again by the caller
+    body_text="{{ replay_text }}",
+)
+
+
+@contextlib.contextmanager
+def replaying(company_id, email_type: str):
+    """Inside the block, ``send_email`` for this company and type renders the replay context."""
+    token = _replay.set((str(company_id), email_type))
+    try:
+        yield
+    finally:
+        _replay.reset(token)
+
+
+def resolve_db_template(company_id, email_type: str) -> RenderedTemplateSource | None:
+    active = _replay.get()
+    if active is not None:
+        return REPLAY_SOURCE if active == (str(company_id), email_type) else None
+    from apps.messaging.merge_fields import CANDIDATE_TYPES
+    from apps.messaging.models import EmailTemplate
+
+    if email_type not in CANDIDATE_TYPES:  # staff emails stay built-in files
+        return None
+    row = (
+        EmailTemplate.objects.filter(company_id=company_id, email_type=email_type, active=True)
+        .only("subject", "body_html")
+        .first()
+    )
+    if row is None:
+        return None
+    return RenderedTemplateSource(subject=row.subject, body_html=row.body_html)
+
+
+def register_messaging() -> None:
+    if resolve_db_template not in registry._template_resolvers:
+        register_template_resolver(resolve_db_template)
+
+
+register_messaging()
