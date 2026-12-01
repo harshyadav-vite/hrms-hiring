@@ -10,7 +10,8 @@ import { useBuilderUi } from "./context";
 import { IconBtn, TextInput, SelectInput } from "./inputs";
 import { questionStep } from "./nav";
 import { OptionsEditor } from "./OptionsEditor";
-import { convertQuestion, OPTION_TYPES, TYPE_LABEL, typesFor } from "./rules";
+import { questionRoom } from "./limits";
+import { convertQuestion, LIMITS, OPTION_TYPES, TYPE_LABEL, typesFor } from "./rules";
 import { useBuilderStore, useBuilderStoreApi } from "./store";
 import { ValidationEditor } from "./ValidationEditor";
 import { LogicSection } from "./LogicEditor";
@@ -34,6 +35,8 @@ export function QuestionEditor({ question, sectionId, onDone }: Props) {
   const focusRequest = useBuilderStore((s) => s.focusRequest);
 
   const locked = isLockedQuestion(question);
+  const fullSchema = useBuilderStore((s) => s.schema);
+  const copyRoom = questionRoom(fullSchema);
   const isDeclaration = question.system === "declaration";
   const disabledAll = readOnly || locked;
   const disabledLabel = readOnly || (locked && !isDeclaration);
@@ -89,6 +92,7 @@ export function QuestionEditor({ question, sectionId, onDone }: Props) {
         <TextInput
           label="Question"
           required
+          maxLength={LIMITS.label}
           value={question.label}
           disabled={disabledLabel}
           inputRef={labelRef}
@@ -106,6 +110,7 @@ export function QuestionEditor({ question, sectionId, onDone }: Props) {
 
       <TextInput
         label="Help text"
+        maxLength={LIMITS.help}
         value={question.help ?? ""}
         disabled={disabledAll}
         hint="Optional. Shown under the question."
@@ -162,7 +167,14 @@ export function QuestionEditor({ question, sectionId, onDone }: Props) {
                 />
               </div>
             ) : null}
-            <IconBtn icon="Copy" label="Duplicate question" size={16} onClick={() => actions.duplicateQuestion(question.id)} />
+            <IconBtn
+              icon="Copy"
+              label="Duplicate question"
+              size={16}
+              disabled={!copyRoom.ok}
+              {...(copyRoom.ok ? {} : { disabledReason: copyRoom.reason })}
+              onClick={() => actions.duplicateQuestion(question.id)}
+            />
             <IconBtn icon="Trash2" label="Delete question" size={16} onClick={() => actions.deleteQuestion(question.id)} />
           </>
         ) : null}

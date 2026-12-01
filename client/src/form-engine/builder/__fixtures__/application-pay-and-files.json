@@ -70,18 +70,18 @@
       ]
     },
     {
-      "id": "sng7xj2oly",
+      "id": "sdipuj65gq",
       "title": "Documents and pay",
       "items": [
         {
-          "id": "qu5ac5szgh",
+          "id": "qc64anal8c",
           "type": "compensation",
           "label": "Expected annual CTC",
           "required": true,
           "pii": "sensitive_pii"
         },
         {
-          "id": "q8f28juveh",
+          "id": "qurumjzp35",
           "type": "file",
           "label": "Certificates",
           "required": false,
@@ -97,7 +97,7 @@
           }
         },
         {
-          "id": "qltt6oiq15",
+          "id": "qp8tuc96sg",
           "type": "link",
           "label": "LinkedIn profile",
           "required": false,
@@ -107,7 +107,7 @@
           }
         },
         {
-          "id": "qisq9gcmdl",
+          "id": "qqfk2bskia",
           "type": "yes_no",
           "label": "Willing to relocate?",
           "required": false,

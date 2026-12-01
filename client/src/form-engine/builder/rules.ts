@@ -1,26 +1,35 @@
 // Per-type rules of the builder: which validation keys a type has, which condition operators make
 // sense for it, what value a condition needs, and what is lost when a question changes type.
-import type { ConditionOp, Question, QuestionType, Validation } from "../schema";
+import type { ConditionOp, FileKind, Question, QuestionType, Validation } from "../schema";
+import {
+  CHECKLIST_TYPES as ENGINE_CHECKLIST_TYPES,
+  CHOICE_TYPES,
+  FILE_KINDS as ENGINE_FILE_KINDS,
+  FILE_MAX_FILES_DEFAULT,
+  FILE_MAX_FILES_LIMIT,
+  FILE_MAX_MB_DEFAULT,
+  FILE_MAX_MB_LIMIT,
+  LIST_MAX,
+  MAX_CONDITIONS,
+  MAX_HELP,
+  MAX_IN_VALUES,
+  MAX_LABEL,
+  MAX_OPTIONS,
+  MAX_QUESTIONS,
+  MAX_SECTIONS,
+  NO_KNOCKOUT_TYPES,
+  PARAGRAPH_MAX,
+  QUESTION_TYPES,
+  ROWS_MAX,
+  SHORT_TEXT_MAX,
+  TEXT_HARD_MAX,
+} from "../engine/constants";
 
 export type FormKind = "application" | "checklist";
 
-export const APPLICATION_TYPES: QuestionType[] = [
-  "short_text",
-  "paragraph",
-  "multiple_choice",
-  "checkboxes",
-  "dropdown",
-  "yes_no",
-  "number",
-  "date",
-  "linear_scale",
-  "file",
-  "link",
-  "education",
-  "experience",
-  "compensation",
-];
-export const CHECKLIST_TYPES: QuestionType[] = ["file", "short_text", "date", "yes_no"];
+/** The 14 question types and the 4 a checklist allows come from the engine, so they cannot drift. */
+export const APPLICATION_TYPES: QuestionType[] = [...QUESTION_TYPES];
+export const CHECKLIST_TYPES: QuestionType[] = [...ENGINE_CHECKLIST_TYPES];
 
 export const TYPE_LABEL: Record<QuestionType, string> = {
   short_text: "Short answer",
@@ -43,14 +52,10 @@ export function typesFor(kind: FormKind): QuestionType[] {
   return kind === "checklist" ? CHECKLIST_TYPES : APPLICATION_TYPES;
 }
 
-export const OPTION_TYPES: ReadonlySet<QuestionType> = new Set([
-  "multiple_choice",
-  "checkboxes",
-  "dropdown",
-]);
+export const OPTION_TYPES: ReadonlySet<QuestionType> = new Set(CHOICE_TYPES);
 
-export const FILE_KINDS = ["pdf", "jpg", "png", "docx", "xlsx"] as const;
-export const FILE_KIND_LABEL: Record<(typeof FILE_KINDS)[number], string> = {
+export const FILE_KINDS: readonly FileKind[] = ENGINE_FILE_KINDS;
+export const FILE_KIND_LABEL: Record<FileKind, string> = {
   pdf: "PDF",
   jpg: "JPG",
   png: "PNG",
@@ -78,14 +83,22 @@ export const VALIDATION_KEYS: Record<QuestionType, readonly ValidationKey[]> = {
   compensation: [],
 };
 
-export const DEFAULT_PARAGRAPH_MAX = 2000;
-export const DEFAULT_FILE_MAX_MB = 5;
-export const MAX_FILE_MB = 10;
-export const DEFAULT_MAX_FILES = 1;
+export const DEFAULT_PARAGRAPH_MAX = PARAGRAPH_MAX;
+export const DEFAULT_SHORT_TEXT_MAX = SHORT_TEXT_MAX;
+export const DEFAULT_FILE_MAX_MB = FILE_MAX_MB_DEFAULT;
+export const MAX_FILE_MB = FILE_MAX_MB_LIMIT;
+export const DEFAULT_MAX_FILES = FILE_MAX_FILES_DEFAULT;
+
+/** The default `maxLength` the engine applies to a text type that has none (AS-104). */
+export function defaultMaxLength(type: QuestionType): number | undefined {
+  return type === "short_text" ? DEFAULT_SHORT_TEXT_MAX : type === "paragraph" ? DEFAULT_PARAGRAPH_MAX : undefined;
+}
 
 /** Validation a brand-new question of this type starts with (CONTRACTS section 7 defaults). */
 export function defaultValidation(type: QuestionType): Validation | undefined {
   switch (type) {
+    case "short_text":
+      return { maxLength: DEFAULT_SHORT_TEXT_MAX };
     case "paragraph":
       return { maxLength: DEFAULT_PARAGRAPH_MAX };
     case "file":
@@ -164,7 +177,7 @@ export function valueKind(type: QuestionType, op: ConditionOp): ValueKind {
 
 /** Knockout flags are for answers a rule can read; uploads and repeatable blocks cannot be flagged. */
 export function canKnockout(type: QuestionType): boolean {
-  return type !== "file" && type !== "education" && type !== "experience";
+  return !NO_KNOCKOUT_TYPES.includes(type);
 }
 
 // ---- type changes ---------------------------------------------------------------------------------
@@ -195,11 +208,16 @@ export function convertQuestion(q: Question, to: QuestionType): Conversion {
   const kept: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(q.validation ?? {})) {
     if (keep.has(key)) kept[key] = value;
-    else if (hasValue(value)) lost.push(`validation "${key}"`);
+    // an untouched default length (500 / 2000) is not something the author wrote
+    else if (hasValue(value) && !(key === "maxLength" && value === defaultMaxLength(q.type))) lost.push(`validation "${key}"`);
   }
   for (const [key, value] of Object.entries(defaultValidation(to) ?? {})) {
     if (!(key in kept)) kept[key] = value;
   }
+  // moving between short answer and paragraph: an untouched default length becomes the new type's default
+  const fromDefault = defaultMaxLength(q.type);
+  const toDefault = defaultMaxLength(to);
+  if (fromDefault !== undefined && toDefault !== undefined && kept["maxLength"] === fromDefault) kept["maxLength"] = toDefault;
   if (Object.keys(kept).length > 0) next.validation = kept as Validation;
   else delete next.validation;
 
@@ -232,27 +250,26 @@ export function convertQuestion(q: Question, to: QuestionType): Conversion {
 }
 
 // ---- size and value limits -------------------------------------------------------------------------
-// Applied to everything that enters the builder from outside (templates, Excel import) and in the editors.
-// Round 2 will read U07's exported limits instead where they overlap.
+// Every number that the engine enforces is imported from the engine (`../engine/constants`), never
+// copied, so the builder and `validateSchema` cannot disagree. Only builder-only bounds are local.
 export const LIMITS = {
-  sections: 50,
-  questionsPerSection: 100,
-  questionsTotal: 300,
-  options: 100,
-  conditions: 10,
-  title: 200,
-  description: 2000,
-  label: 500,
-  help: 1000,
-  optionLabel: 200,
-  shortText: 120,
-  pattern: 300,
-  paragraphMaxLength: 10000,
-  shortTextMaxLength: 1000,
-  maxFiles: 10,
-  maxRows: 20,
-  selected: 100,
+  sections: MAX_SECTIONS,
+  questionsTotal: MAX_QUESTIONS,
+  options: MAX_OPTIONS,
+  conditions: MAX_CONDITIONS,
+  inValues: MAX_IN_VALUES,
+  /** Titles, question wording, option text, knockout label, pattern message, scale labels, domain hint. */
+  label: MAX_LABEL,
+  /** Help text and section description. */
+  help: MAX_HELP,
+  /** Text a condition or knockout compares with (the longest short answer). */
+  textValue: SHORT_TEXT_MAX,
+  /** Most characters any `minLength` / `maxLength` may ask for. */
+  textMaxLength: TEXT_HARD_MAX,
+  maxFiles: FILE_MAX_FILES_LIMIT,
+  maxRows: ROWS_MAX,
+  selected: LIST_MAX,
+  // builder-only bounds
   decimals: 6,
   numberAbs: 1e12,
-  decimalsMax: 6,
 } as const;

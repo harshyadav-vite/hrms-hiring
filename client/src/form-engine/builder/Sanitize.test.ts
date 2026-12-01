@@ -103,10 +103,18 @@ describe("sanitizeSections", () => {
     expect(sanitizeValidation("file", { accept: ["pdf", "exe", "xlsx"], maxSizeMb: 99, maxFiles: 99 })).toEqual({ accept: ["pdf", "xlsx"], maxSizeMb: 10, maxFiles: 10 });
     expect(sanitizeValidation("file", { accept: [], maxSizeMb: 0 })).toEqual({ accept: ["pdf"], maxSizeMb: 1, maxFiles: 1 });
     expect(sanitizeValidation("file", undefined)).toEqual({ accept: ["pdf"], maxSizeMb: 5, maxFiles: 1 });
-    expect(sanitizeValidation("paragraph", { maxLength: 1e9 })).toEqual({ maxLength: LIMITS.paragraphMaxLength });
+    expect(sanitizeValidation("paragraph", { maxLength: 1e9 })).toEqual({ maxLength: LIMITS.textMaxLength });
     expect(sanitizeValidation("paragraph", {})).toEqual({ maxLength: 2000 });
     expect(sanitizeValidation("linear_scale", { scaleMax: 7, minLabel: "lo" })).toEqual({ scaleMax: 5, minLabel: "lo" });
-    expect(sanitizeValidation("short_text", { pattern: "[", maxLength: "x", format: "sql" })).toBeUndefined();
+    // a bad pattern is dropped; a short answer always carries the engine's default length (500, AS-104)
+    expect(sanitizeValidation("short_text", { pattern: "[", maxLength: "x", format: "sql" })).toEqual({ maxLength: 500 });
+    expect(sanitizeValidation("short_text", { pattern: "(a+)+", patternMessage: "no" })).toEqual({ maxLength: 500 }); // nested quantifier
+    expect(sanitizeValidation("short_text", { pattern: "a".repeat(201) })).toEqual({ maxLength: 500 }); // over 200 characters
+    expect(sanitizeValidation("short_text", { pattern: "^[A-Z]{5}[0-9]{4}[A-Z]$", patternMessage: "PAN" })).toEqual({
+      maxLength: 500,
+      pattern: "^[A-Z]{5}[0-9]{4}[A-Z]$",
+      patternMessage: "PAN",
+    });
     expect(sanitizeValidation("number", { min: 1e30, decimals: 99, maxLength: 5 })).toEqual({ min: LIMITS.numberAbs, decimals: 6 });
     expect(sanitizeValidation("date", { minDate: "01-01-2020", maxDate: "2020-01-01" })).toEqual({ maxDate: "2020-01-01" });
     expect(sanitizeValidation("yes_no", { mustBeTrue: true, min: 1 })).toBeUndefined(); // only keys the type owns
@@ -120,8 +128,8 @@ describe("sanitizeSections", () => {
     }));
     const { sections, trimmed } = sanitizeSections(many, "application", new Set());
     expect(sections).toHaveLength(LIMITS.sections);
-    expect(sections.every((s) => s.items.length <= LIMITS.questionsPerSection)).toBe(true);
-    expect(sections[0]!.title).toHaveLength(LIMITS.title);
+    expect(sections.reduce((n, s) => n + s.items.length, 0)).toBe(LIMITS.questionsTotal);
+    expect(sections[0]!.title).toHaveLength(LIMITS.label);
     expect(sections[0]!.items[0]!.label).toHaveLength(LIMITS.label);
     expect(trimmed).toBeGreaterThan(0);
     const limited = sanitizeSections(many, "application", new Set(), 7);

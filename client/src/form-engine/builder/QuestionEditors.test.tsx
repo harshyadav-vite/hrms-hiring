@@ -116,6 +116,7 @@ describe("validation per type", () => {
     const h = await build("short_text");
     await h.user.selectOptions(screen.getByRole("combobox", { name: "Format" }), "Email address");
     await h.user.type(screen.getByRole("spinbutton", { name: "Minimum length" }), "3");
+    await h.user.clear(screen.getByRole("spinbutton", { name: "Maximum length" })); // starts at the 500 default
     await h.user.type(screen.getByRole("spinbutton", { name: "Maximum length" }), "40");
     await h.user.click(screen.getByRole("textbox", { name: "Pattern (regular expression)" }));
     await h.user.paste("^[a-z]+$");
@@ -125,7 +126,7 @@ describe("validation per type", () => {
     await h.user.clear(screen.getByRole("textbox", { name: "Pattern (regular expression)" }));
     await h.user.click(screen.getByRole("textbox", { name: "Pattern (regular expression)" }));
     await h.user.paste("[");
-    expect(screen.getAllByText(/not a valid regular expression/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/pattern is not allowed/i).length).toBeGreaterThan(0);
   });
 
   it("paragraph: maximum length defaults to 2000", async () => {
@@ -209,6 +210,7 @@ describe("validation per type", () => {
 describe("changing type", () => {
   it("keeps compatible fields silently", async () => {
     const h = await build("short_text", "Name");
+    await h.user.clear(screen.getByRole("spinbutton", { name: "Maximum length" }));
     await h.user.type(screen.getByRole("spinbutton", { name: "Maximum length" }), "50");
     await h.user.selectOptions(screen.getByRole("combobox", { name: "Type" }), TYPE_LABEL.paragraph);
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -231,7 +233,7 @@ describe("changing type", () => {
     await h.user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Change type" }));
     const q = await lastQuestion(h);
     expect(q.type).toBe("short_text");
-    expect(q.validation).toBeUndefined();
+    expect(q.validation).toEqual({ maxLength: 500 }); // short answer default (AS-104)
   });
 });
 

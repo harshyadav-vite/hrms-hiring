@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FormSchema } from "../schema";
-import { checkSchema } from "./check";
+import { validateSchema } from "../engine/validateSchema";
+import { checkSchema, checkSchemaFull } from "./check";
 import { structuralErrors } from "./contract";
 import { defaultApplicationSchema, emptyChecklistSchema } from "./defaults";
 import { flatQuestions } from "./ops";
@@ -25,6 +26,8 @@ describe("builder fixtures satisfy the CONTRACTS section 7 structural rules", ()
   it.each(entries)("%s", (_path, schema) => {
     expect(structuralErrors(schema)).toEqual([]);
     expect(checkSchema(schema).errors).toBe(0);
+    expect(checkSchemaFull(schema).errors).toBe(0);
+    expect(validateSchema(schema)).toEqual([]); // U07's validator accepts exactly what the builder produced
     // loading it into the builder changes nothing
     const store = createBuilderStore({ value: schema, kind: schema.kind });
     expect(store.getState().schema).toBe(schema);

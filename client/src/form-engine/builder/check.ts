@@ -1,6 +1,9 @@
 // Minimal structural checks run live in the builder (empty labels, broken references, impossible limits).
 // Full schema validation is U07's `validateSchema`; the host (U13) runs it before publishing.
 import type { Condition, ConditionGroup, FormSchema, Question } from "../schema";
+import { SCHEMA_MESSAGES } from "../engine/messages";
+import { patternProblem } from "../engine/pattern";
+import { validateSchemaAs } from "../engine/validateSchema";
 import { LIMITS, opIsValidFor, OPTION_TYPES, valueKind } from "./rules";
 
 export interface Issue {
@@ -20,13 +23,9 @@ export function labelOf(q: Pick<Question, "label">): string {
   return q.label.trim() === "" ? "an untitled question" : `"${q.label.trim()}"`;
 }
 
-export function regexError(pattern: string): string | null {
-  try {
-    new RegExp(pattern);
-    return null;
-  } catch {
-    return "This is not a valid regular expression.";
-  }
+/** The engine's verdict on a pattern (dialect, 200 characters, quantifier and alternation caps). */
+export function patternError(pattern: string): string | null {
+  return patternProblem(pattern) ? SCHEMA_MESSAGES.invalid_pattern : null;
 }
 
 function valueMissing(c: { op: Condition["op"]; value?: Condition["value"] }, ref: Question): boolean {
@@ -150,11 +149,11 @@ export function checkSchema(schema: FormSchema): CheckResult {
       if (v.minDate && v.maxDate && v.minDate > v.maxDate) {
         add(q.id, { severity: "error", code: "range", message: "Earliest date is after latest date." });
       }
-      if (q.type === "paragraph" && v.maxLength !== undefined && v.maxLength > LIMITS.paragraphMaxLength) {
-        add(q.id, { severity: "error", code: "range", message: `Maximum length cannot be above ${LIMITS.paragraphMaxLength} characters.` });
+      if (v.maxLength !== undefined && v.maxLength > LIMITS.textMaxLength) {
+        add(q.id, { severity: "error", code: "range", message: `Maximum length cannot be above ${LIMITS.textMaxLength} characters.` });
       }
-      if (v.pattern && regexError(v.pattern)) {
-        add(q.id, { severity: "error", code: "pattern", message: "The pattern is not a valid regular expression." });
+      if (v.pattern && patternError(v.pattern)) {
+        add(q.id, { severity: "error", code: "pattern", message: SCHEMA_MESSAGES.invalid_pattern });
       }
       if (q.type === "file" && (!v.accept || v.accept.length === 0)) {
         add(q.id, { severity: "error", code: "accept", message: "Choose at least one allowed file format." });
@@ -177,5 +176,53 @@ export function checkSchema(schema: FormSchema): CheckResult {
       }
     }
   });
+  return { byId, errors, warnings };
+}
+
+// ---- the engine's verdict ---------------------------------------------------------------------------
+
+/** Key under which problems with the form as a whole (size caps, layout, kind) are reported. */
+export const FORM_KEY = "$form";
+
+/** `sections[2].items[1].validation.min` -> section index, question index and the rest of the path. */
+export function parseErrorPath(path: string): { section: number; question: number | null; rest: string } | null {
+  const m = /^sections\[(\d+)\](?:\.items\[(\d+)\])?(.*)$/.exec(path);
+  if (!m) return null;
+  return { section: Number(m[1]), question: m[2] === undefined ? null : Number(m[2]), rest: m[3] ?? "" };
+}
+
+/**
+ * The builder's own checks plus U07's `validateSchema`: whatever the engine would refuse at publish is
+ * shown on the section or question it points at (so "No problems found" means publish accepts the form).
+ * The local checks give the friendlier wording; an engine error is added only where the local checks
+ * found no error for the same item.
+ */
+export function checkSchemaFull(schema: FormSchema): CheckResult {
+  const local = checkSchema(schema);
+  const byId = new Map<string, Issue[]>();
+  for (const [id, issues] of local.byId) byId.set(id, [...issues]);
+  const add = (id: string, issue: Issue) => {
+    const list = byId.get(id) ?? [];
+    if (!list.some((i) => i.code === issue.code && i.message === issue.message)) list.push(issue);
+    byId.set(id, list);
+  };
+  const hasError = (id: string) => (local.byId.get(id) ?? []).some((i) => i.severity === "error");
+
+  for (const e of validateSchemaAs(schema, schema.kind)) {
+    const at = parseErrorPath(e.path);
+    const section = at ? schema.sections[at.section] : undefined;
+    const id = !at || !section ? FORM_KEY : at.question === null ? section.id : (section.items[at.question]?.id ?? section.id);
+    if (hasError(id)) continue;
+    add(id, { severity: "error", code: `engine_${e.code}`, message: e.message });
+  }
+
+  let errors = 0;
+  let warnings = 0;
+  for (const issues of byId.values()) {
+    for (const i of issues) {
+      if (i.severity === "error") errors++;
+      else warnings++;
+    }
+  }
   return { byId, errors, warnings };
 }

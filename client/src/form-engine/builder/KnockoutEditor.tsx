@@ -3,7 +3,7 @@
 import { FormControlLabel, Switch } from "@mui/material";
 import type { ConditionOp, KnockoutRule, Question } from "../schema";
 import { Fieldset, SelectInput, TextInput } from "./inputs";
-import { canKnockout, OP_LABEL, opsFor } from "./rules";
+import { canKnockout, LIMITS, OP_LABEL, opsFor } from "./rules";
 import { useBuilderStoreApi } from "./store";
 import { ValueEditor } from "./ValueEditor";
 
@@ -57,6 +57,7 @@ export function KnockoutEditor({ question, disabled }: { question: Question; dis
           <TextInput
             label="Flag label"
             required
+            maxLength={LIMITS.label}
             value={rule.label}
             disabled={disabled}
             hint="Recruiters see and filter by this. It only marks the application; nothing happens automatically."

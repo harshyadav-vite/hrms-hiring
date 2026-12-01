@@ -11,7 +11,8 @@ import { IconBtn, TextInput } from "./inputs";
 import { LogicSection } from "./LogicEditor";
 import { isLockedQuestion, isLockedSection } from "./ops";
 import { QuestionEditor } from "./QuestionEditor";
-import { TYPE_LABEL } from "./rules";
+import { questionRoom, sectionRoom } from "./limits";
+import { LIMITS, TYPE_LABEL } from "./rules";
 import { useBuilderStore, useBuilderStoreApi } from "./store";
 
 export function focusRow(id: string): void {
@@ -24,6 +25,8 @@ export function EditorPane({ check }: { check: CheckResult }) {
   const schema = useBuilderStore((s) => s.schema);
   const { kind, readOnly } = useBuilderUi();
   const store = useBuilderStoreApi();
+  const addSectionRoom = sectionRoom(schema);
+  const addSectionNoteId = useId();
 
   return (
     <div className="flex flex-col gap-4">
@@ -37,11 +40,13 @@ export function EditorPane({ check }: { check: CheckResult }) {
         </p>
       ) : null}
       {!readOnly ? (
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outlined"
             size="small"
             data-add-section
+            disabled={!addSectionRoom.ok}
+            aria-describedby={addSectionRoom.ok ? undefined : addSectionNoteId}
             startIcon={<Icon name="Plus" decorative size={14} />}
             onClick={() => {
               const res = store.getState().addSection();
@@ -50,6 +55,11 @@ export function EditorPane({ check }: { check: CheckResult }) {
           >
             {kind === "checklist" ? "Add upload section" : "Add section"}
           </Button>
+          {addSectionRoom.ok ? null : (
+            <span id={addSectionNoteId} className="text-ink-3">
+              {addSectionRoom.reason}
+            </span>
+          )}
         </div>
       ) : null}
     </div>
@@ -69,6 +79,9 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
   const selection = useBuilderStore((s) => s.selection);
   const locked = isLockedSection(schema, section);
   const issues = check.byId.get(section.id) ?? [];
+  const dupRoom = !sectionRoom(schema).ok ? sectionRoom(schema) : questionRoom(schema, section.items.length);
+  const qRoom = questionRoom(schema);
+  const addNoteId = useId();
   const isChecklist = kind === "checklist";
 
   return (
@@ -94,7 +107,14 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
             <>
               <IconBtn icon="ArrowUp" label={`Move section ${index + 1} up`} size={16} onClick={() => actions.stepSection(section.id, -1)} />
               <IconBtn icon="ArrowDown" label={`Move section ${index + 1} down`} size={16} onClick={() => actions.stepSection(section.id, 1)} />
-              <IconBtn icon="Copy" label={`Duplicate section ${index + 1}`} size={16} onClick={() => actions.duplicateSection(section.id)} />
+              <IconBtn
+                icon="Copy"
+                label={`Duplicate section ${index + 1}`}
+                size={16}
+                disabled={!dupRoom.ok}
+                {...(dupRoom.ok ? {} : { disabledReason: dupRoom.reason })}
+                onClick={() => actions.duplicateSection(section.id)}
+              />
               <IconBtn icon="Trash2" label={`Delete section ${index + 1}`} size={16} onClick={() => actions.deleteSection(section.id)} />
             </>
           ) : null}
@@ -106,6 +126,7 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
             <TextInput
               label={isChecklist ? "Upload section title" : "Section title"}
               required
+              maxLength={LIMITS.label}
               value={section.title}
               disabled={readOnly}
               inputRef={(el: HTMLInputElement | null) => {
@@ -116,6 +137,7 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
             />
             <TextInput
               label="Description"
+              maxLength={LIMITS.help}
               value={section.description ?? ""}
               disabled={readOnly}
               multiline
@@ -141,6 +163,8 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
             size="small"
             variant="outlined"
             data-add-question={section.id}
+            disabled={!qRoom.ok}
+            aria-describedby={qRoom.ok ? undefined : addNoteId}
             startIcon={<Icon name="Plus" decorative size={14} />}
             onClick={() => {
               store.getState().addQuestion(section.id, isChecklist ? "file" : "short_text");
@@ -148,6 +172,11 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
           >
             {isChecklist ? "Add item" : "Add question"}
           </Button>
+          {qRoom.ok ? null : (
+            <span id={addNoteId} className="ml-2 text-ink-3">
+              {qRoom.reason}
+            </span>
+          )}
         </div>
       ) : null}
     </section>

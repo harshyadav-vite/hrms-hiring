@@ -18,6 +18,7 @@ import type { FormSchema } from "../schema";
 import { useBuilderUi } from "./context";
 import { TextInput } from "./inputs";
 import { isLockedSection } from "./ops";
+import { LIMITS } from "./rules";
 import { useBuilderStoreApi } from "./store";
 import type { FormBuilderProps } from "./FormBuilder";
 
@@ -90,8 +91,8 @@ export function TemplatePickerDialog({ open, onClose, templates }: { open: boole
         return;
       }
       const note =
-        res.skipped + res.trimmed > 0
-          ? ` ${res.skipped > 0 ? `${res.skipped} unsupported ${res.skipped === 1 ? "question was" : "questions were"} left out. ` : ""}${res.trimmed > 0 ? "Some values were shortened to fit the limits." : ""}`.trimEnd()
+        res.skipped + res.trimmed + res.limited > 0
+          ? ` ${res.skipped > 0 ? `${res.skipped} unsupported ${res.skipped === 1 ? "question was" : "questions were"} left out. ` : ""}${res.limited > 0 ? `${res.limited} ${res.limited === 1 ? "question was" : "questions were"} not added because the form is full (${LIMITS.sections} sections, ${LIMITS.questionsTotal} questions at most). ` : ""}${res.trimmed > 0 ? "Some values were shortened to fit the limits." : ""}`.trimEnd()
           : "";
       announce(`Template loaded.${note}`);
       toast.success(`Template loaded.${note}`);
@@ -226,7 +227,8 @@ export function ImportQuestionsDialog({
       }
       const text =
         `Added ${res.added} ${res.added === 1 ? "question" : "questions"} in ${sections.length} ${sections.length === 1 ? "section" : "sections"}.` +
-        (res.skipped > 0 ? ` ${res.skipped} skipped because that type is not available here or the form is full.` : "") +
+        (res.skipped > 0 ? ` ${res.skipped} skipped because that type is not available here or the engine would refuse it.` : "") +
+        (res.limited > 0 ? ` ${res.limited} not added because the form is full (${LIMITS.sections} sections, ${LIMITS.questionsTotal} questions at most).` : "") +
         (res.trimmed > 0 ? " Some values were shortened to fit the limits." : "");
       setDone(text);
       announce(text);

@@ -5,6 +5,7 @@ import { Button } from "@mui/material";
 import { Icon } from "@/shared/components/feedback/Icon";
 import type { Condition, ConditionGroup, Question, Section } from "../schema";
 import { IconBtn, Fieldset, SelectInput } from "./inputs";
+import { conditionRoom } from "./limits";
 import { OP_LABEL, opsFor, TYPE_LABEL } from "./rules";
 import { useBuilderStore, useBuilderStoreApi } from "./store";
 import { ValueEditor } from "./ValueEditor";
@@ -38,6 +39,7 @@ export function LogicSection(props: Props) {
   const conditions = group?.all ?? [];
   const candidates = earlierQuestions(schema, isSection ? { section: ownerId } : { question: ownerId });
   const noun = isSection ? "section" : "question";
+  const room = conditionRoom(group);
 
 
   const save = (all: Condition[]) => {
@@ -109,10 +111,11 @@ export function LogicSection(props: Props) {
       </ul>
       {!props.disabled ? (
         <div className="mt-2">
-          <Button size="small" variant="outlined" disabled={candidates.length === 0} onClick={add} startIcon={<Icon name="Plus" decorative size={14} />}>
+          <Button size="small" variant="outlined" disabled={candidates.length === 0 || !room.ok} onClick={add} startIcon={<Icon name="Plus" decorative size={14} />}>
             {conditions.length === 0 ? "Add a condition" : "Add another condition"}
           </Button>
           {candidates.length === 0 ? <span className="ml-2 text-ink-3">There is no earlier question to depend on.</span> : null}
+          {room.ok ? null : <span className="ml-2 text-ink-3">{room.reason}</span>}
         </div>
       ) : null}
     </Fieldset>
