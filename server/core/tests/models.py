@@ -3,6 +3,7 @@
 from django.db import models
 
 from core.base_models import ActivationMixin, BaseModel, CompanyOwned
+from core.crypto import EncryptedJSONField, EncryptedTextField
 
 
 class Widget(BaseModel, ActivationMixin, CompanyOwned):
@@ -15,3 +16,11 @@ class Widget(BaseModel, ActivationMixin, CompanyOwned):
     born_on = models.DateField(null=True, blank=True)
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL)
     notes = models.TextField(blank=True, default="")
+
+
+class Secret(models.Model):
+    """Holds encrypted columns for the crypto and key-rotation tests."""
+
+    label = models.CharField(max_length=40, blank=True, default="")
+    text = EncryptedTextField(null=True, blank=True)
+    data = EncryptedJSONField(null=True, blank=True)

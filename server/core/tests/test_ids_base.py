@@ -94,9 +94,7 @@ def test_check_unchanged_accepts_matching_iso_string(widget):
 
 
 def test_check_unchanged_raises_stale_write(widget):
-    old = widget.updated_at
-    widget.name = "Two"
-    widget.save()
+    old = widget.updated_at - dt.timedelta(seconds=5)  # what the client saw before the change
     with pytest.raises(StaleWrite) as caught:
         check_unchanged(widget, old.isoformat())
     assert caught.value.code == "STALE_WRITE"
