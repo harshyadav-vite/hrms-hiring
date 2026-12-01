@@ -12,6 +12,8 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
     ),
     path("jobs/people", views.PeopleView.as_view(), name="jobs:people"),
     path("jobs/<uuid:id>", views.JobDetailView.as_view(), name="jobs:job-detail"),
+    path("jobs/<uuid:id>/panel", views.JobPanelView.as_view(), name="jobs:job-panel"),
+    path("jobs/<uuid:id>/settings", views.JobSettingsView.as_view(), name="jobs:job-settings"),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/
 public_urlpatterns: list = []  # mounted at /api/v1/public/

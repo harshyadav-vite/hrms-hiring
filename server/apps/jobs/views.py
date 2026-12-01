@@ -7,6 +7,8 @@
 * ``GET jobs/people`` active members for the pickers: ``jobs.create``
 * ``GET jobs/<id>`` the ``JobDetail`` of the builder: ``jobs.view`` on the job, or a panel seat
 * ``PATCH jobs/<id>`` tab 1 fields, autosave (``expectedUpdatedAt``): ``jobs.create`` on the job
+* ``PUT jobs/<id>/panel`` panel, score scale, rounds: ``jobs.create`` on the job
+* ``PATCH jobs/<id>/settings`` default sender, visibility, one application per email, message
 
 Every per-job view resolves the job through ``apps.jobs.scoping`` (``get_job_for`` /
 ``get_job_for_view``) so a panel-only user never reaches a role key, and another company's job
@@ -22,9 +24,12 @@ from apps.jobs import selectors
 from apps.jobs.serializers import (
     JobCreateSerializer,
     JobDetailsSerializer,
+    JobPanelSerializer,
+    JobSettingsSerializer,
     changes_of,
 )
 from apps.jobs.services.create_job import create_job
+from apps.jobs.services.set_panel import set_panel, set_settings
 from apps.jobs.services.update_job import update_job
 from core.exporter import ExportColumn, ListExportView
 from core.filters import apply_filters
@@ -106,6 +111,45 @@ class JobDetailView(CompanyAPIView):
             request=request,
         )
         return detail_response(request.ctx, job.pk, extra={"sent_back_to_review": sent_back})
+
+
+class JobPanelView(CompanyAPIView):
+    """Tab 4: the panel (two or more active people), the score scale and the rounds."""
+
+    permission_classes = [*CompanyAPIView.permission_classes, CanCreate]
+
+    def put(self, request, company, id):
+        data = JobPanelSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        job = set_panel(
+            request.ctx,
+            id,
+            panel_ids=v["panel_ids"],
+            score_max=v["score_max"],
+            rounds=v["rounds"],
+            expected_updated_at=v.get("expected_updated_at"),
+            request=request,
+        )
+        return detail_response(request.ctx, job.pk)
+
+
+class JobSettingsView(CompanyAPIView):
+    """Tab 6 settings: default sender, visibility, one application per email, confirmation."""
+
+    permission_classes = [*CompanyAPIView.permission_classes, CanCreate]
+
+    def patch(self, request, company, id):
+        data = JobSettingsSerializer(data=request.data, partial=True)
+        data.is_valid(raise_exception=True)
+        job = set_settings(
+            request.ctx,
+            id,
+            changes_of(data),
+            expected_updated_at=data.validated_data.get("expected_updated_at"),
+            request=request,
+        )
+        return detail_response(request.ctx, job.pk)
 
 
 class JobsExport(ListExportView):

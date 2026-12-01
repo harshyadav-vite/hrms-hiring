@@ -13,7 +13,8 @@
 
 Every transition locks the row, appends a ``JobReview`` and records ``jobs.job.<action>``. Resuming
 a paused post is the action ``published`` (payload ``resumed: true``). The caller has already
-decided *who may ask* (``require_permission``); the kernel re-checks the key as defence in depth.
+decided *who may ask* (``require_permission`` + ``get_job_for``); the kernel re-checks the key on
+this job with ``job_permissions(ctx, job)`` as defence in depth.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from django.utils import timezone
 
 from apps.companies.selectors import require_setup_complete
 from apps.jobs.models import JobPost, JobReview
+from apps.jobs.scoping import job_permissions
 from core import registries
 from core.errors import Forbidden, NotFound, StateNotAllowed, ValidationFailed
 from core.events import record_event
@@ -136,7 +138,9 @@ def transition_job(
         action = TRANSITIONS.get((from_state, to_state))
         if action is None:
             raise StateNotAllowed(f"A job post that is {from_state} cannot become {to_state}.")
-        if not ctx.has(ACTION_PERMISSION[action]):
+        # Keys are resolved ON THIS JOB (FOLLOWUPS U06 re-check): a panel-only user never holds a
+        # role key here, even if a view forgot get_job_for. System contexts hold every key.
+        if ACTION_PERMISSION[action] not in job_permissions(ctx, job):
             raise Forbidden("You do not have permission to do that.")
 
         payload: dict = {"before": {"state": from_state}, "after": {"state": to_state}}
