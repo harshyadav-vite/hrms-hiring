@@ -251,9 +251,19 @@ def test_every_granted_key_is_declared():
     assert registry.PANEL_KEYS <= registry.PERMISSION_KEYS
 
 
-def test_panel_keys_never_appear_in_a_role_bundle():
+def test_panel_only_keys_never_appear_in_a_role_bundle():
+    panel_only = registry.PANEL_KEYS - registry.PANEL_ALSO_KEYS
+    assert {"applications.read_panel", "interviews.decide", "salary.forward"} <= panel_only
     for role, keys in registry.ROLE_BUNDLES.items():
-        assert not (keys & registry.PANEL_KEYS), role
+        assert not (keys & panel_only), role
+
+
+def test_panel_also_keys_are_panel_keys_and_the_technical_admin_still_holds_all(
+    tech_admin, company
+):
+    assert registry.PANEL_ALSO_KEYS <= registry.PANEL_KEYS
+    roles, perms = registry.resolve_permissions(tech_admin, company)
+    assert perms == registry.PERMISSION_KEYS
 
 
 def test_known_roles_are_the_four_assignable_ones():
@@ -306,6 +316,40 @@ def test_grant_of_undeclared_key_is_refused(fake_app):
     fake_app("fakec", PERMISSIONS=[], ROLE_GRANTS={"hr_admin": {"ghost.key"}})
     with pytest.raises(ImproperlyConfigured, match="undeclared"):
         _load_with(["fakec"])
+
+
+def test_panel_also_key_may_be_in_a_role_bundle_and_in_panel_grants(fake_app):
+    fake_app(
+        "fakee",
+        PERMISSIONS=[("fakee.x", "x"), ("fakee.y", "y")],
+        ROLE_GRANTS={"recruiter": {"fakee.x"}},
+        PANEL_GRANTS={"fakee.x", "fakee.y"},
+        PANEL_ALSO_GRANTS={"fakee.x"},
+    )
+    _load_with(["fakee"])
+
+
+def test_panel_also_must_be_a_subset_of_panel_grants(fake_app):
+    fake_app(
+        "fakef",
+        PERMISSIONS=[("fakef.x", "x")],
+        ROLE_GRANTS={"recruiter": {"fakef.x"}},
+        PANEL_ALSO_GRANTS={"fakef.x"},
+    )
+    with pytest.raises(ImproperlyConfigured, match="PANEL_ALSO_GRANTS"):
+        _load_with(["fakef"])
+
+
+def test_panel_only_key_inside_a_role_bundle_is_refused_even_if_another_key_is_also(fake_app):
+    fake_app(
+        "fakeg",
+        PERMISSIONS=[("fakeg.x", "x"), ("fakeg.y", "y")],
+        ROLE_GRANTS={"recruiter": {"fakeg.x", "fakeg.y"}},
+        PANEL_GRANTS={"fakeg.x", "fakeg.y"},
+        PANEL_ALSO_GRANTS={"fakeg.x"},
+    )
+    with pytest.raises(ImproperlyConfigured, match="Panel keys"):
+        _load_with(["fakeg"])
 
 
 def test_panel_key_inside_a_role_bundle_is_refused(fake_app):
