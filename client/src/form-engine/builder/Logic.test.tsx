@@ -184,6 +184,8 @@ describe("logic editor", () => {
     await h.user.click(screen.getByRole("button", { name: /Edit question: Work authorisation/ }));
     await h.user.click(screen.getByRole("button", { name: "Delete question" }));
     expect(await screen.findByRole("button", { name: /Visa details.*Has problems/ })).toBeInTheDocument();
+    // the editor collapses after a delete (focus goes to the neighbour row); open the dependant to read the problem
+    await h.user.click(screen.getByRole("button", { name: /Edit question: Visa details.*1 problem/ }));
     expect(screen.getAllByText(/points at a question that was deleted/).length).toBeGreaterThan(0);
     expect(screen.getByRole("combobox", { name: "Condition 1 question" })).toHaveDisplayValue("Question was deleted");
   });
