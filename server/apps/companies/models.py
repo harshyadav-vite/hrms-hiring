@@ -5,9 +5,10 @@ from __future__ import annotations
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Upper
+from django.db.models.functions import Lower, Upper
 
 from core.base_models import ActivationMixin, BaseModel
+from core.crypto import EncryptedTextField
 
 DEFAULT_DECLARATION_TEXT = (
     "I declare that the information I have given in this application is true and complete "
@@ -61,3 +62,76 @@ class Company(BaseModel, ActivationMixin):
 
     def __str__(self) -> str:
         return self.name
+
+
+class SmtpConfig(BaseModel):
+    """One mail server per company: SMTP to send, IMAP to copy into the Sent folder.
+
+    Passwords are Fernet-encrypted at rest and write-only through the API (``passwordSet`` only).
+    ``last_test_*`` holds the outcome of the Test button; any change to a connection field clears
+    it, so a config that was edited after its last test is not "tested".
+    """
+
+    SECURITY_STARTTLS = "starttls"
+    SECURITY_SSL = "ssl"
+    SECURITY_CHOICES = [(SECURITY_STARTTLS, "STARTTLS"), (SECURITY_SSL, "SSL/TLS")]
+
+    company = models.OneToOneField(Company, on_delete=models.RESTRICT, related_name="smtp_config")
+    smtp_host = models.CharField(max_length=253)
+    smtp_port = models.PositiveIntegerField()
+    smtp_security = models.CharField(max_length=10, choices=SECURITY_CHOICES)
+    smtp_username = models.CharField(max_length=254, blank=True, default="")
+    smtp_password = EncryptedTextField(null=True, blank=True)
+    imap_host = models.CharField(max_length=253)
+    imap_port = models.PositiveIntegerField()
+    imap_security = models.CharField(max_length=10, choices=SECURITY_CHOICES)
+    imap_sent_folder = models.CharField(max_length=100, default="Sent")
+    imap_username = models.CharField(max_length=254, blank=True, default="")
+    imap_password = EncryptedTextField(null=True, blank=True)
+    last_test_ok = models.BooleanField(null=True, blank=True)
+    last_tested_at = models.DateTimeField(null=True, blank=True)
+    last_test_detail = models.TextField(blank=True, default="")
+    last_test_parts = models.JSONField(
+        default=dict, blank=True
+    )  # {"smtp": {ok, detail}, "imap": ...}
+
+    def __str__(self) -> str:
+        return f"SMTP settings of {self.company_id}"
+
+
+class SenderAddress(BaseModel, ActivationMixin):
+    """An approved mailbox a company may send from (plan: no free-text From anywhere).
+
+    ``from_email`` must be on an allowed domain (checked on save and again at every send). The
+    optional login is used when the mailbox login differs from the company's SMTP login. A sender
+    can be the default only after a successful Test; one default per company (partial unique).
+    """
+
+    company = models.ForeignKey(Company, on_delete=models.RESTRICT, related_name="senders")
+    from_name = models.CharField(max_length=200)
+    from_email = models.EmailField(max_length=254)
+    login_username = models.CharField(max_length=254, blank=True, default="")
+    login_password = EncryptedTextField(null=True, blank=True)
+    is_default = models.BooleanField(default=False)
+    last_test_ok = models.BooleanField(null=True, blank=True)
+    last_tested_at = models.DateTimeField(null=True, blank=True)
+    last_test_detail = models.TextField(blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("from_email"), "company", name="sender_company_email_unique"
+            ),
+            models.UniqueConstraint(
+                fields=["company"],
+                condition=Q(is_default=True),
+                name="sender_one_default_per_company",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_default=False) | Q(status="active"),
+                name="sender_default_must_be_active",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.from_email
