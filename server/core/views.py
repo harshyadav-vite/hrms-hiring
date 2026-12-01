@@ -13,7 +13,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from core import idempotency
-from core.errors import Unauthenticated
+from core.errors import Forbidden, Unauthenticated
 from core.ratelimit import check_or_raise, client_ip
 from core.tenancy import build_context, get_active_company
 
@@ -25,6 +25,9 @@ PUBLIC_RATE_LIMIT = 120  # per IP per minute (CONTRACTS section 4.13)
 
 class BaseAPIView(APIView):
     idempotent: bool = True  # set False only on the documented exemptions (CONTRACTS section 4.9)
+    # A user who must change their password (C08, AS-11) may only reach views that set this True:
+    # /me, password change, logout. Everything else answers 403 PASSWORD_CHANGE_REQUIRED.
+    allow_when_password_change_pending: bool = False
     permission_classes = [IsAuthenticated]
 
     # --- context hooks ---
@@ -47,6 +50,13 @@ class BaseAPIView(APIView):
         user = request.user
         if getattr(user, "pk", None):
             structlog.contextvars.bind_contextvars(user_id=str(user.pk))
+            if getattr(user, "must_change_password", False) and not (
+                self.allow_when_password_change_pending
+            ):
+                raise Forbidden(
+                    "You must change your password before you can continue.",
+                    code="PASSWORD_CHANGE_REQUIRED",
+                )
         if request.method in WRITE_METHODS and self.idempotent:
             self._idempotency = idempotency.begin(request, scope=self.idempotency_scope(request))
 

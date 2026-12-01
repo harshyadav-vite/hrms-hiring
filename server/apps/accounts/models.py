@@ -50,6 +50,9 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel, ActivationMixin):
     must_change_password = models.BooleanField(default=False)
     last_login_at = models.DateTimeField(null=True, blank=True)
     last_login_ip = models.GenericIPAddressField(null=True, blank=True)
+    # Set when an administrator reactivates the account, so the 90-day dormancy rule (C05) counts
+    # from then and not from the old last login.
+    reactivated_at = models.DateTimeField(null=True, blank=True)
 
     objects = UserManager()
 
@@ -140,3 +143,38 @@ class CompanyMembership(BaseModel, ActivationMixin):
         validate_roles(self.roles)
         self.roles = sorted(set(self.roles or []))
         super().save(*args, **kwargs)
+
+
+class LoginThrottle(models.Model):
+    """Failed-login counter and lock for one IP address or one (hashed) email (C03).
+
+    Kept here rather than in ``core.ratelimit`` because the rule is "lock for 15 minutes from the
+    fifth failure inside 5 minutes", which fixed windows cannot express exactly (AS-65).
+    """
+
+    SCOPE_IP = "ip"
+    SCOPE_EMAIL = "email"
+    SCOPE_PASSWORD = "pwchange"  # wrong current password on password change, per user id
+
+    scope = models.CharField(max_length=8)
+    key = models.CharField(max_length=128)  # the IP, or the keyed hash of the normalised email
+    failures = models.PositiveIntegerField(default=0)
+    window_started_at = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["scope", "key"], name="loginthrottle_unique")
+        ]
+
+
+class PasswordResetToken(models.Model):
+    """A single-use, 30-minute reset link (C04). Only the keyed hash of the token is stored."""
+
+    id = models.UUIDField(primary_key=True, default=uuid7, editable=False)
+    user = models.ForeignKey(User, on_delete=models.RESTRICT, related_name="reset_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    requested_ip = models.GenericIPAddressField(null=True, blank=True)
