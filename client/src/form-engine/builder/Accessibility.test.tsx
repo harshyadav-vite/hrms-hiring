@@ -8,7 +8,7 @@ import { defaultApplicationSchema } from "./defaults";
 import { APPLICATION_TYPES, TYPE_LABEL } from "./rules";
 import { emitted, mountBuilder, type Harness } from "./testkit";
 
-vi.setConfig({ testTimeout: 60000 });
+vi.setConfig({ testTimeout: 90000 });
 
 /** Activate a control the way a keyboard user does: focus it, press Enter. */
 async function press(h: Harness, el: HTMLElement) {

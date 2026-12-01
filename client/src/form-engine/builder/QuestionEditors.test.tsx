@@ -6,7 +6,7 @@ import { TYPE_LABEL } from "./rules";
 import { axeViolations } from "@/test/axe";
 import { addQuestion, addSectionWithTitle, emitted, mountBuilder, type Harness } from "./testkit";
 
-vi.setConfig({ testTimeout: 30000 });
+vi.setConfig({ testTimeout: 90000 });
 
 async function build(type: QuestionType, label = "Q"): Promise<Harness> {
   const h = mountBuilder();

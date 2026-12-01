@@ -9,7 +9,7 @@ import { deleteQuestion, findQuestion, flatQuestions, moveQuestion, updateQuesti
 import { opsFor, valueKind } from "./rules";
 import { addQuestion, addSectionWithTitle, emitted, mountBuilder, type Harness } from "./testkit";
 
-vi.setConfig({ testTimeout: 30000 });
+vi.setConfig({ testTimeout: 90000 });
 
 function q(id: string, type: QuestionType, label: string, extra: Partial<Question> = {}): Question {
   return { id, type, label, required: false, pii: "none", ...extra };

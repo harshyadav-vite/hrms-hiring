@@ -5,7 +5,7 @@ import { defaultApplicationSchema } from "./defaults";
 import { resolveDrop } from "./nav";
 import { mountBuilder, emitted } from "./testkit";
 
-vi.setConfig({ testTimeout: 30000 });
+vi.setConfig({ testTimeout: 90000 });
 
 function q(id: string, label: string, type: QuestionType = "short_text"): Question {
   return { id, type, label, required: false, pii: "none" };

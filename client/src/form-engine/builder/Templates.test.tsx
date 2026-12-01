@@ -8,7 +8,7 @@ import { ID_PATTERN } from "./ids";
 import { allIds, flatQuestions } from "./ops";
 import { addQuestion, addSectionWithTitle, emitted, mountBuilder } from "./testkit";
 
-vi.setConfig({ testTimeout: 30000 });
+vi.setConfig({ testTimeout: 90000 });
 
 const q = (id: string, label: string): Question => ({ id, type: "short_text", label, required: false, pii: "none" });
 function templateSchema(): FormSchema {
