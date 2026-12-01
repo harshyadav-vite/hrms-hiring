@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => {
       setupFiles: ["./src/test/setup.ts"],
       css: false,
       include: ["src/**/*.test.{ts,tsx}"],
+      // This PC runs several agents' test suites at once; 5 s defaults time out under that load.
+      testTimeout: 30_000,
+      hookTimeout: 30_000,
     },
   };
 });
