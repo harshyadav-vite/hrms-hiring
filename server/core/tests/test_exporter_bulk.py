@@ -338,15 +338,145 @@ def test_large_bulk_needs_a_module_level_function(hr_admin, company, ctx_for):
 def test_resolve_selection(company, other_company):
     from core.filters import TextFilter
 
-    for name in ("alpha", "beta", "alphabet"):
-        Widget.objects.create(company=company, name=name)
+    mine = [Widget.objects.create(company=company, name=n) for n in ("alpha", "beta", "alphabet")]
     spec = FilterSpec(fields={"name": TextFilter("name")})
     qs = Widget.objects.filter(company=company)
-    assert bulk.resolve_selection({"ids": ["1", "2", "1"]}, queryset=qs, spec=spec) == ["1", "2"]
+    ids = [str(mine[0].id), str(mine[1].id), str(mine[0].id)]  # a repeat is dropped
+    assert bulk.resolve_selection({"ids": ids}, queryset=qs, spec=spec) == [mine[0].id, mine[1].id]
     found = bulk.resolve_selection({"filter": {"name": "alpha"}}, queryset=qs, spec=spec)
-    assert set(found) == set(
-        Widget.objects.filter(name__startswith="alpha").values_list("pk", flat=True)
-    )
-    for body in ({}, {"ids": []}, {"ids": ["1"], "filter": {}}, {"filter": {"name": "zzz"}}):
+    assert set(found) == {mine[0].id, mine[2].id}
+    for body in ({}, {"ids": []}, {"ids": ["x"], "filter": {}}, {"filter": {"name": "zzz"}}):
         with pytest.raises(ValidationFailed):
             bulk.resolve_selection(body, queryset=qs, spec=spec)
+    with pytest.raises(ValidationFailed):
+        bulk.resolve_selection({"ids": "not-a-list"}, queryset=qs, spec=spec)
+
+
+def test_bad_and_foreign_ids_become_per_row_failures_never_a_500(
+    hr_admin, company, other_company, ctx_for
+):
+    from core.filters import TextFilter
+
+    mine = Widget.objects.create(company=company, name="mine")
+    theirs = Widget.objects.create(company=other_company, name="theirs")
+    spec = FilterSpec(fields={"name": TextFilter("name")})
+    scoped = Widget.objects.filter(
+        company=company
+    )  # the caller's scope, as every selector builds it
+    selection = bulk.resolve_selection(
+        {"ids": [str(mine.id), "not-a-uuid", str(theirs.id), "1' OR '1'='1", "x" * 500, 7]},
+        queryset=scoped,
+        spec=spec,
+    )
+    seen = []
+
+    def touch(item, ctx):
+        seen.append(item)
+
+    result = bulk.run_bulk(selection, touch, ctx_for(hr_admin, company), "tests.thing.closed")
+    assert seen == [mine.id]  # another company's id never reaches the row function
+    codes = [(r["ok"], r.get("code")) for r in result["results"]]
+    assert codes == [
+        (True, None),
+        (False, "VALIDATION_ERROR"),
+        (False, "NOT_FOUND"),
+        (False, "VALIDATION_ERROR"),
+        (False, "VALIDATION_ERROR"),
+        (False, "VALIDATION_ERROR"),
+    ]
+    assert result["results"][2]["id"] == str(theirs.id)
+    assert result["results"][4]["id"] == "x" * 64  # a hostile id is truncated, not echoed whole
+    assert (result["succeeded"], result["failed"]) == (1, 5)
+    assert "theirs" not in str(result) and Widget.objects.get(pk=theirs.pk).name == "theirs"
+
+
+def test_other_company_id_is_indistinguishable_from_a_missing_one(company, other_company):
+    theirs = Widget.objects.create(company=other_company, name="theirs")
+    spec = FilterSpec()
+    scoped = Widget.objects.filter(company=company)
+    foreign, missing = bulk.resolve_selection(
+        {"ids": [str(theirs.id), "00000000-0000-7000-8000-000000000000"]},
+        queryset=scoped,
+        spec=spec,
+    )
+    assert (
+        (foreign.code, foreign.detail)
+        == (missing.code, missing.detail)
+        == ("NOT_FOUND", "We could not find this one.")
+    )
+
+
+def only_mine_permission(item, ctx):
+    """Module level so a worker can import it: rows named 'deny-*' are not allowed."""
+    return not Widget.objects.filter(pk=item, name__startswith="deny-").exists()
+
+
+def rename_row(item, ctx):
+    Widget.objects.filter(pk=item).update(notes="touched")
+
+
+def test_async_bulk_reapplies_the_row_permission_in_the_worker(
+    hr_admin, company, ctx_for, monkeypatch, on_commit
+):
+    monkeypatch.setattr(bulk, "ASYNC_THRESHOLD", 4)
+    rows = [
+        Widget.objects.create(company=company, name=f"{'deny' if i % 3 == 0 else 'ok'}-{i}")
+        for i in range(9)
+    ]
+    spec = FilterSpec()
+    selection = bulk.resolve_selection(
+        {"ids": [str(r.id) for r in rows] + ["junk"]},
+        queryset=Widget.objects.filter(company=company),
+        spec=spec,
+    )
+    with on_commit():
+        result = bulk.run_bulk(
+            selection,
+            rename_row,
+            ctx_for(hr_admin, company),
+            "tests.thing.closed",
+            row_permission=only_mine_permission,
+        )
+    assert (
+        result["jobRunId"]
+        and result["failed"] == 1
+        and result["results"][0]["code"] == "VALIDATION_ERROR"
+    )
+    run = JobRun.objects.get(pk=result["jobRunId"])
+    assert run.state == "ok" and run.counts["row_permission"].endswith(":only_mine_permission")
+    assert run.counts["succeeded"] == 6 and run.counts["failed"] == 4  # 3 denied + 1 junk id
+    touched = set(Widget.objects.filter(notes="touched").values_list("name", flat=True))
+    assert touched == {r.name for r in rows if r.name.startswith("ok-")}
+    assert not Widget.objects.filter(name__startswith="deny-", notes="touched").exists()
+
+
+def test_async_bulk_refuses_a_row_permission_it_cannot_import(
+    hr_admin, company, ctx_for, monkeypatch
+):
+    monkeypatch.setattr(bulk, "ASYNC_THRESHOLD", 2)
+    rows = [Widget.objects.create(company=company, name=f"w{i}") for i in range(4)]
+    with pytest.raises(ValueError, match="row_permission"):
+        bulk.run_bulk(
+            [r.id for r in rows],
+            rename_row,
+            ctx_for(hr_admin, company),
+            "x.y.z",
+            row_permission=lambda i, c: True,
+        )
+    assert JobRun.objects.filter(name="core.bulk").count() == 0  # nothing was queued
+
+
+def test_async_bulk_stops_if_access_was_removed_before_the_worker_ran(
+    hr_admin, company, ctx_for, monkeypatch
+):
+    from apps.accounts.models import CompanyMembership
+    from core.tasks import run_bulk_task
+
+    monkeypatch.setattr(bulk, "ASYNC_THRESHOLD", 2)
+    rows = [Widget.objects.create(company=company, name=f"w{i}") for i in range(4)]
+    result = bulk.run_bulk([r.id for r in rows], rename_row, ctx_for(hr_admin, company), "x.y.z")
+    CompanyMembership.objects.filter(user=hr_admin, company=company).update(status="inactive")
+    run_bulk_task(job_run_id=result["jobRunId"])
+    run = JobRun.objects.get(pk=result["jobRunId"])
+    assert run.state == "failed" and run.error == "COMPANY_ACCESS_DENIED"
+    assert not Widget.objects.filter(notes="touched").exists()
