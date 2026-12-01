@@ -1,0 +1,249 @@
+"""Login, refresh, logout (CONTRACTS 4.7, 8.1; C02).
+
+A session is one refresh-token family (``AuthSession``). The refresh token is an opaque random
+string held only in the httpOnly ``hrms_rt`` cookie; the database keeps its keyed hash. Each refresh
+rotates it and moves the old hash into ``rotated_hashes``: presenting a rotated hash again means the
+token was copied, so the whole family is revoked (``TOKEN_REUSED``). ``absolute_expires_at`` is set
+at login and never slides.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import structlog
+from django.conf import settings
+from django.contrib.auth.hashers import check_password, make_password
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+
+from apps.accounts.models import AuthSession, CompanyMembership, User
+from core.auth import issue_access_token
+from core.crypto import new_token, token_hash
+from core.errors import Forbidden, Unauthenticated, ValidationFailed
+from core.events import record_event
+from core.ratelimit import client_ip
+
+log = structlog.get_logger("hrms.accounts")
+
+COOKIE_NAME = "hrms_rt"
+COOKIE_PATH = "/api/v1/auth"
+ROTATED_KEEP = 200
+NO_COMPANY_ACCESS_TEXT = "Your account has no company access yet. Contact the administrator."
+INVALID_CREDENTIALS_TEXT = "The email or password is not correct."
+
+_dummy_hash: str | None = None
+
+
+def normalise_email(raw: str) -> str:
+    return (raw or "").strip().lower()
+
+
+def _burn_time() -> None:
+    """Hash a throw-away password so an unknown email takes as long as a wrong password."""
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = make_password("not-a-real-password-for-timing")
+    check_password("another-throw-away-value", _dummy_hash)
+
+
+def verify_password(user: User | None, raw: str) -> bool:
+    if user is None or not user.has_usable_password():
+        _burn_time()
+        return False
+    return user.check_password(raw)
+
+
+def has_company_access(user: User) -> bool:
+    if user.is_technical_admin:
+        return True
+    return CompanyMembership.objects.filter(
+        user=user, status="active", company__status="active"
+    ).exists()
+
+
+def user_agent_of(request) -> str:
+    return (request.META.get("HTTP_USER_AGENT", "") or "")[:400]
+
+
+def token_payload(user: User, session: AuthSession) -> dict:
+    token, expires_at = issue_access_token(user, session)
+    return {
+        "access_token": token,
+        "access_expires_at": expires_at,
+        "must_change_password": user.must_change_password,
+    }
+
+
+def end_all_sessions(user: User, reason: str) -> None:
+    """Every access token dies at once (auth_version) and every refresh family is revoked."""
+    User.objects.filter(pk=user.pk).update(auth_version=F("auth_version") + 1)
+    user.refresh_from_db(fields=["auth_version"])
+    AuthSession.objects.filter(user=user, revoked_at__isnull=True).update(
+        revoked_at=timezone.now(), revoke_reason=reason[:60]
+    )
+
+
+def start_session(user: User, request, *, device: str, ip: str | None) -> tuple[AuthSession, str]:
+    now = timezone.now()
+    raw = new_token()
+    session = AuthSession.objects.create(
+        user=user,
+        login_at=now,
+        absolute_expires_at=now + dt.timedelta(hours=settings.SESSION_MAX_HOURS),
+        last_seen_at=now,
+        refresh_hash=token_hash(raw),
+        ip=ip,
+        user_agent=user_agent_of(request),
+        device_hash=device,
+    )
+    return session, raw
+
+
+def login(*, email: str, password: str, request) -> tuple[dict, AuthSession, str]:
+    """Returns (token payload, session, raw refresh token). Raises ``INVALID_CREDENTIALS``
+    (the same for an unknown email, a wrong password and a deactivated account) or
+    ``NO_COMPANY_ACCESS`` (only after the password was right)."""
+    from apps.accounts.services import devices, throttle
+
+    ip = client_ip(request)
+    email = normalise_email(email)
+    throttle.check_not_locked(ip, email, request=request)
+
+    user = User.objects.filter(email=email).first()
+    password_ok = verify_password(user, password)
+    if not password_ok or user is None or not user.is_active:
+        throttle.record_failure(ip, email, request=request)
+        record_event(
+            event_type="auth.login_failed",
+            actor=user if user is not None and user.is_active else None,
+            subject_type="accounts.user",
+            subject_id=user.pk if user is not None else None,
+            request=request,
+            payload={"reason": "invalid_credentials"},
+        )
+        raise ValidationFailed(INVALID_CREDENTIALS_TEXT, code="INVALID_CREDENTIALS")
+
+    if not has_company_access(user):
+        record_event(
+            event_type="auth.login_failed",
+            actor=user,
+            subject=user,
+            request=request,
+            payload={"reason": "no_company_access"},
+        )
+        raise Forbidden(NO_COMPANY_ACCESS_TEXT, code="NO_COMPANY_ACCESS")
+
+    device = devices.device_hash(user_agent_of(request), ip)
+    new_device = devices.is_new_device(user, device)
+    with transaction.atomic():
+        session, raw = start_session(user, request, device=device, ip=ip)
+        User.objects.filter(pk=user.pk).update(last_login_at=session.login_at, last_login_ip=ip)
+        user.last_login_at, user.last_login_ip = session.login_at, ip
+        throttle.clear_email(email)
+        record_event(
+            event_type="auth.login",
+            actor=user,
+            subject=user,
+            request=request,
+            payload={"session": str(session.id), "new_device": new_device},
+        )
+        if new_device:
+            devices.notify_new_device(user, session, request)
+    return token_payload(user, session), session, raw
+
+
+class _RefreshFailure(Exception):
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(code)
+        self.code, self.detail = code, detail
+
+
+def _locate(raw: str):
+    """(session, was_rotated, hash) for a presented refresh token, row-locked."""
+    hashed = token_hash(raw)
+    qs = AuthSession.objects.select_related("user").select_for_update(of=("self",))
+    session = qs.filter(refresh_hash=hashed).first()
+    if session is not None:
+        return session, False, hashed
+    session = qs.filter(rotated_hashes__contains=[hashed]).first()
+    return session, session is not None, hashed
+
+
+def refresh(raw: str | None, request) -> tuple[dict, AuthSession, str]:
+    """Rotate the refresh token. A rotated token shown again revokes the whole family."""
+    if not raw:
+        raise Unauthenticated("Please sign in again.", code="REFRESH_INVALID")
+    failure: _RefreshFailure | None = None
+    result: tuple[dict, AuthSession, str] | None = None
+    now = timezone.now()
+    with transaction.atomic():
+        session, rotated, hashed = _locate(raw)
+        if session is None:
+            failure = _RefreshFailure("REFRESH_INVALID", "Please sign in again.")
+        elif rotated:
+            if session.revoked_at is None:
+                session.revoked_at, session.revoke_reason = now, "token_reused"
+                session.save(update_fields=["revoked_at", "revoke_reason"])
+                record_event(
+                    event_type="auth.token_reused",
+                    actor=session.user,
+                    subject=session.user,
+                    request=request,
+                    payload={"session": str(session.id)},
+                )
+            failure = _RefreshFailure(
+                "TOKEN_REUSED", "Your sign-in was used from somewhere else. Please sign in again."
+            )
+        elif session.revoked_at is not None:
+            code = "TOKEN_REUSED" if session.revoke_reason == "token_reused" else "REFRESH_INVALID"
+            failure = _RefreshFailure(code, "Please sign in again.")
+        elif not session.user.is_active:
+            failure = _RefreshFailure("SESSION_REVOKED", "Your access was changed. Sign in again.")
+        elif now >= session.absolute_expires_at:
+            failure = _RefreshFailure("SESSION_EXPIRED", "Your session has ended. Sign in again.")
+        elif now - session.last_seen_at > dt.timedelta(minutes=settings.SESSION_IDLE_MINUTES):
+            failure = _RefreshFailure(
+                "SESSION_IDLE", "You were signed out after a period of inactivity."
+            )
+        else:
+            new_raw = new_token()
+            session.rotated_hashes = [*session.rotated_hashes, hashed][-ROTATED_KEEP:]
+            session.refresh_hash = token_hash(new_raw)
+            fields = ["rotated_hashes", "refresh_hash"]
+            if request.META.get("HTTP_X_HRMS_BACKGROUND", "") not in {"1", "true"}:
+                session.last_seen_at = now
+                fields.append("last_seen_at")
+            session.save(update_fields=fields)
+            record_event(
+                event_type="auth.token_refreshed",
+                actor=session.user,
+                subject=session.user,
+                request=request,
+                payload={"session": str(session.id)},
+            )
+            result = (token_payload(session.user, session), session, new_raw)
+    if failure is not None:
+        raise Unauthenticated(failure.detail, code=failure.code)
+    assert result is not None
+    return result
+
+
+def logout(raw: str | None, request) -> None:
+    """Revoke the family of this cookie. Never fails (no cookie, unknown or spent is fine)."""
+    if not raw:
+        return
+    with transaction.atomic():
+        session, _rotated, _hashed = _locate(raw)
+        if session is None or session.revoked_at is not None:
+            return
+        session.revoked_at, session.revoke_reason = timezone.now(), "logout"
+        session.save(update_fields=["revoked_at", "revoke_reason"])
+        record_event(
+            event_type="auth.logout",
+            actor=session.user,
+            subject=session.user,
+            request=request,
+            payload={"session": str(session.id)},
+        )
