@@ -12,8 +12,9 @@ import type {
 } from "../schema";
 import { DEFAULT_SECTION_ID, makeQuestion, makeSection } from "./defaults";
 import { newId } from "./ids";
+import { optionRoom, questionCount, questionRoom, ruleRefusal, sectionRoom } from "./limits";
 import { convertQuestion, LIMITS, opIsValidFor, typesFor, valueKind, type FormKind } from "./rules";
-import { sanitizeSections, sanitizeTemplate } from "./sanitize";
+import { repairWithEngine, sanitizeSections, sanitizeTemplate } from "./sanitize";
 
 export type Result<T extends object = object> =
   | ({ ok: true; schema: FormSchema } & T)
@@ -96,6 +97,8 @@ function moveInArray<T>(list: readonly T[], from: number, to: number): T[] {
 // ---- sections -------------------------------------------------------------------------------------
 
 export function addSection(schema: FormSchema, afterSectionId?: string): Result<{ section: Section }> {
+  const room = sectionRoom(schema);
+  if (!room.ok) return refuse(room.reason);
   const section = makeSection();
   section.id = newId("s", allIds(schema));
   let at = schema.sections.length;
@@ -186,6 +189,10 @@ export function duplicateSection(schema: FormSchema, id: string): Result<{ secti
   const found = findSection(schema, id);
   if (!found) return refuse("That section no longer exists.");
   if (isLockedSection(schema, found.section)) return refuse("The default block cannot be duplicated.");
+  const sRoom = sectionRoom(schema);
+  if (!sRoom.ok) return refuse(sRoom.reason);
+  const qRoom = questionRoom(schema, found.section.items.length);
+  if (!qRoom.ok) return refuse(qRoom.reason);
   const section = cloneSection(found.section, allIds(schema));
   const sections = [...schema.sections];
   sections.splice(found.index + 1, 0, section);
@@ -239,6 +246,8 @@ export function updateSection(
   const found = findSection(schema, id);
   if (!found) return refuse("That section no longer exists.");
   if (isLockedSection(schema, found.section)) return refuse("The default block cannot be edited.");
+  const tooMany = ruleRefusal(patch.conditions);
+  if (tooMany) return refuse(tooMany);
   return {
     ok: true,
     schema: mapSection(schema, id, (s) => {
@@ -262,6 +271,8 @@ export function addQuestion(
   if (!found) return refuse("That section no longer exists.");
   if (isLockedSection(schema, found.section)) return refuse("The default block always has the same five questions.");
   if (!typesFor(schema.kind).includes(type)) return refuse("That question type is not available here.");
+  const room = questionRoom(schema);
+  if (!room.ok) return refuse(room.reason);
   const taken = allIds(schema);
   const question = makeQuestion(type);
   question.id = newId("q", taken);
@@ -276,6 +287,8 @@ export function duplicateQuestion(schema: FormSchema, id: string): Result<{ ques
   const found = findQuestion(schema, id);
   if (!found) return refuse("That question no longer exists.");
   if (isLockedQuestion(found.question)) return refuse("Questions in the default block cannot be duplicated.");
+  const room = questionRoom(schema);
+  if (!room.ok) return refuse(room.reason);
   const taken = allIds(schema);
   const copyId = newId("q", taken);
   taken.add(copyId);
@@ -361,6 +374,9 @@ const DECLARATION_ALLOWED: ReadonlyArray<keyof QuestionPatch> = ["label"];
 export function updateQuestion(schema: FormSchema, id: string, patch: QuestionPatch): Result {
   const found = findQuestion(schema, id);
   if (!found) return refuse("That question no longer exists.");
+  const tooMany = ruleRefusal(patch.conditions, patch.knockout);
+  if (tooMany) return refuse(tooMany);
+  if (patch.options && patch.options.length > LIMITS.options) return refuse(`A question can have at most ${LIMITS.options} options.`);
   if (isLockedQuestion(found.question)) {
     const keys = Object.keys(patch) as Array<keyof QuestionPatch>;
     const allowed = found.question.system === "declaration" ? DECLARATION_ALLOWED : [];
@@ -434,6 +450,8 @@ const OPTION_TYPES_NEEDING_SEED: ReadonlySet<QuestionType> = new Set(["multiple_
 export function addOption(schema: FormSchema, questionId: string, label = ""): Result<{ option: Option }> {
   const found = findQuestion(schema, questionId);
   if (!found) return refuse("That question no longer exists.");
+  const room = optionRoom(found.question);
+  if (!room.ok) return refuse(room.reason);
   const option: Option = { id: newId("o", allIds(schema)), label };
   return updateWith(schema, questionId, { options: [...(found.question.options ?? []), option] }, { option });
 }
@@ -480,29 +498,28 @@ export function setLayout(schema: FormSchema, layout: FormSchema["settings"]["la
 export function appendSections(
   schema: FormSchema,
   incoming: unknown,
-): Result<{ added: number; skipped: number; trimmed: number }> {
-  const room = Math.max(0, LIMITS.questionsTotal - flatQuestions(schema).length);
+): Result<{ added: number; skipped: number; trimmed: number; limited: number }> {
+  const room = Math.max(0, LIMITS.questionsTotal - questionCount(schema));
   const free = Math.max(0, LIMITS.sections - schema.sections.length);
-  const rebuilt = sanitizeSections(Array.isArray(incoming) ? incoming.slice(0, free) : [], schema.kind, allIds(schema), room);
-  const added = rebuilt.sections.reduce((n, s) => n + s.items.length, 0);
-  return {
-    ok: true,
-    schema: { ...schema, sections: [...schema.sections, ...rebuilt.sections] },
-    added,
-    skipped: rebuilt.skipped,
-    trimmed: rebuilt.trimmed,
-  };
+  const rebuilt = sanitizeSections(incoming, schema.kind, allIds(schema), room, free);
+  const joined: FormSchema = { ...schema, sections: [...schema.sections, ...rebuilt.sections] };
+  // last gate: whatever U07's validateSchema would refuse in the new sections is repaired or dropped
+  const gate = repairWithEngine(joined, schema.sections.length);
+  const added = gate.schema.sections.slice(schema.sections.length).reduce((n, s) => n + s.items.length, 0);
+  return { ok: true, schema: gate.schema, added, skipped: rebuilt.skipped + gate.dropped, trimmed: rebuilt.trimmed, limited: rebuilt.limited };
 }
 
 /** Start from a template: same rebuild as an import, and the locked default block is kept as it is. */
 export function replaceWithTemplate(
   schema: FormSchema,
   template: unknown,
-): Result<{ skipped: number; trimmed: number }> {
+): Result<{ skipped: number; trimmed: number; limited: number }> {
   const t = template as { kind?: unknown } | null;
   if (!t || t.kind !== schema.kind) return refuse("That template is for a different kind of form.");
-  const { schema: next, skipped, trimmed } = sanitizeTemplate(template, schema);
-  return { ok: true, schema: next, skipped, trimmed };
+  const built = sanitizeTemplate(template, schema);
+  const lead = built.schema.sections.findIndex((x) => x.id !== DEFAULT_SECTION_ID);
+  const gate = repairWithEngine(built.schema, lead < 0 ? built.schema.sections.length : lead);
+  return { ok: true, schema: gate.schema, skipped: built.skipped + gate.dropped, trimmed: built.trimmed, limited: built.limited };
 }
 
 export type { FormKind };

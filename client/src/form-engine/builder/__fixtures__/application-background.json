@@ -70,11 +70,11 @@
       ]
     },
     {
-      "id": "swv4bgwrgs",
+      "id": "s6uj5dz1wf",
       "title": "Background",
       "items": [
         {
-          "id": "qd55ju7n2y",
+          "id": "q9i9vp09yp",
           "type": "education",
           "label": "Education",
           "required": true,
@@ -84,7 +84,7 @@
           }
         },
         {
-          "id": "qp7tihv89y",
+          "id": "qymqozgjru",
           "type": "experience",
           "label": "Work experience",
           "required": false,
@@ -94,26 +94,26 @@
           }
         },
         {
-          "id": "qu7yobed4a",
+          "id": "qahrif359r",
           "type": "multiple_choice",
           "label": "Notice period",
           "required": true,
           "pii": "none",
           "options": [
             {
-              "id": "ompz4tur7c",
+              "id": "o0ncoca7ex",
               "label": "Immediate"
             },
             {
-              "id": "ohr5b6amre",
+              "id": "o1y9u6c67s",
               "label": "15 days"
             },
             {
-              "id": "ofrjp1cihl",
+              "id": "ocukkgstrk",
               "label": "30 days"
             },
             {
-              "id": "o6wvta6yju",
+              "id": "osexwrf5nn",
               "label": "60 days or more"
             }
           ],
@@ -123,30 +123,30 @@
       "description": "Tell us about your studies and work."
     },
     {
-      "id": "sp3ubxlbtw",
+      "id": "s03mbd22f6",
       "title": "About you",
       "items": [
         {
-          "id": "qwp94fpvfk",
+          "id": "q23tev898o",
           "type": "checkboxes",
           "label": "Which tools do you use?",
           "required": false,
           "pii": "none",
           "options": [
             {
-              "id": "o0nwriv2vu",
+              "id": "oh4my370fo",
               "label": "Tally"
             },
             {
-              "id": "o8g9t18vph",
+              "id": "og6rhhu7vr",
               "label": "Excel"
             },
             {
-              "id": "oova4d86mg",
+              "id": "oylwiphq7e",
               "label": "SAP"
             },
             {
-              "id": "opykh9u13d",
+              "id": "oexi3cgyc4",
               "label": "Zoho Books"
             }
           ],
@@ -156,7 +156,7 @@
           }
         },
         {
-          "id": "q3knt9sepn",
+          "id": "q6qdsiq5kl",
           "type": "linear_scale",
           "label": "Rate your Excel skills",
           "required": false,
@@ -168,7 +168,7 @@
           }
         },
         {
-          "id": "qve963dmm2",
+          "id": "qqp9k0n11n",
           "type": "paragraph",
           "label": "Why do you want to join us?",
           "required": false,

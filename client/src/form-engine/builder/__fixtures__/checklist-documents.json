@@ -6,11 +6,11 @@
   },
   "sections": [
     {
-      "id": "sg1dnhinas",
+      "id": "sk667as1gl",
       "title": "Educational certificates",
       "items": [
         {
-          "id": "qs1tzcfstd",
+          "id": "qnishtrgst",
           "type": "file",
           "label": "Class 12 marksheet",
           "required": true,
@@ -25,7 +25,7 @@
           }
         },
         {
-          "id": "qr5da0asux",
+          "id": "qphgavochw",
           "type": "file",
           "label": "Semester marksheets",
           "required": true,
@@ -42,11 +42,11 @@
       "description": "Upload clear scans."
     },
     {
-      "id": "s0dne9nyav",
+      "id": "s3kwar5m0d",
       "title": "Previous employment",
       "items": [
         {
-          "id": "qgmwnbi2t8",
+          "id": "qjswvqm7if",
           "type": "file",
           "label": "Relieving letter",
           "required": false,
@@ -61,21 +61,24 @@
           }
         },
         {
-          "id": "qzfghakof8",
+          "id": "qdj782ctkd",
           "type": "date",
           "label": "Date of relieving",
           "required": true,
           "pii": "none"
         },
         {
-          "id": "qie4e5pknu",
+          "id": "qgqmucri94",
           "type": "short_text",
           "label": "Employee ID at last company",
           "required": false,
-          "pii": "none"
+          "pii": "none",
+          "validation": {
+            "maxLength": 500
+          }
         },
         {
-          "id": "quj2d4dhys",
+          "id": "q0alm7xhud",
           "type": "yes_no",
           "label": "Is the PF account transferable?",
           "required": false,

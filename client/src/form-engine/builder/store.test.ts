@@ -159,7 +159,7 @@ describe("builder store: questions", () => {
     state(store).updateQuestion(q2, { label: "Years", validation: { min: 0, max: 40, decimals: 1 } });
     const res = state(store).changeQuestionType(q2, "short_text");
     expect(res.ok && res.lost).toEqual(['validation "min"', 'validation "max"', 'validation "decimals"']);
-    expect(findQuestion(state(store).schema, q2)?.question.validation).toBeUndefined();
+    expect(findQuestion(state(store).schema, q2)?.question.validation).toEqual({ maxLength: 500 }); // the short answer default (AS-104)
     expect(findQuestion(state(store).schema, q2)?.question.label).toBe("Years");
   });
 

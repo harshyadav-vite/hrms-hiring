@@ -2,7 +2,7 @@
 import { Checkbox, FormControlLabel } from "@mui/material";
 import type { Condition, ConditionOp, Question } from "../schema";
 import { DateInput, Fieldset, NumberInput, SelectInput, TextInput } from "./inputs";
-import { valueKind } from "./rules";
+import { LIMITS, valueKind } from "./rules";
 
 type Value = Condition["value"];
 
@@ -30,7 +30,7 @@ export function ValueEditor({ target, op, value, onChange, name, disabled }: Pro
       return null;
     case "text":
       return (
-        <TextInput label={`${name} value`} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={onChange} />
+        <TextInput label={`${name} value`} value={typeof value === "string" ? value : ""} disabled={disabled} maxLength={LIMITS.textValue} onChange={onChange} />
       );
     case "number":
       return (
@@ -70,6 +70,7 @@ export function ValueEditor({ target, op, value, onChange, name, disabled }: Pro
     case "options": {
       const choices = choicesOf(target);
       const selected = Array.isArray(value) ? value : [];
+      const full = selected.length >= LIMITS.inValues;
       return (
         <Fieldset legend={`${name} value`}>
           <div className="flex flex-wrap gap-x-3">
@@ -77,7 +78,7 @@ export function ValueEditor({ target, op, value, onChange, name, disabled }: Pro
               <FormControlLabel
                 key={c.id}
                 label={c.label}
-                disabled={disabled}
+                disabled={disabled || (full && !selected.includes(c.id))}
                 control={
                   <Checkbox
                     size="small"

@@ -188,14 +188,29 @@ export function IconBtn(props: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Why it is disabled (shown on hover and read after the name by assistive technology). */
+  disabledReason?: string;
   size?: number;
 }) {
+  const reasonId = useId();
+  const reason = props.disabled ? props.disabledReason : undefined;
   return (
-    <Tooltip title={props.disabled ? "" : props.label}>
+    <Tooltip title={props.disabled ? (reason ?? "") : props.label}>
       <span className="inline-flex">
-        <IconButton size="small" aria-label={props.label} disabled={props.disabled} onClick={props.onClick}>
+        <IconButton
+          size="small"
+          aria-label={props.label}
+          aria-describedby={reason ? reasonId : undefined}
+          disabled={props.disabled}
+          onClick={props.onClick}
+        >
           <Icon name={props.icon} decorative size={props.size ?? 16} />
         </IconButton>
+        {reason ? (
+          <span id={reasonId} className="sr-only">
+            {reason}
+          </span>
+        ) : null}
       </span>
     </Tooltip>
   );

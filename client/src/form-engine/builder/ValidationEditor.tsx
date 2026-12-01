@@ -1,7 +1,8 @@
 // Validation options per question type, exactly as the plan's "Tab 2" table (and "Tab 5" for uploads).
 import { Checkbox, FormControlLabel } from "@mui/material";
 import type { FileKind, Question, Validation } from "../schema";
-import { regexError } from "./check";
+import { patternError } from "./check";
+import { PATTERN_MAX } from "../engine/pattern";
 import { DateInput, Fieldset, NumberInput, SelectInput, TextInput } from "./inputs";
 import { DEFAULT_FILE_MAX_MB, DEFAULT_MAX_FILES, FILE_KINDS, FILE_KIND_LABEL, LIMITS, MAX_FILE_MB } from "./rules";
 
@@ -38,17 +39,19 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
             ]}
           />
           <NumberInput label="Minimum length" value={v.minLength} min={0} disabled={disabled} onChange={(n) => set("minLength", n)} />
-          <NumberInput label="Maximum length" value={v.maxLength} min={1} max={LIMITS.shortTextMaxLength} disabled={disabled} onChange={(n) => set("maxLength", n === undefined ? undefined : Math.min(LIMITS.shortTextMaxLength, Math.max(1, n)))} />
+          <NumberInput label="Maximum length" value={v.maxLength} min={1} max={LIMITS.textMaxLength} disabled={disabled} onChange={(n) => set("maxLength", n === undefined ? undefined : Math.min(LIMITS.textMaxLength, Math.max(1, n)))} />
           <TextInput
             label="Pattern (regular expression)"
             value={v.pattern ?? ""}
             disabled={disabled}
             onChange={(t) => set("pattern", t)}
-            error={v.pattern ? (regexError(v.pattern) ?? undefined) : undefined}
+            error={v.pattern ? (patternError(v.pattern) ?? undefined) : undefined}
+            maxLength={PATTERN_MAX}
             hint="Optional. The answer must match, for example ^[A-Z]{5}[0-9]{4}[A-Z]$"
           />
           <TextInput
             label="Message when the pattern does not match"
+            maxLength={LIMITS.label}
             value={v.patternMessage ?? ""}
             disabled={disabled || !v.pattern}
             onChange={(t) => set("patternMessage", t)}
@@ -63,8 +66,8 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
             value={v.maxLength}
             min={1}
             disabled={disabled}
-            max={LIMITS.paragraphMaxLength}
-            onChange={(n) => set("maxLength", n === undefined ? undefined : Math.min(LIMITS.paragraphMaxLength, Math.max(1, n)))}
+            max={LIMITS.textMaxLength}
+            onChange={(n) => set("maxLength", n === undefined ? undefined : Math.min(LIMITS.textMaxLength, Math.max(1, n)))}
             hint="Default 2,000 characters, at most 10,000"
           />
         </Section>
@@ -104,8 +107,8 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
               { value: "10", label: "10" },
             ]}
           />
-          <TextInput label="Label for 1" value={v.minLabel ?? ""} disabled={disabled} onChange={(t) => set("minLabel", t)} />
-          <TextInput label="Label for the top value" value={v.maxLabel ?? ""} disabled={disabled} onChange={(t) => set("maxLabel", t)} />
+          <TextInput label="Label for 1" maxLength={LIMITS.label} value={v.minLabel ?? ""} disabled={disabled} onChange={(t) => set("minLabel", t)} />
+          <TextInput label="Label for the top value" maxLength={LIMITS.label} value={v.maxLabel ?? ""} disabled={disabled} onChange={(t) => set("maxLabel", t)} />
         </Section>
       );
     case "file": {
@@ -152,7 +155,7 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
     case "link":
       return (
         <Section title="Answer rules">
-          <TextInput label="Domain hint" value={v.domainHint ?? ""} disabled={disabled} onChange={(t) => set("domainHint", t)} hint="Shown to the candidate, for example linkedin.com" />
+          <TextInput label="Domain hint" maxLength={LIMITS.label} value={v.domainHint ?? ""} disabled={disabled} onChange={(t) => set("domainHint", t)} hint="Shown to the candidate, for example linkedin.com" />
         </Section>
       );
     case "education":

@@ -6,7 +6,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { Icon } from "@/shared/components/feedback/Icon";
 import type { FormSchema } from "../schema";
 import { useBuilderActions } from "./actions";
-import { checkSchema } from "./check";
+import { checkSchemaFull, FORM_KEY } from "./check";
 import { BuilderUiContext, type BuilderUi } from "./context";
 import { ImportQuestionsDialog, SaveTemplateDialog, TemplatePickerDialog } from "./Dialogs";
 import { EditorPane } from "./EditorPane";
@@ -105,7 +105,7 @@ function Shell(props: FormBuilderProps & { kind: FormKind; readOnly: boolean }) 
 
   const ui = useMemo<BuilderUi>(() => ({ kind, readOnly, announce }), [kind, readOnly, announce]);
   const deferred = useDeferredValue(schema);
-  const check = useMemo(() => checkSchema(deferred), [deferred]);
+  const check = useMemo(() => checkSchemaFull(deferred), [deferred]);
 
   return (
     <BuilderUiContext.Provider value={ui}>
@@ -118,7 +118,7 @@ function ShellBody(
   props: FormBuilderProps & {
     kind: FormKind;
     readOnly: boolean;
-    check: ReturnType<typeof checkSchema>;
+    check: ReturnType<typeof checkSchemaFull>;
     message: { text: string; n: number };
     showPreview: boolean;
     setShowPreview: (v: boolean) => void;
@@ -216,6 +216,17 @@ function ShellBody(
           </Button>
         ) : null}
       </div>
+
+      {check.byId.get(FORM_KEY) ? (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-danger" aria-label="Problems with the form as a whole">
+          {check.byId.get(FORM_KEY)!.map((i) => (
+            <li key={i.code + i.message} className="flex items-start gap-1">
+              <Icon name="CircleAlert" decorative size={14} className="mt-0.5 shrink-0" />
+              <span>{i.message}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <div className={`grid grid-cols-1 gap-3 ${renderPreview ? "lg:grid-cols-[15rem_minmax(0,1fr)_22rem]" : "lg:grid-cols-[15rem_minmax(0,1fr)]"}`}>
         <aside className="hidden max-h-[75vh] overflow-auto rounded-ui border border-line bg-surface p-2 lg:block" aria-label="Outline">

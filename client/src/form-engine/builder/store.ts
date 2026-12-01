@@ -42,8 +42,8 @@ export interface BuilderActions {
   moveOption(questionId: string, from: number, to: number): Result;
   setLayout(layout: FormSchema["settings"]["layout"]): void;
   /** Start from a template: rebuilt and sanitised, the locked default block is kept. */
-  replaceSchema(template: unknown): Result<{ skipped: number; trimmed: number }>;
-  appendSections(sections: unknown): Result<{ added: number; skipped: number; trimmed: number }>;
+  replaceSchema(template: unknown): Result<{ skipped: number; trimmed: number; limited: number }>;
+  appendSections(sections: unknown): Result<{ added: number; skipped: number; trimmed: number; limited: number }>;
   restoreDeleted(record: DeletedRecord): Result;
   undo(): boolean;
   redo(): boolean;

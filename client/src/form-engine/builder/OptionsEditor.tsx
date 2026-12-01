@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/shared/components/feedback/Icon";
 import type { Question } from "../schema";
 import { IconBtn, TextInput } from "./inputs";
+import { optionRoom } from "./limits";
+import { LIMITS } from "./rules";
 import { useBuilderStoreApi } from "./store";
 
 /** Add, edit, remove and reorder the options of a choice question; "Other" for multiple choice. */
 export function OptionsEditor({ question, disabled }: { question: Question; disabled: boolean }) {
   const store = useBuilderStoreApi();
   const options = question.options ?? [];
+  const room = optionRoom(question);
   const [focusId, setFocusId] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLInputElement | null>());
 
@@ -32,6 +35,7 @@ export function OptionsEditor({ question, disabled }: { question: Question; disa
             <div className="flex-1">
               <TextInput
                 label={`Option ${i + 1}`}
+                maxLength={LIMITS.label}
                 value={o.label}
                 disabled={disabled}
                 inputRef={(el: HTMLInputElement | null) => {
@@ -54,9 +58,10 @@ export function OptionsEditor({ question, disabled }: { question: Question; disa
         ) : null}
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <Button size="small" variant="outlined" disabled={disabled} onClick={add} startIcon={<Icon name="Plus" decorative size={14} />}>
+        <Button size="small" variant="outlined" disabled={disabled || !room.ok} onClick={add} startIcon={<Icon name="Plus" decorative size={14} />}>
           Add option
         </Button>
+        {room.ok ? null : <span className="text-ink-3">{room.reason}</span>}
         {question.type === "multiple_choice" ? (
           <FormControlLabel
             label='Allow "Other"'
