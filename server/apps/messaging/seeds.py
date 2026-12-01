@@ -19,7 +19,7 @@ _HELLO = "<p>Dear {{ candidate_name }},</p>"
 
 SEEDS: dict[str, tuple[str, str]] = {
     "otp_code": (
-        "Your verification code: {{ code }}",
+        "Your verification code for {{ company_name }}",  # the code stays out of the subject line
         "<p>Your verification code for {{ company_name }} is:</p>"
         "<p><strong>{{ code }}</strong></p>"
         "<p>It works for {{ minutes }} minutes. Please do not share it with anyone.</p>"

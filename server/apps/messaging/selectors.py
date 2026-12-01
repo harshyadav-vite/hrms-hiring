@@ -1,7 +1,11 @@
-"""Read side of messaging: templates now, send log and (i) history later. Hand-built dicts."""
+"""Read side of messaging: templates here, send log and (i) history in ``history``.
+
+Hand-built dicts in wire shape. ``recent_sends`` is the function other units import.
+"""
 
 from __future__ import annotations
 
+from apps.messaging.history import recent_sends  # noqa: F401 - the name other units import
 from apps.messaging.merge_fields import CANDIDATE_TYPES, TYPE_LABELS, merge_fields_payload
 from apps.messaging.models import EmailTemplate
 from apps.messaging.seeds import SEEDS
