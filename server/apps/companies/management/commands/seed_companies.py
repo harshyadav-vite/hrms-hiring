@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.companies.models import Company
+from apps.masters.services import seed_employment_types
 
 SEED = (
     {
@@ -28,19 +29,6 @@ SEED = (
 PLACEHOLDER_ADDRESS = "Registered address to be entered in Company settings."
 
 
-def _seed_employment_types(company: Company) -> None:
-    """F06: every company starts with the six employment types (U09 owns the list and the rule).
-
-    Imported lazily so this command also works on a checkout where U09 has not merged yet
-    (that dependency is recorded in the U05 status file). Idempotent: existing names are kept.
-    """
-    try:
-        from apps.masters.services import seed_employment_types
-    except ImportError:  # U09 not merged: nothing to seed yet
-        return
-    seed_employment_types(company)
-
-
 def seed_companies() -> list[tuple[str, bool]]:
     """Returns ``[(slug, created)]``. Looks up by slug; values are set on create only."""
     out = []
@@ -58,7 +46,7 @@ def seed_companies() -> list[tuple[str, bool]]:
                     # brand_tokens default = AS-17 tokens (E02: Vite uses VDTC branding)
                 },
             )
-            _seed_employment_types(company)
+            seed_employment_types(company)  # F06, idempotent
             out.append((row["slug"], created))
     return out
 

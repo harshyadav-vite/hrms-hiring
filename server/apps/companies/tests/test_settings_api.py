@@ -55,9 +55,6 @@ def test_seed_twice_is_two_companies_and_edits_survive():
 
 
 def test_seed_gives_every_company_the_employment_types_and_adds_nothing_on_rerun():
-    services = pytest.importorskip("apps.masters.services")  # U09; skipped until it has merged
-    if not hasattr(services, "seed_employment_types"):
-        pytest.skip("U09 seed_employment_types is not available yet")
     from apps.masters.models import EmploymentType
 
     call_command("seed_companies")

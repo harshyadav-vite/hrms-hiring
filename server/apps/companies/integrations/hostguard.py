@@ -49,10 +49,29 @@ def _as_ip(host: str):
         return None
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_SIX_TO_FOUR = ipaddress.ip_network("2002::/16")
+
+
+def _embedded_ipv4(ip):
+    """The IPv4 address hidden inside an IPv6 one: IPv4-mapped (::ffff:a.b.c.d), NAT64
+    (64:ff9b::a.b.c.d) and 6to4 (2002:aabb:ccdd::), else None."""
+    if not isinstance(ip, ipaddress.IPv6Address):
+        return None
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip in _NAT64:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip in _SIX_TO_FOUR:
+        return ipaddress.IPv4Address((int(ip) >> 80) & 0xFFFFFFFF)
+    return None
+
+
 def address_allowed(ip) -> bool:
-    """Public unicast addresses only (IPv4-mapped IPv6 is unwrapped first)."""
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    """Public unicast addresses only (IPv4 hidden in IPv6 is unwrapped and checked)."""
+    embedded = _embedded_ipv4(ip)
+    if embedded is not None:  # the address that traffic really reaches
+        return address_allowed(embedded)
     if ip.is_multicast or ip.is_unspecified:
         return False  # never a mail server, in any environment
     if settings.IS_PROD and not settings.ALLOW_PRIVATE_MAIL_HOSTS:

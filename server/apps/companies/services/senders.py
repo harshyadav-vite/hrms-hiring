@@ -130,6 +130,7 @@ def update_sender(*, ctx, sender_id, data: dict, request=None, expected_updated_
         check_unchanged(sender, expected_updated_at)
         before = snapshot(sender, EDIT_FIELDS)
         secret_changed = False
+        default_cleared = False
         if "from_name" in data:
             sender.from_name = _clean_name(data["from_name"])
         if "from_email" in data:
@@ -152,6 +153,9 @@ def update_sender(*, ctx, sender_id, data: dict, request=None, expected_updated_
             or secret_changed
         ):
             sender.last_test_ok, sender.last_tested_at, sender.last_test_detail = None, None, ""
+            if sender.is_default:  # the company must re-test and pick a default again
+                sender.is_default = False
+                default_cleared = True
         sender.updated_by = ctx.actor
         try:
             with transaction.atomic():
@@ -163,7 +167,13 @@ def update_sender(*, ctx, sender_id, data: dict, request=None, expected_updated_
             ) from None
         changed = diff_changed(before, after)
         names = sorted(changed["after"]) + (["login_password"] if secret_changed else [])
-        _event("updated", ctx, sender, request, {"changed_fields": names})
+        _event(
+            "updated",
+            ctx,
+            sender,
+            request,
+            {"changed_fields": names, "default_cleared": default_cleared},
+        )
         recompute_setup(ctx.company, request=request)
         return sender
 
@@ -224,19 +234,13 @@ def activate(*, ctx, sender_id, request=None) -> SenderAddress:
         return sender
 
 
-def run_test(*, ctx, sender_id, request=None) -> dict:
-    """Send a test message from this sender through the real pipeline (outside production the
-    pipeline redirects it to ``DEV_MAIL_REDIRECT_TO``, in production it goes to the sender).
-
-    The message is delivered inline so the answer is real; a transport failure marks the row failed
-    instead of leaving it queued (an admin test must not keep re-sending in the background).
-    """
-    sender = SenderAddress.objects.filter(company=ctx.company, pk=sender_id).first()
-    if sender is None:
-        raise NotFound("We could not find that sender.")
-    if sender.status != SenderAddress.STATUS_ACTIVE:
-        raise StateNotAllowed("Activate this sender before testing it.")
+def _queue_test_message(ctx, sender, request):
+    """Create the test message in its own short transaction. ``send_email`` asks for the delivery
+    task on commit; this Test delivers the message itself, so that request is dropped (otherwise a
+    worker would send it as well)."""
     with transaction.atomic():
+        connection = transaction.get_connection()
+        mark = len(getattr(connection, "run_on_commit", []))
         message = send_email(
             company_id=ctx.company.pk,
             email_type="staff_notification",
@@ -250,11 +254,32 @@ def run_test(*, ctx, sender_id, request=None) -> dict:
             triggered_by=ctx.actor,
             request=request,
         )
-        try:
-            deliver(message.pk)
-        except DeliveryRetry:
-            OutboundMessage.objects.filter(pk=message.pk).update(state=OutboundMessage.STATE_FAILED)
-        message.refresh_from_db()
+        if hasattr(connection, "run_on_commit"):
+            del connection.run_on_commit[mark:]
+    return message
+
+
+def run_test(*, ctx, sender_id, request=None) -> dict:
+    """Send a test message from this sender through the real pipeline (outside production the
+    pipeline redirects it to ``DEV_MAIL_REDIRECT_TO``, in production it goes to the sender).
+
+    The network call happens outside any transaction: the message is created and committed, then
+    delivered inline so the answer is real, then the result is recorded in a short transaction (only
+    if the sender was not edited meanwhile, like the SMTP Test). A transport failure marks the row
+    failed instead of leaving it queued (an admin test must not keep re-sending in the background).
+    """
+    sender = SenderAddress.objects.filter(company=ctx.company, pk=sender_id).first()
+    if sender is None:
+        raise NotFound("We could not find that sender.")
+    if sender.status != SenderAddress.STATUS_ACTIVE:
+        raise StateNotAllowed("Activate this sender before testing it.")
+    seen_version = sender.updated_at
+    message = _queue_test_message(ctx, sender, request)
+    try:
+        deliver(message.pk)
+    except DeliveryRetry:
+        OutboundMessage.objects.filter(pk=message.pk).update(state=OutboundMessage.STATE_FAILED)
+    message.refresh_from_db()
     ok = message.state == OutboundMessage.STATE_SENT
     detail = (
         "Test message sent."
@@ -265,11 +290,18 @@ def run_test(*, ctx, sender_id, request=None) -> dict:
     now = timezone.now()
     with transaction.atomic():
         locked = _locked(ctx.company, sender.pk)
-        locked.last_test_ok, locked.last_tested_at, locked.last_test_detail = ok, now, detail
-        SenderAddress.objects.filter(pk=locked.pk).update(
-            last_test_ok=ok, last_tested_at=now, last_test_detail=detail
+        saved = locked.updated_at == seen_version
+        if saved:  # an edit during the Test makes its result meaningless for the new settings
+            SenderAddress.objects.filter(pk=locked.pk).update(
+                last_test_ok=ok, last_tested_at=now, last_test_detail=detail
+            )
+        _event(
+            "tested",
+            ctx,
+            locked,
+            request,
+            {"ok": ok, "message_id": str(message.pk), "saved": saved},
         )
-        _event("tested", ctx, locked, request, {"ok": ok, "message_id": str(message.pk)})
         recompute_setup(ctx.company, request=request)
     return {
         "ok": ok,
@@ -277,4 +309,5 @@ def run_test(*, ctx, sender_id, request=None) -> dict:
         "detail": detail,
         "message_id": str(message.pk),
         "redirected": bool(message.redirected_to),
+        "saved": saved,
     }
