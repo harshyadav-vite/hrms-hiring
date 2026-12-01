@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.utils import timezone
+from djangorestframework_camel_case.parser import CamelCaseJSONParser
+from rest_framework.exceptions import UnsupportedMediaType
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -56,6 +58,15 @@ class SignedOutView(BaseAPIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
     allow_when_password_change_pending = True
+    # JSON only (L5): a cross-site HTML form can post urlencoded or multipart data without a
+    # preflight, which would make "login CSRF" possible. Anything else is 415.
+    parser_classes = [CamelCaseJSONParser]
+
+    def initial(self, request, *args, **kwargs):
+        content_type = (request.META.get("CONTENT_TYPE") or "").split(";")[0].strip().lower()
+        if request.method == "POST" and content_type and content_type != "application/json":
+            raise UnsupportedMediaType(content_type)
+        super().initial(request, *args, **kwargs)
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
@@ -139,6 +150,8 @@ class ForgotPasswordView(SignedOutView):
 
 
 class ResetPasswordView(SignedOutView):
+    idempotent = False  # carries the new password: never fingerprint it (AS-116)
+
     def post(self, request):
         data = ResetInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)

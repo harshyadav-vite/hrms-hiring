@@ -195,11 +195,14 @@ def test_create_event_carries_ip_and_no_password(admin):
     assert STRONG not in str(event.payload) and "password" not in str(event.payload).lower()
 
 
-def test_create_twice_with_the_same_key_replays_without_a_second_user(admin):
+def test_create_twice_makes_one_user_and_the_second_is_a_field_error(admin):
+    """Create is exempt from idempotency keys (the password must never be fingerprinted, AS-96);
+    the unique email and employee ID stop a double submit instead."""
     first = admin.post(USERS, body(), HTTP_IDEMPOTENCY_KEY="create-user-0001")
     second = admin.post(USERS, body(), HTTP_IDEMPOTENCY_KEY="create-user-0001")
-    assert first.status_code == 201 and second.status_code == 201
-    assert second["Idempotent-Replay"] == "true"
+    assert first.status_code == 201
+    assert_problem(second, 400, "VALIDATION_ERROR")
+    assert "email" in second.json()["fieldErrors"]
     assert User.objects.filter(email="asha.verma@vdtc.co.in").count() == 1
 
 
@@ -432,9 +435,7 @@ def test_access_change_applies_on_the_users_next_request(admin, api, staff, comp
     put(admin, staff, [access("vite")])
     me = session.get(ME).json()
     assert [c["slug"] for c in me["companies"]] == ["vite"]
-    assert_problem(
-        session.get("/api/v1/c/vdtc/masters/departments"), 403, "COMPANY_ACCESS_DENIED"
-    )
+    assert_problem(session.get("/api/v1/c/vdtc/masters/departments"), 403, "COMPANY_ACCESS_DENIED")
 
 
 def test_inactive_company_cannot_be_granted(admin, staff, other_company):

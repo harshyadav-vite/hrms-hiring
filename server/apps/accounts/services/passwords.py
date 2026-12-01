@@ -64,10 +64,19 @@ def validate_new_password(password: str, user=None, *, field: str = "newPassword
         ) from None
 
 
+def expire_reset_links(user: User) -> int:
+    """End every outstanding reset link of this user now. Call it in the same transaction as any
+    change of password or email: a link mailed before the change must not still open the account."""
+    return PasswordResetToken.objects.filter(user=user, used_at__isnull=True).update(
+        expires_at=timezone.now()
+    )
+
+
 def _set_password(user: User, raw: str, *, must_change: bool) -> None:
     user.set_password(raw)
     user.must_change_password = must_change
     user.save(update_fields=["password", "must_change_password", "updated_at"])
+    expire_reset_links(user)
 
 
 # --- change (signed in) ---
@@ -76,12 +85,22 @@ def _set_password(user: User, raw: str, *, must_change: bool) -> None:
 def change_password(user: User, session: AuthSession, *, current: str, new: str, request) -> dict:
     """Needs the current password. Ends every *other* session; this one continues and gets a
     fresh access token. Clears ``must_change_password``."""
+    throttle.check_password_change_not_locked(user)
     if not sessions.verify_password(user, current):
+        throttle.record_password_change_failure(user, request=request)
+        record_event(
+            event_type="auth.password_change_failed",
+            actor=user,
+            subject=user,
+            request=request,
+            payload={"reason": "wrong_current_password"},
+        )
         raise ValidationFailed(
             "Your current password is not correct.",
             code="PASSWORD_WRONG",
             field_errors={"currentPassword": ["Your current password is not correct."]},
         )
+    throttle.clear_password_change(user)
     if new == current:
         raise ValidationFailed(
             "Choose a password you have not just used.",
@@ -110,45 +129,55 @@ def change_password(user: User, session: AuthSession, *, current: str, new: str,
 
 
 def request_reset(email: str, request) -> None:
-    """Always looks the same to the caller. Rate-limited per email and per IP."""
+    """Always looks the same to the caller, and takes the same path whether or not the account
+    exists: rate-limit per email and per IP, then queue the lookup and the mail for a worker, so
+    neither the answer nor its timing shows whether the email has an account (L2)."""
+    from apps.accounts.tasks import send_password_reset
+    from core.jobs import enqueue_on_commit
+
     email = sessions.normalise_email(email)
+    ip = client_ip(request)
     check_or_raise(
         f"forgot:email:{keyed_hash(email, purpose='email')}",
         limit=FORGOT_PER_EMAIL,
         window_seconds=3600,
     )
-    check_or_raise(
-        f"forgot:ip:{client_ip(request) or 'unknown'}", limit=FORGOT_PER_IP, window_seconds=3600
-    )
-    user = User.objects.filter(email=email, status=User.STATUS_ACTIVE).first()
+    check_or_raise(f"forgot:ip:{ip or 'unknown'}", limit=FORGOT_PER_IP, window_seconds=3600)
+    enqueue_on_commit(send_password_reset, email=email, ip=ip)
+
+
+def send_reset_link(email: str, ip: str | None) -> bool:
+    """The worker side of "forgot password": make and mail a link if there is an active account.
+    Returns whether a link was made. Safe to run twice (a newer link replaces older ones)."""
+    user = User.objects.filter(
+        email=sessions.normalise_email(email), status=User.STATUS_ACTIVE
+    ).first()
     if user is None:
-        return
+        return False
     raw = new_token()
     now = timezone.now()
     with transaction.atomic():
-        PasswordResetToken.objects.filter(
-            user=user, used_at__isnull=True, expires_at__gt=now
-        ).update(expires_at=now)  # a newer link replaces older ones
+        expire_reset_links(user)  # a newer link replaces older ones
         PasswordResetToken.objects.create(
             user=user,
             token_hash=token_hash(raw),
             expires_at=now + dt.timedelta(minutes=RESET_MINUTES),
-            requested_ip=client_ip(request),
+            requested_ip=ip,
         )
         record_event(
             event_type="auth.password_reset_requested",
             actor=user,
             subject=user,
-            request=request,
-            payload={},
+            source="celery",
+            payload={"requested_ip": ip},
         )
         link = f"{settings.PUBLIC_URL.rstrip('/')}/reset-password/{raw}"
         devices.send_staff_email(
             user,
             "staff_password_reset",
             {"reset_link": link, "minutes": str(RESET_MINUTES)},
-            request=request,
         )
+    return True
 
 
 def reset_password(raw_token: str, new: str, request) -> None:

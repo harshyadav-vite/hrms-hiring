@@ -12,3 +12,13 @@ def restore_uuid7_clock():
     saved = (ids._last_ms, ids._counter)
     yield
     ids._last_ms, ids._counter = saved
+
+
+@pytest.fixture(autouse=True)
+def forgot_password_runs_inline(monkeypatch):
+    """ "Forgot password" queues its work with ``enqueue_on_commit``. A test runs inside one open
+    transaction, so on-commit callbacks never fire; send the task straight to the (eager) worker
+    instead, so a test sees the mail row right after the request."""
+    import core.jobs
+
+    monkeypatch.setattr(core.jobs, "enqueue_on_commit", lambda task, **kw: task.delay(**kw))

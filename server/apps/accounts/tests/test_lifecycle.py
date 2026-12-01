@@ -48,7 +48,7 @@ def test_bootstrap_creates_the_technical_admin_once_runs_twice(ta_env):
     assert user.is_technical_admin and user.must_change_password
     assert user.employee_id == "TA-0001" and user.full_name == "Technical Admin"
     assert user.check_password(INITIAL)
-    assert "Created" in first and "already exists" in second
+    assert "Created" in first and "already exists" in second  # an active admin is there now
     assert INITIAL not in first + second  # the password is never printed
     assert_event("accounts.user.created", count=1)
     assert INITIAL not in str(Event.objects.get(event_type="accounts.user.created").payload)

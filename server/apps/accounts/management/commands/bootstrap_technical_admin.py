@@ -1,6 +1,7 @@
 """Create the first technical admin from TECHNICAL_ADMIN_EMAIL / _NAME / _INITIAL_PASSWORD (C08).
 
-Safe to run any number of times: an existing user with that email is left exactly as it is (a
+Safe to run any number of times. It does nothing when any active technical admin exists, whatever
+its email. Otherwise an existing user with that email is left exactly as it is (a
 changed password is never overwritten). The new account must change its password at first sign-in.
 The password is never printed or logged.
 """
@@ -40,6 +41,13 @@ class Command(BaseCommand):
         password = settings.TECHNICAL_ADMIN_INITIAL_PASSWORD
         if not email:
             raise CommandError("TECHNICAL_ADMIN_EMAIL is not set.")
+        has_admin = User.objects.filter(is_technical_admin=True, status=User.STATUS_ACTIVE).exists()
+        if has_admin:  # whatever its email: the system already has someone in charge (L6)
+            self.stdout.write(
+                "An active technical admin already exists; nothing changed. "
+                "Use the Users screen to add or change administrators."
+            )
+            return
         existing = User.objects.filter(email=email).first()
         if existing is not None:
             note = (

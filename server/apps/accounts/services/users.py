@@ -261,6 +261,8 @@ def update_user(
         except IntegrityError:
             _raise_unique(_unique_errors(email, employee_id, user.pk))
             raise
+        if "email" in wanted:
+            passwords.expire_reset_links(user)  # a link mailed to the old address must not work
         record_event(
             event_type="accounts.user.updated",
             actor=actor,

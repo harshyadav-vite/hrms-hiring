@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from apps.accounts.services import users
+from apps.accounts.services import passwords, users
 from core.jobs import hrms_task, tracked_job
 
 
@@ -11,3 +11,10 @@ from core.jobs import hrms_task, tracked_job
 def deactivate_dormant() -> dict:
     """Deactivate accounts unused for 90 days (C05). Technical admins are exempt."""
     return users.deactivate_dormant_users()
+
+
+@hrms_task(queue="default", name="accounts.send_password_reset", max_retries=3)
+def send_password_reset(email: str, ip: str | None = None) -> bool:
+    """Look the email up and mail a reset link if the account exists. Queued for every
+    "forgot password" request, known email or not, so the web answer never differs (L2)."""
+    return passwords.send_reset_link(email, ip)

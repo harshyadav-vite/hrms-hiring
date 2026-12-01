@@ -154,6 +154,7 @@ class LoginThrottle(models.Model):
 
     SCOPE_IP = "ip"
     SCOPE_EMAIL = "email"
+    SCOPE_PASSWORD = "pwchange"  # wrong current password on password change, per user id
 
     scope = models.CharField(max_length=8)
     key = models.CharField(max_length=128)  # the IP, or the keyed hash of the normalised email

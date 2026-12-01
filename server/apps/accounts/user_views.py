@@ -61,6 +61,11 @@ def _fresh(pk) -> dict:
 
 
 class UserListView(UsersAdminView):
+    # POST carries the initial password, so it is exempt from idempotency keys: the stored
+    # request fingerprint would be a hash of the password (AS-116). Duplicate submits are stopped
+    # by the unique email and employee ID instead.
+    idempotent = False
+
     def get(self, request):
         qs = apply_filters(
             user_queries.users_queryset(), request.query_params, user_queries.FILTER_SPEC
@@ -149,7 +154,10 @@ class UserReactivateView(UsersAdminView):
 
 class UserResetPasswordView(UsersAdminView):
     """The administrator types a temporary password; the person must change it at next sign-in.
-    The answer is empty: no secret ever travels back (idempotent replies are stored)."""
+    The answer is empty: no secret ever travels back. Exempt from idempotency keys so the stored
+    request fingerprint never hashes the password (AS-116)."""
+
+    idempotent = False
 
     def post(self, request, id):
         target = _user_or_404(id)
@@ -247,6 +255,7 @@ class AdminContext:
 
     user: User
     reason: str
+    request: object = None  # so each row's event carries the caller's IP and browser
     company: None = None
     source: str = "api"
 
@@ -256,7 +265,9 @@ def can_manage_users(item, ctx: AdminContext) -> bool:
 
 
 def deactivate_row(user_id, ctx: AdminContext) -> None:
-    users.deactivate_user(User.objects.get(pk=user_id), reason=ctx.reason, actor=ctx.user)
+    users.deactivate_user(
+        User.objects.get(pk=user_id), reason=ctx.reason, actor=ctx.user, request=ctx.request
+    )
 
 
 class BulkDeactivateView(UsersAdminView):
@@ -270,7 +281,9 @@ class BulkDeactivateView(UsersAdminView):
         )
         if len(selection) > bulk.ASYNC_THRESHOLD:
             raise ValidationFailed(f"Select at most {bulk.ASYNC_THRESHOLD} users at a time.")
-        ctx = AdminContext(user=request.user, reason=data.validated_data["reason"].strip())
+        ctx = AdminContext(
+            user=request.user, reason=data.validated_data["reason"].strip(), request=request
+        )
         result = bulk.run_bulk(
             selection,
             deactivate_row,

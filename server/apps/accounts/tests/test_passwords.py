@@ -278,7 +278,7 @@ def test_forgot_is_rate_limited_per_email_and_per_ip(anon_api, hr_admin):
     )
 
 
-def test_no_secret_reaches_events_or_the_idempotent_replay(anon_api, hr_admin, mail_outbox):
+def test_no_secret_reaches_the_events(anon_api, hr_admin, mail_outbox):
     anon_api.post(FORGOT, {"email": hr_admin.email}, HTTP_IDEMPOTENCY_KEY="forgot-key-0001")
     token = reset_token_from(mail_outbox)
     anon_api.post(
@@ -286,10 +286,6 @@ def test_no_secret_reaches_events_or_the_idempotent_replay(anon_api, hr_admin, m
     )
     blob = " ".join(str(e.payload) for e in Event.objects.all())
     assert token not in blob and STRONG not in blob
-    again = anon_api.post(
-        RESET, {"token": token, "newPassword": STRONG}, HTTP_IDEMPOTENCY_KEY="reset-key-00001"
-    )
-    assert again.status_code == 204 and again["Idempotent-Replay"] == "true"
 
 
 def test_user_with_no_password_can_set_one_through_reset(anon_api, make_user, company, mail_outbox):

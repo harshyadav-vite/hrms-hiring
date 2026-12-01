@@ -33,11 +33,10 @@ def _keys(ip: str | None, email: str) -> list[tuple[str, str]]:
     ]
 
 
-def check_not_locked(ip: str | None, email: str, *, request=None) -> None:
-    """Raise 429 ``LOGIN_LOCKED`` while either the IP or the email is locked."""
+def _locked_until(keys: list[tuple[str, str]]):
     now = timezone.now()
     until = None
-    for scope, key in _keys(ip, email):
+    for scope, key in keys:
         locked = (
             LoginThrottle.objects.filter(scope=scope, key=key, locked_until__gt=now)
             .values_list("locked_until", flat=True)
@@ -45,21 +44,24 @@ def check_not_locked(ip: str | None, email: str, *, request=None) -> None:
         )
         if locked and (until is None or locked > until):
             until = locked
+    return until, now
+
+
+def _raise_if_locked(keys: list[tuple[str, str]], text: str) -> None:
+    until, now = _locked_until(keys)
     if until is None:
         return
     seconds = max(1, int((until - now).total_seconds()) + 1)
     log.info("auth.login_refused_locked", retry_after=seconds)
     raise RateLimited(
-        LOCKED_TEXT.format(minutes=max(1, -(-seconds // 60))),
-        code="LOGIN_LOCKED",
-        retry_after=seconds,
+        text.format(minutes=max(1, -(-seconds // 60))), code="LOGIN_LOCKED", retry_after=seconds
     )
 
 
-def record_failure(ip: str | None, email: str, *, request=None) -> None:
+def _count_failure(keys: list[tuple[str, str]], *, event_type: str, request=None) -> None:
     window = dt.timedelta(minutes=settings.LOGIN_WINDOW_MINUTES)
     lockout = dt.timedelta(minutes=settings.LOCKOUT_MINUTES)
-    for scope, key in _keys(ip, email):
+    for scope, key in keys:
         now = timezone.now()
         newly_locked = False
         with transaction.atomic():
@@ -76,7 +78,7 @@ def record_failure(ip: str | None, email: str, *, request=None) -> None:
             row.save()
         if newly_locked:
             record_event(
-                event_type="auth.login_locked",
+                event_type=event_type,
                 request=request,
                 subject_type="accounts.loginthrottle",
                 subject_id=row.pk,
@@ -84,8 +86,42 @@ def record_failure(ip: str | None, email: str, *, request=None) -> None:
             )
 
 
+def check_not_locked(ip: str | None, email: str, *, request=None) -> None:
+    """Raise 429 ``LOGIN_LOCKED`` while either the IP or the email is locked."""
+    _raise_if_locked(_keys(ip, email), LOCKED_TEXT)
+
+
+def record_failure(ip: str | None, email: str, *, request=None) -> None:
+    _count_failure(_keys(ip, email), event_type="auth.login_locked", request=request)
+
+
 def clear_email(email: str) -> None:
     """A good login ends the email's own failure run (not the IP's)."""
     LoginThrottle.objects.filter(
         scope=LoginThrottle.SCOPE_EMAIL, key=keyed_hash(email, purpose="email")
     ).update(failures=0, locked_until=None)
+
+
+# --- wrong current password on "change password" (same policy, per user) ---
+
+PASSWORD_LOCKED_TEXT = (
+    "Too many wrong current passwords. Please wait {minutes} minutes and try again."
+)
+
+
+def _password_keys(user) -> list[tuple[str, str]]:
+    return [(LoginThrottle.SCOPE_PASSWORD, str(user.pk))]
+
+
+def check_password_change_not_locked(user) -> None:
+    _raise_if_locked(_password_keys(user), PASSWORD_LOCKED_TEXT)
+
+
+def record_password_change_failure(user, *, request=None) -> None:
+    _count_failure(_password_keys(user), event_type="auth.password_change_locked", request=request)
+
+
+def clear_password_change(user) -> None:
+    LoginThrottle.objects.filter(scope=LoginThrottle.SCOPE_PASSWORD, key=str(user.pk)).update(
+        failures=0, locked_until=None
+    )
