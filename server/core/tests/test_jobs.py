@@ -255,10 +255,13 @@ def test_sync_twice_gives_the_same_rows():
     second_output = run_sync()
     assert snapshot() == before
     assert set(PeriodicTask.objects.values_list("pk", flat=True)) == ids
-    assert "5 created" in first_output and "0 created, 0 updated, 0 removed" in second_output
+    declared = len(sync_cmd.declared_schedules())  # every unit adds its own: never hard-code it
+    assert f"{declared} created" in first_output
+    assert "0 created, 0 updated, 0 removed" in second_output
 
 
 def test_sync_updates_changes_and_removes_undeclared_rows(monkeypatch):
+    declared = len(sync_cmd.declared_schedules())
     run_sync()
     every_minute, _ = IntervalSchedule.objects.get_or_create(every=1, period="minutes")
     PeriodicTask.objects.create(name="gone.job", task="x.y", interval=every_minute)
@@ -270,7 +273,8 @@ def test_sync_updates_changes_and_removes_undeclared_rows(monkeypatch):
         Schedule(name="demo.daily", task="demo.run", every_seconds=3600, description="demo"),
     ]
     monkeypatch.setattr(sync_cmd, "declared_schedules", lambda: specs)
-    assert "1 created, 1 updated, 5 removed" in run_sync()  # 3 other core rows + gone.job
+    # every declared row except core.purge_idempotency, plus gone.job
+    assert f"1 created, 1 updated, {declared} removed" in run_sync()
     names = set(PeriodicTask.objects.values_list("name", flat=True))
     assert names == {"core.purge_idempotency", "demo.daily", "celery.backend_cleanup"}
     assert PeriodicTask.objects.get(name="core.purge_idempotency").crontab.hour == "4"
