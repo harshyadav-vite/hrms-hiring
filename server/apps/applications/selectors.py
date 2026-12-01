@@ -167,10 +167,12 @@ def _uuids(name: str, raw: str):
     return out
 
 
+# Wire names equal the grid's column keys and the export's column keys.
 SORT = {
     "number": "number",
-    "candidate": "candidate__full_name",
+    "candidateName": "candidate__full_name",
     "job": "job_post__title",
+    "department": "job_post__department__name",
     "stage": "stage",
     "applied": "submitted_at",
 }
