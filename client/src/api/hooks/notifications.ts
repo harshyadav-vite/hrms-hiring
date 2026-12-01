@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { BACKGROUND_HEADERS } from "@/api/background";
 import { useIdempotentMutation } from "@/api/errors";
 
 /** CONTRACTS 4.17 notification payload. */
@@ -43,8 +44,14 @@ function asList(data: unknown): NotificationItem[] {
 export function useUnreadCount(pollSeconds: number) {
   return useQuery({
     queryKey: notificationKeys.count,
-    queryFn: async () =>
-      (await api.get<{ count: number }>("/notifications/unread-count")).data.count,
+    // A poll, not activity: the header keeps polling from holding an idle session open (AS-55).
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<{ count: number }>("/notifications/unread-count", {
+          headers: BACKGROUND_HEADERS,
+          signal,
+        })
+      ).data.count,
     refetchInterval: pollSeconds * 1000,
     refetchIntervalInBackground: false,
     staleTime: 0,
