@@ -1,0 +1,73 @@
+# syntax=docker/dockerfile:1
+# HRMS server image: API, Celery worker and Celery beat all run from it (different commands).
+# Build context is the repository root:  docker build -f docker/Dockerfile.server .
+# Multi-stage, non-root (uid 10001), no compiler in the runtime image.
+
+# ---- fonts: Inter + Cormorant Garamond as TTF for LibreOffice (offer letters) -----------------
+# The client ships these as woff2 (@fontsource); LibreOffice cannot read woff2, so convert once.
+FROM node:26-alpine AS fontsrc
+WORKDIR /f
+RUN npm install --prefix /f --no-audit --no-fund --ignore-scripts \
+    @fontsource/inter@5 @fontsource/cormorant-garamond@5
+
+FROM python:3.12-slim AS fonts
+RUN pip install --no-cache-dir "fonttools>=4.50,<5" "brotli>=1.1,<2"
+COPY --from=fontsrc /f/node_modules/@fontsource/inter/files/inter-latin-*-normal.woff2 /in/
+COPY --from=fontsrc /f/node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-*.woff2 /in/
+COPY docker/woff2_to_ttf.py /tmp/woff2_to_ttf.py
+RUN mkdir /out && python /tmp/woff2_to_ttf.py /in /out
+
+# ---- python dependencies ---------------------------------------------------------------------
+FROM python:3.12-slim AS base
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
+
+FROM base AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY server/requirements.txt .
+RUN pip install --prefix=/install -r requirements.txt
+
+# ---- runtime ---------------------------------------------------------------------------------
+FROM base AS runtime
+# LibreOffice (headless Writer, .docx -> PDF for offer letters) + metric-compatible fonts.
+# pg_dump / pg_restore 18 from the PostgreSQL apt repo: they must be at least as new as the server.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl gnupg libpq5 \
+        libreoffice-writer-nogui fonts-dejavu fonts-crosextra-carlito fonts-crosextra-caladea \
+        fonts-liberation \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && . /etc/os-release \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 10001 app
+COPY --from=fonts /out/ /usr/local/share/fonts/hrms/
+RUN fc-cache -f
+
+ENV SOFFICE_PATH=/usr/bin/soffice \
+    PG_DUMP_PATH=/usr/lib/postgresql/18/bin/pg_dump \
+    PG_RESTORE_PATH=/usr/lib/postgresql/18/bin/pg_restore \
+    BACKUP_DIR=/backups \
+    DJANGO_SETTINGS_MODULE=config.settings.prod \
+    HOME=/home/app
+
+COPY --from=builder /install /usr/local
+WORKDIR /app
+COPY --chown=app:app server/ /app/
+COPY --chown=app:app docker/entrypoint.sh /app/docker/entrypoint.sh
+# No documents volume: files live in PostgreSQL (L01). /backups is a mounted volume.
+RUN chmod 0755 /app/docker/entrypoint.sh && mkdir -p /backups && chown app:app /backups
+USER app
+EXPOSE 8000
+# Host header: prod ALLOWED_HOSTS has no "localhost"; send the first allowed host.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD curl -fsS -H "Host: $(echo "$ALLOWED_HOSTS" | cut -d, -f1)" http://127.0.0.1:8000/healthz || exit 1
+ENTRYPOINT ["/app/docker/entrypoint.sh"]
+# No --access-logfile: gunicorn would log query strings (search text can hold phone numbers or
+# emails, AS-42). The app's own JSON access log records parameter names only.
+CMD ["gunicorn", "config.asgi:application", "-k", "uvicorn.workers.UvicornWorker", \
+     "-b", "0.0.0.0:8000", "-w", "4", "--timeout", "120"]
