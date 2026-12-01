@@ -226,6 +226,9 @@ def test_list_search_filters_sort_and_shape(admin, make_user, company, other_com
     assert emails("status=inactive") == ["chitra@vdtc.co.in"]
     assert emails(f"company={other_company.id}") == ["bharat@vite.co.in"]
     assert sorted(emails(f"company={company.id}")) == ["anita@vdtc.co.in", "chitra@vdtc.co.in"]
+    assert emails("company=vite") == ["bharat@vite.co.in"]  # a slug works as well as an id
+    assert emails("companies=VITE") == ["bharat@vite.co.in"]
+    assert emails("roles=hiring_manager") == ["bharat@vite.co.in"]
     assert emails("role=hiring_manager") == ["bharat@vite.co.in"]
     assert emails("role=hr_admin,recruiter") == [
         "anita@vdtc.co.in",
@@ -260,7 +263,7 @@ def test_list_paginates_with_a_cursor(admin, make_user):
 
 def test_list_rejects_bad_filter_values(admin):
     assert_problem(admin.get(f"{USERS}?status=weird"), 400, "VALIDATION_ERROR")
-    assert_problem(admin.get(f"{USERS}?company=nope"), 400, "VALIDATION_ERROR")
+    assert_problem(admin.get(f"{USERS}?company=bad!value"), 400, "VALIDATION_ERROR")
     assert_problem(admin.get(f"{USERS}?role=god"), 400, "VALIDATION_ERROR")
     assert_problem(admin.get(f"{USERS}?sort=password"), 400, "VALIDATION_ERROR")
 
@@ -642,3 +645,14 @@ def test_no_password_token_or_link_appears_in_events_or_logs(admin, caplog, anon
         assert secret not in haystack
     assert "reset-password/" not in haystack
     assert timezone.now()
+
+
+def test_a_technical_admin_who_must_change_the_password_cannot_use_the_users_api(
+    api, tech_admin, staff
+):
+    User.objects.filter(pk=tech_admin.pk).update(must_change_password=True)
+    client = api(tech_admin)
+    for method, url, _ in endpoints(staff):
+        assert_problem(getattr(client, method)(url), 403, "PASSWORD_CHANGE_REQUIRED")
+    staff.refresh_from_db()
+    assert staff.is_active

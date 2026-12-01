@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 
@@ -23,17 +24,23 @@ def _bad(name: str, message: str) -> ValidationFailed:
 
 @dataclass
 class CompanyFilter(Filter):
-    """``company=<id>,<id>``: users with an active membership in any of those companies."""
+    """``company=<id or slug>,...``: users with an active membership in any of those companies."""
 
     def apply(self, qs: QuerySet, name: str, params) -> QuerySet:
         raw = params.get(name)
         if not raw:
             return qs
-        try:
-            ids = [uuid.UUID(p) for p in _split(raw)]
-        except ValueError:
-            raise _bad(name, "Pick values from the list.") from None
-        members = CompanyMembership.objects.filter(status="active", company_id__in=ids)
+        ids, slugs = [], []
+        for part in _split(raw):
+            try:
+                ids.append(uuid.UUID(part))
+            except ValueError:
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", part):
+                    raise _bad(name, "Pick values from the list.") from None
+                slugs.append(part.lower())
+        members = CompanyMembership.objects.filter(status="active").filter(
+            Q(company_id__in=ids) | Q(company__slug__in=slugs)
+        )
         return qs.filter(id__in=members.values("user_id"))
 
 
@@ -64,10 +71,15 @@ FILTER_SPEC = FilterSpec(
         "status": EnumFilter("status", choices=("active", "inactive")),
         "company": CompanyFilter("id"),
         "role": RoleFilter("id"),
+        # The grid names a filter after its column, so the plural column keys work as well.
+        "companies": CompanyFilter("id"),
+        "roles": RoleFilter("id"),
     },
     search=["full_name", "email", "employee_id"],
     sort={
         "name": "full_name",
+        "fullName": "full_name",
+        "lastLoginAt": "last_login_at",
         "email": "email",
         "employeeId": "employee_id",
         "status": "status",

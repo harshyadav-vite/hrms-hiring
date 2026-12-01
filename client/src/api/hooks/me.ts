@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { BACKGROUND_HEADERS } from "@/api/background";
 import { useAuthStore } from "@/shared/auth/authStore";
 import type { Branding } from "@/theme/branding";
 
@@ -50,8 +51,15 @@ export const meKeys = {
   detail: ["me", "global", "detail", "/me"] as const,
 };
 
-export async function fetchMe(signal?: AbortSignal): Promise<Me> {
-  const res = await api.get<Me>("/me", signal ? { signal } : undefined);
+/** `background: true` marks the re-read as a poll, so it does not count as user activity (AS-55). */
+export async function fetchMe(
+  signal?: AbortSignal,
+  options: { background?: boolean } = {},
+): Promise<Me> {
+  const res = await api.get<Me>("/me", {
+    ...(signal ? { signal } : {}),
+    ...(options.background ? { headers: BACKGROUND_HEADERS } : {}),
+  });
   return res.data;
 }
 
@@ -65,7 +73,7 @@ export function useMeSync(pollSeconds: number): void {
   useQuery({
     queryKey: meKeys.detail,
     queryFn: async ({ signal }) => {
-      const fresh = await fetchMe(signal);
+      const fresh = await fetchMe(signal, { background: true });
       const state = useAuthStore.getState();
       if (state.status === "authenticated" && JSON.stringify(state.me) !== JSON.stringify(fresh)) {
         state.setMe(fresh);

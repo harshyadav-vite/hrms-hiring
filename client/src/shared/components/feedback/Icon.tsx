@@ -35,13 +35,14 @@ export function Icon(props: IconProps) {
 
 /** An icon-only button. `label` is required: it is the accessible name and the tooltip. */
 export function IconAction(
+  // MUI's own `size` ("small" | "medium" | "large") is the button size; `iconSize` is the icon's pixels.
   props: Omit<IconButtonProps, "aria-label" | "children"> & {
     icon: IconName;
     label: string;
-    size?: number;
+    iconSize?: number;
   },
 ) {
-  const { icon, label, size, ...rest } = props;
+  const { icon, label, iconSize: size, ...rest } = props;
   return (
     <Tooltip title={label}>
       <span className="inline-flex">
