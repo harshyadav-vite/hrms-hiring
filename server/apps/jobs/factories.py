@@ -72,3 +72,50 @@ class JobReviewFactory(DjangoModelFactory):
     job_post = factory.SubFactory(JobPostFactory)
     action = "submitted"
     actor = factory.SubFactory(UserFactory)
+
+
+def build_scoping_world(company):
+    """A company with two departments and jobs/applications that exercise every scoping rule.
+
+    ``w.hm`` is a hiring manager of ``w.d1`` only. ``w.panel_user`` sits on ``w.jp`` (dept 2).
+    Jobs: ``j1`` (dept 1), ``j2`` (dept 2), ``jn`` (dept 2, ``w.hm`` is the named hiring manager),
+    ``jp`` (dept 2, panel = ``w.panel_user`` + one more). Applications: ``a1``/``a2``/``an`` on
+    those jobs, and on ``jp``: ``ap_live`` (scheduled interview), ``ap_cancelled`` (only a cancelled
+    interview), ``ap_none`` (no interview).
+    """
+    from types import SimpleNamespace
+
+    from apps.applications.factories import ApplicationFactory
+    from apps.interviews.factories import InterviewFactory
+    from apps.requisitions.factories import DepartmentFactory
+
+    w = SimpleNamespace(company=company)
+    w.d1 = DepartmentFactory(company=company, code="D1")
+    w.d2 = DepartmentFactory(company=company, code="D2")
+    w.hr = member(company, ["hr_admin"])
+    w.rec = member(company, ["recruiter"])
+    w.hm = member(company, ["hiring_manager"], departments=[w.d1])
+    w.panel_user = member(company, ["panel_member"])
+    w.other_panelist = member(company, ["panel_member"])
+    w.nobody = member(company, [])
+
+    def job(dept, **kwargs):
+        return JobPostFactory(
+            company=company, state="published", requisition__department=dept, **kwargs
+        )
+
+    w.j1 = job(w.d1)
+    w.j2 = job(w.d2)
+    w.jn = job(w.d2, hiring_manager=w.hm)
+    w.jp = job(w.d2, panel=[w.panel_user, w.other_panelist])
+    w.a1 = ApplicationFactory(job_post=w.j1)
+    w.a2 = ApplicationFactory(job_post=w.j2)
+    w.an = ApplicationFactory(job_post=w.jn)
+    w.ap_live = ApplicationFactory(job_post=w.jp, stage="interview")
+    InterviewFactory(application=w.ap_live)
+    w.ap_cancelled = ApplicationFactory(job_post=w.jp, stage="shortlisted")
+    InterviewFactory(application=w.ap_cancelled, state="cancelled")
+    w.ap_none = ApplicationFactory(job_post=w.jp)
+    w.all_jobs = {w.j1, w.j2, w.jn, w.jp}
+    w.all_apps = {w.a1, w.a2, w.an, w.ap_live, w.ap_cancelled, w.ap_none}
+    return w
