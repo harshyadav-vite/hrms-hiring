@@ -85,9 +85,7 @@ export function mockPipeline(rows: ApplicationRow[]): ApiLog {
     ),
     http.get("*/api/v1/c/vdtc/applications/board", () => HttpResponse.json(emptyBoard())),
     http.get("*/api/v1/c/vdtc/applications/:id/notes", () => HttpResponse.json({ results: [] })),
-    http.get("*/api/v1/c/vdtc/applications/:id/answers", () =>
-      HttpResponse.json(emptyAnswers()),
-    ),
+    http.get("*/api/v1/c/vdtc/applications/:id/answers", () => HttpResponse.json(emptyAnswers())),
     http.get("*/api/v1/c/vdtc/applications/:id/messages", () => HttpResponse.json({ results: [] })),
     http.get("*/api/v1/c/vdtc/history/application/:id", () => HttpResponse.json({ results: [] })),
     http.get("*/api/v1/c/vdtc/applications/:id", ({ params }) => {
@@ -147,5 +145,9 @@ export function emptyAnswers(over: Partial<AnswersPayload> = {}): AnswersPayload
 }
 
 export function emptyBoard(): BoardPayload {
-  return { job: { id: "job-1", title: "Audit Associate", state: "published" }, columns: [], closed: [] };
+  return {
+    job: { id: "job-1", title: "Audit Associate", state: "published" },
+    columns: [],
+    closed: [],
+  };
 }

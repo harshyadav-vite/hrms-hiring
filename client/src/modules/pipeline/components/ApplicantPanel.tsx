@@ -1,5 +1,5 @@
 import { IconButton, Tab, Tabs, Tooltip } from "@mui/material";
-import { useEffect, useId, useMemo } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { ApplicantAction, ApplicantTab } from "@/app/registry-types";
 import { useApplication } from "@/api/hooks/applications";
@@ -43,6 +43,12 @@ export function ApplicantPanel({
   actions = registeredActions,
 }: ApplicantPanelProps) {
   const query = useApplication(company, applicationId);
+  const [localTab, setLocalTab] = useState<string | undefined>(undefined);
+  const chosen = tab ?? localTab;
+  const changeTab = (id: string) => {
+    setLocalTab(id);
+    onTabChange?.(id);
+  };
   const current = useCurrentCompany();
   const canHistory = usePermission("messages.history.view");
   const baseId = useId();
@@ -54,7 +60,7 @@ export function ApplicantPanel({
       .filter((t) => holdsPermission(held, t.permission))
       .sort((a, b) => a.order - b.order);
   }, [tabs, current]);
-  const activeId = visibleTabs.some((t) => t.id === tab) ? tab : visibleTabs[0]?.id;
+  const activeId = visibleTabs.some((t) => t.id === chosen) ? chosen : visibleTabs[0]?.id;
   const active = visibleTabs.find((t) => t.id === activeId);
 
   // Moving to another applicant starts on the same tab; a missing tab falls back to the first.
@@ -162,7 +168,7 @@ export function ApplicantPanel({
       </header>
       <Tabs
         value={activeId ?? false}
-        onChange={(_, id: string) => onTabChange?.(id)}
+        onChange={(_, id: string) => changeTab(id)}
         variant="scrollable"
         scrollButtons="auto"
         aria-label="Applicant sections"
