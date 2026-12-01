@@ -8,6 +8,7 @@ import type { FormSchema } from "../schema";
 import { useBuilderActions } from "./actions";
 import { checkSchema } from "./check";
 import { BuilderUiContext, type BuilderUi } from "./context";
+import { ImportQuestionsDialog, SaveTemplateDialog, TemplatePickerDialog } from "./Dialogs";
 import { EditorPane } from "./EditorPane";
 import { SelectInput } from "./inputs";
 import { Outline } from "./Outline";
@@ -118,7 +119,8 @@ function ShellBody(
     store: BuilderStore;
   },
 ) {
-  const { kind, readOnly, renderPreview, check, message, showPreview, setShowPreview, schema, store } = props;
+  const { kind, readOnly, renderPreview, templates, importQuestions, check, message, showPreview, setShowPreview, schema, store } = props;
+  const [dialog, setDialog] = useState<"template" | "save" | "import" | null>(null);
   const actions = useBuilderActions();
   const canUndo = useBuilderStore((s) => s.past.length > 0);
   const canRedo = useBuilderStore((s) => s.future.length > 0);
@@ -171,6 +173,21 @@ function ShellBody(
                 />
               </div>
             ) : null}
+            {templates ? (
+              <Button size="small" variant="outlined" onClick={() => setDialog("template")} startIcon={<Icon name="LayoutTemplate" decorative size={14} />}>
+                Start from template
+              </Button>
+            ) : null}
+            {templates?.save ? (
+              <Button size="small" variant="outlined" onClick={() => setDialog("save")}>
+                Save as template
+              </Button>
+            ) : null}
+            {importQuestions ? (
+              <Button size="small" variant="outlined" onClick={() => setDialog("import")} startIcon={<Icon name="Upload" decorative size={14} />}>
+                Import from Excel
+              </Button>
+            ) : null}
           </>
         )}
         <span className="flex-1" />
@@ -209,6 +226,10 @@ function ShellBody(
           </aside>
         ) : null}
       </div>
+
+      {templates ? <TemplatePickerDialog open={dialog === "template"} onClose={() => setDialog(null)} templates={templates} /> : null}
+      {templates?.save ? <SaveTemplateDialog open={dialog === "save"} onClose={() => setDialog(null)} save={templates.save} /> : null}
+      {importQuestions ? <ImportQuestionsDialog open={dialog === "import"} onClose={() => setDialog(null)} importQuestions={importQuestions} /> : null}
 
       <div role="status" aria-live="polite" className="sr-only">
         <span key={message.n}>{message.text}</span>

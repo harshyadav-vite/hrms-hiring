@@ -39,3 +39,40 @@ export function describeSectionPosition(schema: FormSchema, id: string): string 
   const found = findSection(schema, id);
   return found ? `position ${found.index + 1} of ${schema.sections.length}` : "";
 }
+
+export type DropTarget =
+  | { kind: "section"; index: number }
+  | { kind: "question"; sectionId: string; index: number }
+  | { kind: "refuse"; reason: string };
+
+/**
+ * Turn "dragged `activeId` over `overId`" into a move. The dragged item takes the place of the item it
+ * is dropped on; dropping a question on a section header puts it at the end of that section. The locked
+ * default block is never a target.
+ */
+export function resolveDrop(schema: FormSchema, activeId: string, overId: string): DropTarget {
+  if (activeId === overId) return { kind: "refuse", reason: "" };
+  const activeSection = findSection(schema, activeId);
+  if (activeSection) {
+    const overSection = findSection(schema, overId);
+    const overQuestion = findQuestion(schema, overId);
+    const index = overSection ? overSection.index : overQuestion ? overQuestion.sectionIndex : -1;
+    if (index < 0) return { kind: "refuse", reason: "" };
+    const target = schema.sections[index];
+    if (target && isLockedSection(schema, target)) return { kind: "refuse", reason: "Nothing can be placed before the default block." };
+    return { kind: "section", index };
+  }
+  const activeQuestion = findQuestion(schema, activeId);
+  if (!activeQuestion) return { kind: "refuse", reason: "" };
+  const overQuestion = findQuestion(schema, overId);
+  if (overQuestion) {
+    if (isLockedSection(schema, overQuestion.section)) return { kind: "refuse", reason: "Nothing can be moved into the default block." };
+    return { kind: "question", sectionId: overQuestion.section.id, index: overQuestion.index };
+  }
+  const overSection = findSection(schema, overId);
+  if (overSection) {
+    if (isLockedSection(schema, overSection.section)) return { kind: "refuse", reason: "Nothing can be moved into the default block." };
+    return { kind: "question", sectionId: overSection.section.id, index: overSection.section.items.length };
+  }
+  return { kind: "refuse", reason: "" };
+}
