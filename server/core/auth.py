@@ -29,6 +29,7 @@ from apps.accounts.models import AuthSession, User
 from core.errors import Unauthenticated
 
 ALGORITHM = "HS256"
+ACCESS_TYPE = "access"  # any other token signed with the same key (reset, refresh...) is refused
 LAST_SEEN_THROTTLE_SECONDS = 60
 BACKGROUND_HEADER = "X-HRMS-Background"
 
@@ -53,6 +54,7 @@ def issue_access_token(user: User, session: AuthSession) -> tuple[str, dt.dateti
     now = timezone.now()
     expires_at = now + dt.timedelta(minutes=settings.ACCESS_TOKEN_MINUTES)
     claims = {
+        "typ": ACCESS_TYPE,
         "sub": str(user.id),
         "sid": str(session.id),
         "av": user.auth_version,
@@ -72,7 +74,7 @@ def _decode(token: str) -> dict:
             token,
             _signing_key(),
             algorithms=[ALGORITHM],
-            options={"require": ["exp", "sub", "sid", "av", "iat"]},
+            options={"require": ["exp", "sub", "sid", "av", "iat", "typ"]},
         )
     except jwt.ExpiredSignatureError:
         raise _fail("TOKEN_EXPIRED", "Your sign-in has expired. Please sign in again.") from None
@@ -94,6 +96,8 @@ class JWTAuthentication(BaseAuthentication):
         if scheme.lower() != "bearer" or not token.strip():
             raise _fail("TOKEN_INVALID", "Your sign-in is not valid. Please sign in again.")
         claims = _decode(token.strip())
+        if claims.get("typ") != ACCESS_TYPE:
+            raise _fail("TOKEN_INVALID", "Your sign-in is not valid. Please sign in again.")
         try:
             user_id, session_id = UUID(claims["sub"]), UUID(claims["sid"])
             auth_version = int(claims["av"])

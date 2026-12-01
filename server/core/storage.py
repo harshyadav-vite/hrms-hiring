@@ -19,6 +19,7 @@ from urllib.parse import quote
 
 import structlog
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponse
 
 from core.errors import DomainError, NotFound, ValidationFailed
@@ -190,20 +191,33 @@ def put_file(
     return document
 
 
-def attach(document_ids: list, *, owner_type: str, owner_id) -> None:
-    """Link pending uploads to their owner. Re-attaching to the same owner is a no-op."""
+def attach(document_ids: list, *, owner_type: str, owner_id, company) -> None:
+    """Link pending uploads to their owner, inside the caller's transaction.
+
+    Each document is locked (``select_for_update``). It must be unattached (``owner_id`` NULL) or
+    already attached to this same owner (so a retry is a no-op), and must belong to ``company`` or
+    to no company yet (a candidate's upload takes the company now). Anything else is refused: a
+    missing or other-company file is ``FILE_NOT_FOUND`` (never revealed as someone else's), a file
+    attached elsewhere is ``FILE_IN_USE``.
+    """
+    company_id = getattr(company, "pk", company)
+    if company_id is None:
+        raise ValueError("attach() needs the owning company")
     ids = list(dict.fromkeys(document_ids))
-    docs = list(Document.objects.filter(pk__in=ids))
-    if len(docs) != len(ids):
-        raise NotFound("One of the uploaded files could not be found. Upload it again.")
-    for doc in docs:
-        if doc.owner_id not in (None, owner_id):
+    with transaction.atomic():
+        docs = list(Document.objects.select_for_update().filter(pk__in=ids))
+        if len(docs) != len(ids) or any(d.company_id not in (None, company_id) for d in docs):
+            raise NotFound(
+                "One of the uploaded files could not be found. Upload it again.",
+                code="FILE_NOT_FOUND",
+            )
+        if any(d.owner_id not in (None, owner_id) for d in docs):
             raise ValidationFailed(
                 "One of the files is already used elsewhere. Upload it again.", code="FILE_IN_USE"
             )
-    Document.objects.filter(pk__in=[d.pk for d in docs]).update(
-        owner_type=owner_type, owner_id=owner_id
-    )
+        Document.objects.filter(pk__in=[d.pk for d in docs]).update(
+            owner_type=owner_type, owner_id=owner_id, company_id=company_id
+        )
 
 
 def read_bytes(document: Document) -> bytes:

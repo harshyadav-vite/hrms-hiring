@@ -249,6 +249,75 @@ def test_generic_export_response_over_the_threshold(hr_admin, company, small_thr
         export_response(rows=[], columns=[], screen="x", ctx=ctx, request=request, fmt="pdf")  # type: ignore[arg-type]
 
 
+# --- security review: L1 and L5 ------------------------------------------------------------------------------
+
+
+def test_search_text_is_not_stored_in_the_saved_job_but_still_filters(
+    api, hr_admin, company, small_threshold, on_commit
+):
+    for name in ("Ravi 1", "Ravi 2", "Ravi 3", "Ravi 4", "Ravi 5", "Meena", "Anil", "Sunita"):
+        Widget.objects.create(company=company, name=name)
+    with on_commit():
+        resp = api(hr_admin).get(URL + "?search=Ravi&q=9876543210&category=")
+    assert resp.status_code == 202
+    run = JobRun.objects.get(pk=resp.json()["jobRunId"])
+    assert "Ravi" not in str(run.counts) and "9876543210" not in str(run.counts)
+    assert "search" not in run.counts["query"] and "q=" not in run.counts["query"]
+    assert run.counts["secret"] and "Ravi" not in run.counts["secret"]  # encrypted, not readable
+    from core.storage import read_bytes
+
+    sheet = load_workbook(
+        io.BytesIO(read_bytes(Document.objects.get(pk=run.counts["document_id"])))
+    ).active
+    assert sorted(r[0].value for r in sheet.iter_rows(min_row=2)) == [
+        "Ravi 1",
+        "Ravi 2",
+        "Ravi 3",
+        "Ravi 4",
+        "Ravi 5",
+    ]  # still filtered
+    assert "Ravi" not in str(
+        Event.objects.filter(event_type="export.downloaded").values_list("payload", flat=True)
+    )
+
+
+def test_split_and_join_query_round_trip():
+    from django.http import QueryDict
+
+    clean, secret = exporter.split_query(QueryDict("search=a%40b.com&category=x&q=1&sort=name"))
+    assert "a%40b.com" not in clean and "search" not in clean and "q=" not in clean
+    assert QueryDict(clean).get("category") == "x" and QueryDict(clean).get("sort") == "name"
+    joined = exporter.join_query(clean, secret)
+    assert (
+        joined.get("search") == "a@b.com"
+        and joined.get("q") == "1"
+        and joined.get("category") == "x"
+    )
+    assert exporter.split_query(QueryDict("category=x"))[1] == ""
+
+
+def test_large_export_checks_the_permission_again_in_the_worker(
+    api, hr_admin, company, small_threshold, monkeypatch
+):
+    from apps.accounts.models import CompanyMembership
+    from core.tasks import run_export
+
+    for i in range(5):
+        Widget.objects.create(company=company, name=f"w{i}")
+    monkeypatch.setattr(WidgetExport, "permission", "masters.manage")  # HR admin holds it...
+    resp = api(hr_admin).get(URL)  # queued, not run (no commit hook in this test)
+    assert resp.status_code == 202
+    CompanyMembership.objects.filter(user=hr_admin, company=company).update(
+        roles=["recruiter"]
+    )  # ...until now
+    run_export(job_run_id=resp.json()["jobRunId"])
+    run = JobRun.objects.get(pk=resp.json()["jobRunId"])
+    assert run.state == "failed" and run.error == "FORBIDDEN"
+    assert not Document.objects.filter(owner_type="export").exists()
+    run_export(job_run_id=str(run.id))  # a failed job stays failed: running twice is harmless
+    assert JobRun.objects.get(pk=run.id).state == "failed"
+
+
 # --- bulk ---------------------------------------------------------------------------------------------------
 
 

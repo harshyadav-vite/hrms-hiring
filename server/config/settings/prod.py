@@ -4,6 +4,8 @@ Prod refuses to start with a weak or missing configuration (ImproperlyConfigured
 open: hosts, CORS origins, https public URL, signing and encryption keys, real mail transport.
 """
 
+import base64
+
 from django.core.exceptions import ImproperlyConfigured
 
 from core.env import env_list, env_optional
@@ -30,6 +32,24 @@ CORS_ALLOW_ALL_ORIGINS = False
 
 if not PUBLIC_URL.startswith("https://"):  # noqa: F405
     raise ImproperlyConfigured("PUBLIC_URL must be an https:// URL in production")
+
+# The app must sit behind nginx: with 0 trusted proxies every client would share nginx's address
+# (rate limits, lockouts and the event log's IP would be useless) and a forged X-Forwarded-For
+# could never be told from a real one. Port 8000 must not be reachable except from nginx.
+if TRUSTED_PROXY_COUNT < 1:  # noqa: F405
+    raise ImproperlyConfigured(
+        "TRUSTED_PROXY_COUNT must be at least 1 in production (the app runs behind nginx; "
+        "port 8000 must not be reachable directly)"
+    )
+
+if len(JWT_SIGNING_KEY.encode()) < 32:  # noqa: F405
+    raise ImproperlyConfigured("JWT_SIGNING_KEY must be at least 32 bytes in production")
+try:
+    _hmac = base64.urlsafe_b64decode(HMAC_KEY + "=" * (-len(HMAC_KEY) % 4))  # noqa: F405
+except Exception:  # noqa: BLE001
+    raise ImproperlyConfigured("HMAC_KEY must be urlsafe base64 in production") from None
+if len(_hmac) < 32:
+    raise ImproperlyConfigured("HMAC_KEY must decode to at least 32 bytes in production")
 
 for _name in ("JWT_SIGNING_KEY", "HMAC_KEY", "ENCRYPTION_KEYS"):
     if not globals().get(_name):

@@ -27,6 +27,17 @@ def partition_name(start: dt.date) -> str:
     return f"{PARENT}_{start:%Y_%m}"
 
 
+def add_truncate_guard(table: str) -> None:
+    """A statement-level trigger so TRUNCATE is refused like UPDATE and DELETE (the app connects as
+    the superuser, so privileges cannot do it). Row triggers do not fire for TRUNCATE."""
+    with connection.cursor() as cursor:
+        cursor.execute(f"DROP TRIGGER IF EXISTS core_event_no_truncate ON {table}")
+        cursor.execute(
+            f"CREATE TRIGGER core_event_no_truncate BEFORE TRUNCATE ON {table} "  # noqa: S608
+            "FOR EACH STATEMENT EXECUTE FUNCTION core_event_append_only()"
+        )
+
+
 def create_partition(start: dt.date) -> bool:
     """Create the partition for the month beginning ``start``. Returns True when newly created."""
     end = month_start(start, 1)
@@ -39,6 +50,7 @@ def create_partition(start: dt.date) -> bool:
             f"CREATE TABLE {name} PARTITION OF {PARENT} "  # noqa: S608 - name built from a date
             f"FOR VALUES FROM ('{start:%Y-%m-%d} 00:00:00+00') TO ('{end:%Y-%m-%d} 00:00:00+00')"
         )
+    add_truncate_guard(name)
     return True
 
 

@@ -43,7 +43,7 @@ def bearer(token):
 def forge(user, session, **overrides):
     now = timezone.now()
     claims = {
-        "sub": str(user.id), "sid": str(session.id), "av": user.auth_version,
+        "typ": "access", "sub": str(user.id), "sid": str(session.id), "av": user.auth_version,
         "iat": int(now.timestamp()), "exp": int((now + dt.timedelta(hours=1)).timestamp()),
     }  # fmt: skip
     claims.update(overrides)
@@ -61,7 +61,7 @@ def test_valid_token_authenticates(user, session):
 def test_token_claims_and_lifetime(user, session):
     token, expires = issue_access_token(user, session)
     claims = jwt.decode(token, settings.JWT_SIGNING_KEY, algorithms=["HS256"])
-    assert set(claims) == {"sub", "sid", "av", "iat", "exp"}
+    assert set(claims) == {"typ", "sub", "sid", "av", "iat", "exp"} and claims["typ"] == "access"
     assert claims["sub"] == str(user.id) and claims["sid"] == str(session.id)
     assert claims["av"] == user.auth_version
     assert claims["exp"] - claims["iat"] == settings.ACCESS_TOKEN_MINUTES * 60
@@ -104,11 +104,11 @@ def test_alg_none_is_refused(user, session):
     assert_problem(bearer(token).get("/whoami"), 401, "TOKEN_INVALID")
 
 
-@pytest.mark.parametrize("missing", ["sub", "sid", "av", "exp", "iat"])
+@pytest.mark.parametrize("missing", ["typ", "sub", "sid", "av", "exp", "iat"])
 def test_missing_claims(user, session, missing):
     now = timezone.now()
     claims = {
-        "sub": str(user.id), "sid": str(session.id), "av": 1,
+        "typ": "access", "sub": str(user.id), "sid": str(session.id), "av": 1,
         "iat": int(now.timestamp()), "exp": int(now.timestamp()) + 600,
     }  # fmt: skip
     del claims[missing]
@@ -210,3 +210,23 @@ def test_optional_staff_user(user, session):
 
 def test_authenticate_header_is_bearer():
     assert JWTAuthentication().authenticate_header(None) == "Bearer"
+
+
+@pytest.mark.parametrize("typ", ["refresh", "reset", "candidate", "ACCESS", "", None, 1])
+def test_a_token_of_another_type_signed_with_the_same_key_is_refused(user, session, typ):
+    """Anything else the platform signs with JWT_SIGNING_KEY (reset, apply or status tokens, a
+    refresh token) must never work as an access token, even with perfectly valid claims."""
+    assert_problem(bearer(forge(user, session, typ=typ)).get("/whoami"), 401, "TOKEN_INVALID")
+    assert (
+        bearer(forge(user, session)).get("/whoami").status_code == 200
+    )  # the same claims with typ=access
+
+
+def test_a_token_without_typ_is_refused(user, session):
+    now = timezone.now()
+    legacy = jwt.encode(
+        {"sub": str(user.id), "sid": str(session.id), "av": 1, "iat": int(now.timestamp()),
+         "exp": int(now.timestamp()) + 600},
+        settings.JWT_SIGNING_KEY, algorithm="HS256",
+    )  # fmt: skip
+    assert_problem(bearer(legacy).get("/whoami"), 401, "TOKEN_INVALID")

@@ -28,7 +28,7 @@ class ImportBatch(BaseModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["company", "entity", "checksum"],
+                fields=["company", "entity", "checksum", "created_by"],
                 name="importbatch_unique_file",
                 nulls_distinct=False,
             ),

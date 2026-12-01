@@ -255,7 +255,7 @@ def test_sync_twice_gives_the_same_rows():
     second_output = run_sync()
     assert snapshot() == before
     assert set(PeriodicTask.objects.values_list("pk", flat=True)) == ids
-    assert "4 created" in first_output and "0 created, 0 updated, 0 removed" in second_output
+    assert "5 created" in first_output and "0 created, 0 updated, 0 removed" in second_output
 
 
 def test_sync_updates_changes_and_removes_undeclared_rows(monkeypatch):
@@ -270,7 +270,7 @@ def test_sync_updates_changes_and_removes_undeclared_rows(monkeypatch):
         Schedule(name="demo.daily", task="demo.run", every_seconds=3600, description="demo"),
     ]
     monkeypatch.setattr(sync_cmd, "declared_schedules", lambda: specs)
-    assert "1 created, 1 updated, 4 removed" in run_sync()  # 3 other core rows + gone.job
+    assert "1 created, 1 updated, 5 removed" in run_sync()  # 3 other core rows + gone.job
     names = set(PeriodicTask.objects.values_list("name", flat=True))
     assert names == {"core.purge_idempotency", "demo.daily", "celery.backend_cleanup"}
     assert PeriodicTask.objects.get(name="core.purge_idempotency").crontab.hour == "4"

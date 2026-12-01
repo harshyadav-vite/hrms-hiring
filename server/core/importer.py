@@ -15,7 +15,10 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import decimal
+import hashlib
 import io
+import itertools
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -32,6 +35,8 @@ from core.normalize import normalize_phone
 
 MAX_ROWS = 5000
 MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_COLS = 200
+READ_ROW_LIMIT = MAX_ROWS + 3  # header + example row + MAX_ROWS + one to prove it is too many
 COLUMN_TYPES = ("text", "email", "phone", "date", "number", "enum", "boolean", "relation")
 _KEY = re.compile(r"^[a-z][A-Za-z0-9]*$")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -279,11 +284,21 @@ def _read_xlsx(data: bytes) -> list[list]:
     from openpyxl import load_workbook
 
     try:
-        workbook = load_workbook(
-            io.BytesIO(data), read_only=True, data_only=False
-        )  # formulas stay text
+        # Formulas stay text. A file can *declare* a sheet of A1:XFD1048576 in a few hundred bytes,
+        # so the declared size is thrown away and we read only what we will accept.
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=False)
         sheet = workbook.worksheets[0]
-        return [list(row) for row in sheet.iter_rows(values_only=True)]
+        sheet.reset_dimensions()
+        table = []
+        for row in sheet.iter_rows(
+            min_row=1, max_row=READ_ROW_LIMIT, max_col=MAX_COLS, values_only=True
+        ):
+            values = list(row)
+            while values and values[-1] in (None, ""):  # iter_rows pads every row to max_col
+                values.pop()
+            table.append(values)
+        workbook.close()
+        return table
     except Exception:  # noqa: BLE001 - any parser failure is "not a usable workbook"
         raise ValidationFailed(
             "We could not read that Excel file. Open it, save it again and retry.",
@@ -296,7 +311,8 @@ def _read_csv(data: bytes) -> list[list]:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = data.decode("cp1252", errors="replace")
-    return [row for row in csv.reader(io.StringIO(text))]
+    reader = csv.reader(io.StringIO(text))
+    return [row[:MAX_COLS] for row in itertools.islice(reader, READ_ROW_LIMIT)]
 
 
 def build_template(spec: ImportSpec, ctx) -> bytes:
@@ -372,8 +388,17 @@ def build_template(spec: ImportSpec, ctx) -> bytes:
 # --- batches ---
 
 
-def validate_batch(spec: ImportSpec, ctx, *, filename: str, checksum: str, rows: list[dict]):
-    """Validate and store. The same file (checksum) returns the same batch, re-validated."""
+def batch_checksum(spec: ImportSpec, rows: list[dict]) -> str:
+    """SHA-256 computed here, from the entity and the rows received, never taken from the client:
+    the same file gives the same batch, and nobody can pick a value to land on another's batch."""
+    canonical = json.dumps(
+        {"entity": spec.entity, "rows": rows}, sort_keys=True, default=str, separators=(",", ":")
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def validate_batch(spec: ImportSpec, ctx, *, filename: str, rows: list[dict]):
+    """Validate and store. The same rows from the same user return the same batch, re-validated."""
     from core.models import ImportBatch
 
     if len(rows) > MAX_ROWS:
@@ -383,8 +408,9 @@ def validate_batch(spec: ImportSpec, ctx, *, filename: str, checksum: str, rows:
         batch, _ = ImportBatch.objects.select_for_update().get_or_create(
             company=company,
             entity=spec.entity,
-            checksum=checksum,
-            defaults={"filename": filename[:255], "created_by": ctx.user},
+            checksum=batch_checksum(spec, rows),
+            created_by=ctx.user,
+            defaults={"filename": filename[:255]},
         )
         results = validate_rows(spec, rows, ctx)
         previous = {r["index"]: r for r in batch.rows}
@@ -425,7 +451,7 @@ def commit_batch(spec: ImportSpec, ctx, *, batch_id, row_indexes: list[int]) -> 
     with transaction.atomic():
         batch = (
             ImportBatch.objects.select_for_update()
-            .filter(pk=batch_id, entity=spec.entity)
+            .filter(pk=batch_id, entity=spec.entity, created_by=ctx.user)
             .filter(company=ctx.company if spec.scope == "company" else None)
             .first()
         )

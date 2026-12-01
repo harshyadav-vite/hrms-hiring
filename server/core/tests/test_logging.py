@@ -150,7 +150,8 @@ _PROD_ENV = {
     "CORS_ALLOWED_ORIGINS": "https://hrms.vdtc.co.in",
     "PUBLIC_URL": "https://hrms.vdtc.co.in",
     "JWT_SIGNING_KEY": "j" * 40,
-    "HMAC_KEY": "h" * 40,
+    "HMAC_KEY": "aGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=",  # base64 of 32 bytes
+    "TRUSTED_PROXY_COUNT": "1",
     "ENCRYPTION_KEYS": "k" * 44,
     "MAIL_TRANSPORT": "smtp",
 }
@@ -198,6 +199,12 @@ def test_prod_settings_are_hardened():
         {"CORS_ALLOWED_ORIGINS": "*"},
         {"PUBLIC_URL": "http://hrms.vdtc.co.in"},
         {"JWT_SIGNING_KEY": None},
+        {"JWT_SIGNING_KEY": "short-key"},
+        {"HMAC_KEY": None},
+        {"HMAC_KEY": "c2hvcnQ="},  # base64 of 5 bytes
+        {"HMAC_KEY": "not base64 !!!"},
+        {"TRUSTED_PROXY_COUNT": None},
+        {"TRUSTED_PROXY_COUNT": "0"},
         {"MAIL_TRANSPORT": "file"},
         {"DEV_MAIL_REDIRECT_TO": "dev@example.com"},
         {"DEV_EXTRA_SENDER_DOMAINS": "example.com"},

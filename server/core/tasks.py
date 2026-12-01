@@ -33,13 +33,29 @@ def purge_ratecounters() -> dict:
     return {"deleted": deleted}
 
 
+IMPORT_STAGING_DAYS = 30
+
+
+@hrms_task(queue="beat", name="core.purge_import_staging")
+@tracked_job("core.purge_import_staging")
+def purge_import_staging() -> dict:
+    """Empty the parsed source rows of import batches untouched for 30 days (committed or
+    abandoned). They are staging copies of an uploaded file, not business records (AS-61); the
+    batch itself (who, when, counts) stays."""
+    import datetime as dt
+
+    from core.models import ImportBatch
+
+    cutoff = timezone.now() - dt.timedelta(days=IMPORT_STAGING_DAYS)
+    purged = ImportBatch.objects.filter(updated_at__lt=cutoff).exclude(rows=[]).update(rows=[])
+    return {"purged": purged}
+
+
 @hrms_task(queue="heavy", name="core.run_export", max_retries=2)
 def run_export(job_run_id: str) -> None:
     """Build a large export in a worker: re-run the list view's ``build_rows`` as the requester."""
-    from django.http import QueryDict
-
     from apps.companies.models import Company
-    from core.exporter import ExportColumn, load_view_class, store_export
+    from core.exporter import ExportColumn, join_query, load_view_class, store_export
     from core.tenancy import build_context
 
     run = JobRun.objects.select_related("triggered_by").get(pk=job_run_id)
@@ -49,9 +65,13 @@ def run_export(job_run_id: str) -> None:
     company = Company.objects.get(pk=spec["company_id"])
     ctx = build_context(run.triggered_by, company, source="celery")
     view = load_view_class(spec["view"])()
+    if not ctx.has(view.permission):  # the right may have been taken away since the request
+        run.state, run.error, run.finished_at = JobRun.STATE_FAILED, "FORBIDDEN", timezone.now()
+        run.save()
+        return
     wanted = {c.key: c for c in view.columns}
     columns: list[ExportColumn] = [wanted[k] for k in spec["columns"] if k in wanted]
-    rows = list(view.build_rows(ctx, QueryDict(spec["query"])))
+    rows = list(view.build_rows(ctx, join_query(spec["query"], spec.get("secret", ""))))
     store_export(rows=rows, columns=columns, screen=spec["screen"], ctx=ctx, run=run)
 
 

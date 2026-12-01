@@ -52,17 +52,23 @@ def decrypt_json(token: bytes) -> Any:
 
 
 def _hmac_key() -> bytes:
+    """HMAC_KEY is urlsafe base64 of 32+ bytes. No silent fallback: a bad key stops the app."""
     raw = settings.HMAC_KEY
     if not raw:
         raise ImproperlyConfigured("HMAC_KEY is not set — copy .env.example")
     try:
-        return base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+        key = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
     except Exception:  # noqa: BLE001
-        return raw.encode()
+        raise ImproperlyConfigured("HMAC_KEY is not valid urlsafe base64") from None
+    if len(key) < 32:
+        raise ImproperlyConfigured("HMAC_KEY must decode to at least 32 bytes")
+    return key
 
 
 def keyed_hash(value: str, *, purpose: str) -> str:
     """Hex HMAC-SHA256(HMAC_KEY, purpose + NUL + value). Different purposes never collide."""
+    if purpose not in PURPOSES:
+        raise ValueError(f"Unknown hash purpose '{purpose}' (known: {sorted(PURPOSES)})")
     message = f"{purpose}\0{value}".encode()
     return hmac.new(_hmac_key(), message, hashlib.sha256).hexdigest()
 

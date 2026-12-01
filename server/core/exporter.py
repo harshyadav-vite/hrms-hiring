@@ -165,6 +165,40 @@ def build_csv(rows: Iterable[dict], columns: list[ExportColumn]) -> bytes:
     return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")  # BOM so Excel reads it as UTF-8
 
 
+SECRET_PARAMS = ("search", "q")
+
+
+def split_query(params: QueryDict) -> tuple[str, str]:
+    """(query string without search text, encrypted search text).
+
+    The job row is readable by the System health screen, and search text often holds phone numbers
+    or emails, so it is stored encrypted and only the worker puts it back."""
+    from base64 import urlsafe_b64encode
+
+    from core.crypto import encrypt_json
+
+    clean = params.copy()
+    hidden = {}
+    for key in SECRET_PARAMS:
+        if key in clean:
+            hidden[key] = params.get(key)
+            clean.pop(key)
+    secret = urlsafe_b64encode(encrypt_json(hidden)).decode() if hidden else ""
+    return clean.urlencode(), secret
+
+
+def join_query(query: str, secret: str) -> QueryDict:
+    from base64 import urlsafe_b64decode
+
+    from core.crypto import decrypt_json
+
+    params = QueryDict(query, mutable=True)
+    if secret:
+        for key, value in decrypt_json(urlsafe_b64decode(secret.encode())).items():
+            params[key] = value
+    return params
+
+
 def safe_filters(params: QueryDict | dict) -> dict:
     items = params.items() if hasattr(params, "items") else []
     return {k: v for k, v in items if k not in _IGNORED_PARAMS}  # redaction of search: events
@@ -374,7 +408,8 @@ class ListExportView(CompanyAPIView):
                 "screen": self.screen,
                 "rows": count,
                 "view": f"{type(self).__module__}.{type(self).__qualname__}",
-                "query": params.urlencode(),
+                "query": split_query(params)[0],
+                "secret": split_query(params)[1],
                 "company_id": str(ctx.company.id),
                 "columns": [c.key for c in columns],
             },

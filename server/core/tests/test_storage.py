@@ -133,21 +133,88 @@ def test_upload_records_event(company, hr_admin):
 def test_attach_links_pending_uploads(company):
     a, b = put(company=company), put(name="b.pdf", company=company)
     owner = company.id
-    storage.attach([a.id, b.id], owner_type="applications.resume", owner_id=owner)
+    storage.attach([a.id, b.id], owner_type="applications.resume", owner_id=owner, company=company)
     a.refresh_from_db()
-    assert a.owner_id == owner and a.owner_type == "applications.resume"
-    storage.attach([a.id], owner_type="applications.resume", owner_id=owner)  # same owner: fine
+    assert (
+        a.owner_id == owner and a.owner_type == "applications.resume" and a.company_id == company.id
+    )
+    storage.attach(
+        [a.id], owner_type="applications.resume", owner_id=owner, company=company
+    )  # a retry for the same owner is a no-op
 
 
-def test_attach_refuses_files_owned_by_someone_else_or_missing(company, other_company):
+def test_attach_gives_a_candidate_upload_its_company(company):
+    pending = put(company=None, owner_type="application.resume")  # uploaded before any application
+    assert pending.company_id is None
+    storage.attach(
+        [pending.id], owner_type="applications.resume", owner_id=company.id, company=company
+    )
+    pending.refresh_from_db()
+    assert pending.company_id == company.id and pending.owner_id == company.id
+
+
+def test_attach_refuses_files_attached_elsewhere(company):
     a = put(company=company)
-    storage.attach([a.id], owner_type="x", owner_id=company.id)
-    with pytest.raises(ValidationFailed):
-        storage.attach([a.id], owner_type="x", owner_id=other_company.id)
-    with pytest.raises(NotFound):
+    storage.attach([a.id], owner_type="x", owner_id=company.id, company=company)
+    with pytest.raises(ValidationFailed) as caught:
+        storage.attach([a.id], owner_type="x", owner_id=a.id, company=company)  # another owner
+    assert caught.value.code == "FILE_IN_USE"
+    a.refresh_from_db()
+    assert a.owner_id == company.id  # unchanged
+
+
+def test_attach_refuses_another_companys_file_without_revealing_it(company, other_company):
+    theirs = put(company=other_company)
+    with pytest.raises(NotFound) as caught:
+        storage.attach([theirs.id], owner_type="x", owner_id=company.id, company=company)
+    assert caught.value.code == "FILE_NOT_FOUND"
+    theirs.refresh_from_db()
+    assert theirs.owner_id is None and theirs.company_id == other_company.id
+    with pytest.raises(NotFound) as missing:
         storage.attach(
-            ["00000000-0000-7000-8000-000000000000"], owner_type="x", owner_id=company.id
+            ["00000000-0000-7000-8000-000000000000"],
+            owner_type="x",
+            owner_id=company.id,
+            company=company,
         )
+    assert missing.value.code == caught.value.code and str(missing.value) == str(caught.value)
+
+
+def test_attach_is_all_or_nothing(company, other_company):
+    mine, theirs = put(company=company), put(company=other_company)
+    with pytest.raises(NotFound):
+        storage.attach([mine.id, theirs.id], owner_type="x", owner_id=company.id, company=company)
+    mine.refresh_from_db()
+    assert mine.owner_id is None  # nothing was linked
+
+
+def test_attach_needs_a_company(company):
+    a = put(company=company)
+    with pytest.raises(ValueError):
+        storage.attach([a.id], owner_type="x", owner_id=company.id, company=None)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_owners_racing_for_one_pending_file_only_one_wins(company):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections
+
+    doc = put(company=company)
+    owners = [company.id, doc.id]
+
+    def claim(owner):
+        try:
+            storage.attach([doc.id], owner_type="x", owner_id=owner, company=company)
+            return "won"
+        except ValidationFailed as exc:
+            return exc.code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = sorted(pool.map(claim, owners))
+    assert outcomes == ["FILE_IN_USE", "won"]
 
 
 def test_clamav_hook_is_off_by_default_and_blocks_when_infected(settings, monkeypatch):

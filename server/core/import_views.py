@@ -9,6 +9,8 @@ POST .../imports/<entity>/commit      batch + row indexes -> created / skipped /
 
 from __future__ import annotations
 
+import hashlib
+
 from django.http import HttpResponse
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -24,7 +26,8 @@ DENIED = "You do not have permission to import this."
 
 class ValidateInputSerializer(serializers.Serializer):
     filename = serializers.CharField(max_length=255, allow_blank=True, default="")
-    checksum = serializers.RegexField(r"^[A-Za-z0-9]{8,128}$")
+    # Ignored: the server computes the batch checksum itself. Kept so existing clients still work.
+    checksum = serializers.RegexField(r"^[A-Za-z0-9]{8,128}$", required=False)
     rows = serializers.ListField(child=serializers.DictField(), allow_empty=False)
 
 
@@ -107,7 +110,10 @@ def _make_views(base, scope: str):
                 )
             if upload.size > importer.MAX_FILE_BYTES:
                 raise ValidationFailed("That file is larger than 5 MB.", code="FILE_TOO_LARGE")
-            return Response(importer.parse_upload(upload.name, upload.read(), spec))
+            content = upload.read()
+            parsed = importer.parse_upload(upload.name, content, spec)
+            parsed["checksum"] = hashlib.sha256(content).hexdigest()  # informational
+            return Response(parsed)
 
     class Validate(_ImportScope, base):
         def post(self, request, entity, **kwargs):
@@ -119,12 +125,12 @@ def _make_views(base, scope: str):
                 spec,
                 ctx,
                 filename=data.validated_data["filename"],
-                checksum=data.validated_data["checksum"],
                 rows=data.validated_data["rows"],
             )
             return Response(
                 {
                     "batch_id": str(batch.id),
+                    "checksum": batch.checksum,
                     "rows": [
                         {
                             "index": r["index"],

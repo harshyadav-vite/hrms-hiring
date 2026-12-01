@@ -182,7 +182,7 @@ def _enqueue(items: list, row_fn, ctx, event_type: str, extra: dict, row_permiss
 
     spec = {
         "row_fn": _dotted(row_fn, "row function"),
-        # The permission check is never dropped for the async path: the worker re-applies it per row.
+        # The permission check is never dropped for async runs: the worker re-applies it per row.
         "row_permission": _dotted(row_permission, "row_permission") if row_permission else None,
         "ids": [str(i) for i in items if not isinstance(i, Rejected)],
         "rejected": [

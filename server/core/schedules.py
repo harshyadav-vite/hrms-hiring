@@ -26,6 +26,14 @@ SCHEDULES = [
         description="Deletes expired rate-limit counters. Harmless if it stops for days.",
     ),
     Schedule(
+        name="core.purge_import_staging",
+        task="core.purge_import_staging",
+        crontab="45 3 * * *",
+        queue="beat",
+        description="Empties parsed rows of import batches older than 30 days. Harmless if it "
+        "stops for weeks.",
+    ),
+    Schedule(
         name="core.requeue_stale_messages",
         task="core.requeue_stale_messages",
         every_seconds=600,
