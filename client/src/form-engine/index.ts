@@ -9,3 +9,8 @@ export { normalizePhone } from "./engine/phone";
 export { validateSchema, validateSchemaAs, type SchemaError } from "./engine/validateSchema";
 export { buildZodSchema } from "./engine/zod";
 export { ANSWER_CODES, SCHEMA_CODES, type AnswerCode, type SchemaCode } from "./engine/constants";
+export {
+  FormRenderer,
+  type FormRendererHandle,
+  type FormRendererProps,
+} from "./render/FormRenderer";
