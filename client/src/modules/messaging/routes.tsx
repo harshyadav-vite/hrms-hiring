@@ -9,4 +9,12 @@ export const routes: ModuleRoute[] = [
     title: "Email templates",
     load: () => import("./pages/EmailTemplatesPage"),
   },
+  {
+    // The (i) icon's "View message" link lands here with ?message=<id> (AS-41).
+    path: "settings/send-log",
+    area: "company",
+    permission: "messages.log.view",
+    title: "Send log",
+    load: () => import("./pages/SendLogPage"),
+  },
 ];

@@ -10,8 +10,6 @@ import { renderWithProviders } from "@/test/render";
 import { SafeHtml, sanitizeMessageHtml } from "./components/SafeHtml";
 import { applyFormat, insertAt, mergeSnippet } from "./components/templateText";
 
-vi.setConfig({ testTimeout: 20_000, hookTimeout: 60_000 });
-
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: toasts.success, error: toasts.error } }));
 
@@ -336,5 +334,141 @@ describe("SafeHtml", () => {
     const region = screen.getByRole("region", { name: "Message body" });
     expect(region.querySelector("script")).toBeNull();
     expect(region).toHaveTextContent("Hello there");
+  });
+});
+
+// --- send log (C3) ---------------------------------------------------------------------------
+
+import type { MessageDetail, MessageRow } from "@/api/hooks/messages";
+
+const LOG_ME = makeMe({
+  companies: [makeCompany({ permissions: ["messages.log.view", "messages.resend"] })],
+});
+
+const row = (over: Partial<MessageRow> = {}): MessageRow => ({
+  id: "m1",
+  queuedAt: "2026-12-01T09:00:00Z",
+  sentAt: "2026-12-01T09:00:05Z",
+  emailType: "interview_invitation",
+  typeLabel: "Interview invitation",
+  to: ["as****@example.org"],
+  subject: "Interview invitation",
+  fromEmail: "careers@vdtc.co.in",
+  triggeredBy: "System",
+  state: "sent",
+  attempts: 1,
+  channel: "email",
+  ...over,
+});
+
+const messageDetail = (over: Partial<MessageDetail> = {}): MessageDetail => ({
+  ...row(),
+  fromName: "VDTC Careers",
+  cc: [],
+  bcc: [],
+  bodyHtml: "<p>Dear Asha, see you soon.</p><script>alert(1)</script>",
+  bodyHidden: false,
+  attachments: [],
+  errorCode: "",
+  error: "",
+  applicationId: null,
+  canResend: true,
+  resendBlockedReason: null,
+  ...over,
+});
+
+async function renderLog(route: string, detailBody: MessageDetail = messageDetail()) {
+  const resends: string[] = [];
+  server.use(
+    ...sessionHandlers(LOG_ME),
+    http.get("*/api/v1/c/vdtc/outbound-messages", () =>
+      HttpResponse.json({
+        results: [row(), row({ id: "m2", state: "failed", subject: "Second" })],
+        nextCursor: null,
+        prevCursor: null,
+        count: 2,
+      }),
+    ),
+    http.get("*/api/v1/c/vdtc/outbound-messages/:id", () => HttpResponse.json(detailBody)),
+    http.post("*/api/v1/c/vdtc/outbound-messages/:id/resend", ({ params }) => {
+      resends.push(String(params.id));
+      return HttpResponse.json(row({ id: "m3" }), { status: 201 });
+    }),
+  );
+  const { default: Page } = await import("./pages/SendLogPage");
+  const view = renderWithProviders(<Page />, {
+    route,
+    path: "/c/:company/settings/send-log",
+    me: LOG_ME,
+  });
+  return { resends, ...view };
+}
+
+describe("send log screen", () => {
+  it("lists company messages with state chips", async () => {
+    await renderLog("/c/vdtc/settings/send-log");
+    expect(await screen.findByRole("heading", { level: 1, name: "Send log" })).toBeInTheDocument();
+    expect(await screen.findByText("Second")).toBeInTheDocument();
+    expect(screen.getAllByText("Sent").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Failed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("as****@example.org").length).toBeGreaterThan(0);
+  });
+
+  it("opens the message named in ?message= (the (i) View message link)", async () => {
+    await renderLog("/c/vdtc/settings/send-log?message=m1");
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("region", { name: "Message text" })).toHaveTextContent(
+      "Dear Asha, see you soon.",
+    );
+    expect(dialog.querySelector("script")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Resend" })).toBeInTheDocument();
+  });
+
+  it("shows a notice instead of the text of a message that holds a secret", async () => {
+    await renderLog(
+      "/c/vdtc/settings/send-log?message=m1",
+      messageDetail({
+        emailType: "staff_password_reset",
+        bodyHidden: true,
+        bodyHtml: "<p>hidden</p>",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/one-time link or code/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("region", { name: "Message text" })).toBeNull();
+  });
+
+  it("resends after confirming", async () => {
+    const user = userEvent.setup();
+    const { resends } = await renderLog("/c/vdtc/settings/send-log?message=m1");
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: "Resend" }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Resend" }));
+    await waitFor(() => expect(resends).toEqual(["m1"]));
+    await waitFor(() =>
+      expect(toasts.success).toHaveBeenCalledWith("The email was queued to be sent again"),
+    );
+  });
+
+  it("explains why a message cannot be resent", async () => {
+    await renderLog(
+      "/c/vdtc/settings/send-log?message=m1",
+      messageDetail({
+        canResend: false,
+        resendBlockedReason: "A verification code cannot be resent.",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText("A verification code cannot be resent."),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Resend" })).toBeNull();
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = await renderLog("/c/vdtc/settings/send-log");
+    await screen.findByText("Second");
+    expect(await axeViolations(container)).toEqual([]);
   });
 });

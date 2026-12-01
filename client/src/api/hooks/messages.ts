@@ -129,3 +129,70 @@ export function useTestSendTemplate(company: string) {
       ).data,
   });
 }
+
+// --- send log, message detail, resend (CONTRACTS 8.3) -------------------------------------------
+
+export type MessageState = "queued" | "sending" | "sent" | "failed" | "channel_off";
+
+export interface MessageRow {
+  id: string;
+  queuedAt: string;
+  sentAt: string | null;
+  emailType: string;
+  typeLabel: string;
+  /** Masked unless the viewer may see contact details. */
+  to: string[];
+  subject: string;
+  fromEmail: string;
+  triggeredBy: string;
+  state: MessageState;
+  attempts: number;
+  channel: "email" | "whatsapp";
+}
+
+export interface MessageDetail extends MessageRow {
+  fromName: string;
+  cc: string[];
+  bcc: string[];
+  /** Redacted and sanitised on the server. */
+  bodyHtml: string;
+  /** True for messages that hold a one-time link or code: the text is not shown. */
+  bodyHidden: boolean;
+  attachments: Array<{ documentId: string | null; filename: string }>;
+  errorCode: string;
+  error: string;
+  applicationId: string | null;
+  canResend: boolean;
+  resendBlockedReason: string | null;
+}
+
+export const logKeys = {
+  detail: (c: string, id: string) =>
+    ["outbound-messages", c, "detail", `/outbound-messages/${id}`] as const,
+};
+
+export function useMessage(company: string, id: string | null) {
+  return useQuery({
+    queryKey: logKeys.detail(company, id ?? ""),
+    queryFn: async () =>
+      (await api.get<MessageDetail>(cpath(company, `/outbound-messages/${id}`))).data,
+    enabled: Boolean(id),
+  });
+}
+
+/** Resend makes a NEW message (the server regenerates links that hold a secret). */
+export function useResendMessage(company: string) {
+  const qc = useQueryClient();
+  return useIdempotentMutation<string, MessageRow>({
+    mutationFn: async (id, ctx) =>
+      (
+        await api.post<MessageRow>(cpath(company, `/outbound-messages/${id}/resend`), undefined, {
+          idempotencyKey: ctx.idempotencyKey,
+        })
+      ).data,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["outbound-messages", company] });
+      void qc.invalidateQueries({ queryKey: ["messages", company] });
+    },
+  });
+}

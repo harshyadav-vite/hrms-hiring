@@ -11,4 +11,14 @@ export const navItems: NavItem[] = [
     icon: "Mail",
     permission: "email_templates.manage",
   },
+  {
+    id: "setup-send-log",
+    label: "Send log",
+    to: "settings/send-log",
+    area: "company",
+    section: "Setup",
+    order: 50,
+    icon: "ScrollText",
+    permission: "messages.log.view",
+  },
 ];
