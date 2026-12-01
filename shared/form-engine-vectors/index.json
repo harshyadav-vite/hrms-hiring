@@ -1,0 +1,13 @@
+{
+ "files": [
+  "schema.json",
+  "scalar.json",
+  "choice.json",
+  "files.json",
+  "repeatables.json",
+  "system.json",
+  "logic.json",
+  "knockout.json",
+  "partial.json"
+ ]
+}
