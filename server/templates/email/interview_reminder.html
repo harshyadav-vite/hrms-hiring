@@ -1,0 +1,1 @@
+<p>Dear {{ candidate_name }},</p><p>This is a reminder about your interview for {{ job_title }} on {{ date_long }} at {{ time }}.</p><p>{% if venue %}Venue: {{ venue }}<br>{% endif %}{% if meeting_link %}Meeting link: <a href="{{ meeting_link }}">{{ meeting_link }}</a>{% endif %}</p><p>Regards,<br>{{ sender_name|default:company_name }}</p>

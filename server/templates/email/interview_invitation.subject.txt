@@ -1,0 +1,1 @@
+Interview invitation: {{ job_title }} on {{ date_long }}
