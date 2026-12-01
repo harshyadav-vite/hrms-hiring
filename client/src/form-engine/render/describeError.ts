@@ -6,6 +6,12 @@ import { formatDateText } from "@/shared/components/fields/parsers";
 export function describeError(q: Question, code: string): string {
   const v = q.validation ?? {};
   switch (code) {
+    case "required":
+      if (q.system === "declaration") return "Tick the declaration to continue.";
+      if (q.type === "education" || q.type === "experience") {
+        return "Add at least one entry and fill in every required field.";
+      }
+      return answerMessage(code);
     case "min_length":
       return v.minLength !== undefined
         ? `Enter at least ${v.minLength} characters.`

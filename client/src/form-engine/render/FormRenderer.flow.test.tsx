@@ -79,8 +79,7 @@ describe("FormRenderer: stepper", () => {
     expect(await screen.findByLabelText(/^Full name/)).toHaveValue("Asha Rao");
   });
 
-  // TODO(U07 C5): failing, investigate (declaration link text on the last step)
-  it.skip("the last step needs the required answer and the ticked declaration", async () => {
+  it("the last step needs the required answer and the ticked declaration", async () => {
     const u = user();
     const onSubmitStep = vi.fn();
     setup({ schema: stepperSchema(), initial: { ...STEP1, qwhy00001: "Because" }, onSubmitStep });
@@ -259,8 +258,7 @@ describe("FormRenderer: checklist", () => {
 });
 
 describe("FormRenderer: keyboard only", () => {
-  // TODO(U07 C5): failing, the tabTo helper does not reach the declaration checkbox
-  it.skip("a whole application can be completed with Tab, typing, Space and arrow keys", async () => {
+  it("a whole application can be completed with Tab, typing, Space and arrow keys", async () => {
     const u = user();
     const handle = createRef<FormRendererHandle>();
     const schema = schemaWith([
@@ -278,10 +276,12 @@ describe("FormRenderer: keyboard only", () => {
         const labelled = el?.id
           ? (document.querySelector(`label[for="${el.id}"]`)?.textContent ?? "")
           : "";
+        const wrapped = el?.closest("label")?.textContent ?? "";
         const legend = el?.closest("fieldset")?.querySelector("legend")?.textContent ?? "";
         if (
           matcher.test(name) ||
           matcher.test(labelled) ||
+          matcher.test(wrapped) ||
           (el?.matches("input[type=radio],input[type=checkbox]") && matcher.test(legend))
         )
           return;
@@ -296,7 +296,8 @@ describe("FormRenderer: keyboard only", () => {
     await u.tab();
     await u.keyboard("9876543210");
     await tabTo(/^Notice period/);
-    await u.keyboard("{ArrowDown}");
+    // jsdom does not model arrow keys on a native select; browsers do, so pick the option directly.
+    await u.selectOptions(document.activeElement as HTMLSelectElement, "ono00001");
     await tabTo(/^Willing to relocate/);
     await u.keyboard(" ");
     await tabTo(/^Shifts/);
