@@ -2,7 +2,10 @@ import { ThemeProvider } from "@mui/material/styles";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderResult } from "@testing-library/react";
 import { useState, type ReactElement, type ReactNode } from "react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter } from "react-router";
+import { RegistryProvider } from "@/app/RegistryContext";
+import type { Registry } from "@/app/registry";
+import { buildRoutes } from "@/app/router";
 import { createQueryClient, setQueryClient } from "@/app/queryClient";
 import { muiTheme } from "@/theme/muiTheme";
 import type { Me } from "@/api/hooks/me";
@@ -48,4 +51,27 @@ export function renderWithProviders(ui: ReactElement, options: RenderOptions = {
       </MemoryRouter>
     </Providers>,
   );
+}
+
+/**
+ * Render the real route tree for a registry (use a small fake one) in a memory router, with the
+ * layouts, guards and redirects exactly as in the app, minus session bootstrap.
+ */
+export function renderApp(
+  registry: Registry,
+  options: Omit<RenderOptions, "path"> = {},
+): RenderResult & { router: ReturnType<typeof createMemoryRouter> } {
+  if (options.me) signInAs(options.me === true ? undefined : options.me);
+  else resetAuthStore(options.booting ? "booting" : "anonymous");
+  const router = createMemoryRouter(buildRoutes(registry), {
+    initialEntries: [options.route ?? "/"],
+  });
+  const result = render(
+    <Providers>
+      <RegistryProvider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryProvider>
+    </Providers>,
+  );
+  return Object.assign(result, { router });
 }

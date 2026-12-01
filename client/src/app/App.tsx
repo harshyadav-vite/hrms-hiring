@@ -1,8 +1,13 @@
-// Placeholder. U02 replaces this with providers, router and the app shell.
+import { useState } from "react";
+import { RouterProvider } from "react-router";
+import { AppProviders } from "./providers";
+import { createAppRouter } from "./router";
+
 export function App() {
+  const [router] = useState(createAppRouter);
   return (
-    <main>
-      <h1>HRMS</h1>
-    </main>
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>
   );
 }

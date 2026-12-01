@@ -164,8 +164,8 @@ export interface IdempotentContext {
   idempotencyKey: string;
 }
 
-export type IdempotentMutationOptions<TData, TVars> = Omit<
-  UseMutationOptions<TData, ApiError, TVars>,
+export type IdempotentMutationOptions<TData, TVars, TContext = unknown> = Omit<
+  UseMutationOptions<TData, ApiError, TVars, TContext>,
   "mutationFn" | "retry"
 > & {
   mutationFn: (variables: TVars, context: IdempotentContext) => Promise<TData>;
@@ -211,12 +211,12 @@ function keepKeyAfter(err: ApiError): boolean {
  * If the user presses Save again with the same values after an unknown outcome, the same key is sent,
  * so the server replays instead of creating a second record (CONTRACTS 4.9, 9.2).
  */
-export function useIdempotentMutation<TVars, TData>(
-  opts: IdempotentMutationOptions<TData, TVars>,
-): UseMutationResult<TData, ApiError, TVars> {
+export function useIdempotentMutation<TVars, TData, TContext = unknown>(
+  opts: IdempotentMutationOptions<TData, TVars, TContext>,
+): UseMutationResult<TData, ApiError, TVars, TContext> {
   const attempt = useRef<{ key: string; fingerprint: string } | null>(null);
   const { mutationFn, ...rest } = opts;
-  return useMutation<TData, ApiError, TVars>({
+  return useMutation<TData, ApiError, TVars, TContext>({
     ...rest,
     retry: 0,
     mutationFn: async (variables) => {
