@@ -194,8 +194,8 @@ def test_filters(api, hr_admin, mix, department, tax, hm, base):
     got = ids(client.get(f"{base}?targetJoining_from=2027-02-01&targetJoining_to=2027-03-31"))
     assert got == [str(b.pk)]
     today = dt.date.today().isoformat()
-    assert len(ids(client.get(f"{base}?created_from={today}&created_to={today}"))) == 3
-    assert ids(client.get(f"{base}?created_to=2000-01-01")) == []
+    assert len(ids(client.get(f"{base}?createdAt_from={today}&createdAt_to={today}"))) == 3
+    assert ids(client.get(f"{base}?createdAt_to=2000-01-01")) == []
 
 
 def test_bad_filter_values_are_400(api, hr_admin, base):

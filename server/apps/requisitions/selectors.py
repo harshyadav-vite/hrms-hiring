@@ -20,7 +20,7 @@ FILTER_SPEC = FilterSpec(
         "department": RelationFilter("department_id"),
         "raisedBy": RelationFilter("raised_by_id"),
         "targetJoining": DateRangeFilter("target_joining"),
-        "created": DateRangeFilter("created_at"),
+        "createdAt": DateRangeFilter("created_at"),
     },
     search=["number", "role_title"],
     sort={

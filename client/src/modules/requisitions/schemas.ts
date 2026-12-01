@@ -2,7 +2,12 @@ import { z } from "zod";
 import type { Requisition, RequisitionInput, RequisitionReason } from "@/api/hooks/requisitions";
 
 // Same limits and rules as the server (apps.requisitions.services._common); the server stays the authority.
-export const LIMITS = { roleTitle: 200, grade: 60, replacingWhom: 200, justification: 5000 } as const;
+export const LIMITS = {
+  roleTitle: 200,
+  grade: 60,
+  replacingWhom: 200,
+  justification: 5000,
+} as const;
 export const MAX_OPENINGS = 1000;
 
 export const REASON_OPTIONS: { value: RequisitionReason; label: string }[] = [
