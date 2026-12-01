@@ -22,9 +22,10 @@ def return_requisition(ctx, requisition_id, *, comment: str, request=None) -> Re
     """submitted -> returned. Needs ``requisitions.approve`` and a comment (``VALIDATION_ERROR``
     otherwise). Errors as for approve: ``STATE_NOT_ALLOWED``, ``SELF_APPROVAL_NOT_ALLOWED``."""
     require_key(ctx, "requisitions.approve")
-    comment = clean_comment(comment, required=True)
     with transaction.atomic():
+        # Look the row up first: a requisition the caller cannot see is 404 before any input check.
         requisition = lock_requisition(ctx, requisition_id)
+        comment = clean_comment(comment, required=True)
         if requisition.state != Requisition.STATE_SUBMITTED:
             raise StateNotAllowed(f"A requisition that is {requisition.state} cannot be returned.")
         extra = check_separation_of_duties(ctx, requisition, request, decision="returned")
