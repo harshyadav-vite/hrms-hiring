@@ -10,6 +10,7 @@ The numbers come from ``LOGIN_MAX_FAILS``, ``LOGIN_WINDOW_MINUTES`` and ``LOCKOU
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 import structlog
 from django.conf import settings
@@ -51,7 +52,8 @@ def _raise_if_locked(keys: list[tuple[str, str]], text: str) -> None:
     until, now = _locked_until(keys)
     if until is None:
         return
-    seconds = max(1, int((until - now).total_seconds()) + 1)
+    # ceil, not int()+1: on Windows' coarse clock the remainder can be exactly 900.0 → 901.
+    seconds = max(1, math.ceil((until - now).total_seconds()))
     log.info("auth.login_refused_locked", retry_after=seconds)
     raise RateLimited(
         text.format(minutes=max(1, -(-seconds // 60))), code="LOGIN_LOCKED", retry_after=seconds
