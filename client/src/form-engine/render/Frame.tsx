@@ -21,6 +21,8 @@ export interface FrameProps {
   kind: "field" | "group" | "inline";
   /** The question is locked (for example the verified email): add a visible hint. */
   lockedHint?: string | undefined;
+  /** A status note shown first (checklist: why a document needs to be uploaded again). */
+  note?: string | undefined;
   children: (a: ControlA11y) => ReactNode;
 }
 
@@ -43,13 +45,15 @@ export function Frame({
   errors,
   kind,
   lockedHint,
+  note,
   children,
 }: FrameProps) {
   const uid = useId();
   const helpId = help ? `${id}-help` : undefined;
   const hintId = lockedHint ? `${uid}-hint` : undefined;
+  const noteId = note ? `${uid}-note` : undefined;
   const errorId = errors.length > 0 ? `${id}-error` : undefined;
-  const describedBy = [errorId, helpId, hintId].filter(Boolean).join(" ") || undefined;
+  const describedBy = [errorId, noteId, helpId, hintId].filter(Boolean).join(" ") || undefined;
   const a11y: ControlA11y = {
     id,
     "aria-describedby": describedBy,
@@ -58,6 +62,11 @@ export function Frame({
   };
   const below = (
     <>
+      {note ? (
+        <p id={noteId} className="m-0 text-sm font-medium text-danger">
+          {note}
+        </p>
+      ) : null}
       {help ? (
         <p id={helpId} className="m-0 whitespace-pre-line text-sm text-ink-3">
           {help}
@@ -85,6 +94,7 @@ export function Frame({
     return (
       <fieldset
         aria-describedby={describedBy}
+        data-invalid={errors.length > 0 ? "true" : undefined}
         className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
       >
         <legend className={`${labelClass} mb-1 whitespace-pre-line p-0`}>

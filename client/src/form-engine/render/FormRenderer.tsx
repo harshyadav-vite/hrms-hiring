@@ -13,6 +13,7 @@ import {
 import { validateAnswers } from "../engine/answers";
 import { visibility } from "../engine/logic";
 import type { AnswerMap, FileRef, FormSchema, Question } from "../schema";
+import { ToneChip, type Tone } from "@/shared/components/chips";
 import { describeError } from "./describeError";
 import { ErrorSummary, type SummaryItem } from "./ErrorSummary";
 import { buildSteps } from "./plan";
@@ -53,6 +54,19 @@ export interface FormRendererHandle {
   validate: () => boolean;
 }
 
+const STATUS_LABEL = {
+  waiting: "Waiting",
+  uploaded: "Uploaded",
+  verified: "Verified",
+  needs_reupload: "Needs re-upload",
+} as const;
+const STATUS_TONE: Record<keyof typeof STATUS_LABEL, Tone> = {
+  waiting: "neutral",
+  uploaded: "info",
+  verified: "success",
+  needs_reupload: "danger",
+};
+
 const dedupe = (items: string[]): string[] => items.filter((m, i) => items.indexOf(m) === i);
 
 function firstFocusable(el: Element | null): HTMLElement | null {
@@ -70,6 +84,10 @@ function firstFocusable(el: Element | null): HTMLElement | null {
 export function FormRenderer(props: FormRendererProps) {
   const { schema, mode, value, onChange, errors, lockedIds, hideSensitive, onSubmitStep } = props;
   const prefix = `fr${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -123,16 +141,18 @@ export function FormRenderer(props: FormRendererProps) {
   const emit = useCallback(
     (q: Question, next: unknown) => {
       if (!onChange) return;
-      const map: Record<string, unknown> = { ...value };
+      // Read the latest value: uploads and other async work finish after the render that started them.
+      const map: Record<string, unknown> = { ...valueRef.current };
       if (next === undefined) delete map[q.id];
       else map[q.id] = next;
       // hidden questions leave the output
       const { questions } = visibility(schema, map);
       for (const id of questionById.keys()) if (!questions.has(id)) delete map[id];
+      valueRef.current = map as AnswerMap;
       setEdited((prev) => new Set(prev).add(q.id));
       onChange(map as AnswerMap);
     },
-    [onChange, value, schema, questionById],
+    [onChange, schema, questionById],
   );
 
   const reveal = useCallback((ids: string[]) => {
@@ -183,7 +203,8 @@ export function FormRenderer(props: FormRendererProps) {
   // Focus the first invalid control after the errors are on screen.
   useEffect(() => {
     if (focusTick === 0) return;
-    const invalid = rootRef.current?.querySelector('[aria-invalid="true"]') ?? null;
+    const invalid =
+      rootRef.current?.querySelector('[aria-invalid="true"],[data-invalid="true"]') ?? null;
     firstFocusable(invalid)?.focus();
   }, [focusTick]);
 
@@ -194,46 +215,83 @@ export function FormRenderer(props: FormRendererProps) {
 
   const fieldId = useCallback((q: Question) => `${prefix}-${q.id}`, [prefix]);
 
-  const renderField = (q: Question) =>
-    mode === "readonly" ? (
+  const statusOf = (q: Question) => {
+    const given = props.itemStatus?.[q.id];
+    if (given) return given;
+    if (mode === "checklist" && q.type === "file") {
+      const has = Array.isArray(value[q.id]) && (value[q.id] as unknown[]).length > 0;
+      return { state: has ? "uploaded" : "waiting" } as const;
+    }
+    return undefined;
+  };
+
+  const renderField = (q: Question) => {
+    if (mode === "readonly") {
+      return (
+        <QuestionField
+          key={q.id}
+          q={q}
+          id={fieldId(q)}
+          value={value[q.id]}
+          errors={[]}
+          mode={mode}
+          disabled={false}
+          locked={false}
+          hideSensitive={Boolean(hideSensitive)}
+          onChange={() => undefined}
+          onBlur={() => undefined}
+          update={() => undefined}
+          fileViewer={props.fileViewer}
+        />
+      );
+    }
+    const status = statusOf(q);
+    const field = (
       <QuestionField
-        key={q.id}
         q={q}
         id={fieldId(q)}
         value={value[q.id]}
-        errors={[]}
+        errors={messagesFor(q)}
         mode={mode}
-        disabled={false}
-        locked={false}
+        disabled={Boolean(props.disabled)}
+        locked={locked.has(q.id) || (mode === "checklist" && status?.state === "verified")}
         hideSensitive={Boolean(hideSensitive)}
-        onChange={() => undefined}
+        onChange={(next) => emit(q, next)}
         onBlur={() => undefined}
+        update={(fn) => emit(q, fn(valueRef.current[q.id]))}
+        uploader={props.uploader}
         fileViewer={props.fileViewer}
+        note={
+          mode === "checklist" && status?.state === "needs_reupload"
+            ? `Needs re-upload${status.reason ? `: ${status.reason}` : ""}`
+            : undefined
+        }
       />
-    ) : (
+    );
+    return (
       <div
         key={q.id}
         role="presentation"
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && mode === "apply")
-            reveal([q.id]);
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) reveal([q.id]);
         }}
       >
-        <QuestionField
-          q={q}
-          id={fieldId(q)}
-          value={value[q.id]}
-          errors={messagesFor(q)}
-          mode={mode}
-          disabled={Boolean(props.disabled)}
-          locked={locked.has(q.id)}
-          hideSensitive={Boolean(hideSensitive)}
-          onChange={(next) => emit(q, next)}
-          onBlur={() => undefined}
-          fileViewer={props.fileViewer}
-        />
+        {mode === "checklist" ? (
+          <div className="flex flex-col gap-2 rounded-ui border border-line bg-surface p-3">
+            {status ? (
+              <div className="flex items-center gap-2">
+                <span className="sr-only">Status: </span>
+                <ToneChip tone={STATUS_TONE[status.state]} label={STATUS_LABEL[status.state]} />
+              </div>
+            ) : null}
+            {field}
+          </div>
+        ) : (
+          field
+        )}
       </div>
     );
+  };
 
   const summaryItems: SummaryItem[] = useMemo(() => {
     if (!summaryScope) return [];

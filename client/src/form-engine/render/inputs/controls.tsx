@@ -15,7 +15,7 @@ import {
   parseDateText,
   parseMoneyText,
 } from "@/shared/components/fields/parsers";
-import type { Question } from "../../schema";
+import type { FileRef, Question } from "../../schema";
 import { RequiredMark, type ControlA11y } from "../Frame";
 
 export interface ControlProps {
@@ -27,6 +27,14 @@ export interface ControlProps {
   onBlur: () => void;
   disabled: boolean;
   readOnly: boolean;
+  /**
+   * Change the answer from its latest stored value (needed by async work such as uploads, which finish
+   * after the render that started them). Returning `undefined` removes the answer.
+   */
+  update: (fn: (prev: unknown) => unknown) => void;
+  mode: "apply" | "preview" | "checklist" | "readonly";
+  uploader?: ((file: File, q: Question) => Promise<FileRef>) | undefined;
+  fileViewer?: ((ref: FileRef) => void) | undefined;
 }
 
 /** 44 px touch targets (WCAG 2.5.5 / M04) for every tappable control. */
@@ -96,15 +104,33 @@ export function TextControl({
 
 // ---- date: typed DD-MM-YYYY, value ISO (D01) ----
 
-export function DateControl({
-  q,
-  a11y,
+/**
+ * A date typed as DD-MM-YYYY (also 30/11/2026). Emits the ISO date when complete, `undefined` when
+ * empty and the raw text while it is half-typed, so the engine reports it as not a real date.
+ */
+export function DateTextInput({
+  id,
+  name,
   value,
   onChange,
   onBlur,
   disabled,
   readOnly,
-}: ControlProps) {
+  invalid,
+  a11y,
+  ariaLabel,
+}: {
+  id: string;
+  name?: string;
+  value: unknown;
+  onChange: (next: string | undefined) => void;
+  onBlur?: () => void;
+  disabled?: boolean;
+  readOnly?: boolean;
+  invalid?: boolean;
+  a11y?: ControlA11y;
+  ariaLabel?: string;
+}) {
   const iso = typeof value === "string" ? value : "";
   const [text, setText] = useState(() => formatDateText(iso) || iso);
   const last = useRef<unknown>(value);
@@ -120,8 +146,8 @@ export function DateControl({
   };
   return (
     <OutlinedInput
-      id={a11y.id}
-      name={q.id}
+      id={id}
+      name={name}
       value={text}
       placeholder="DD-MM-YYYY"
       onChange={(e) => {
@@ -133,14 +159,43 @@ export function DateControl({
       onBlur={() => {
         const p = parseDateText(text);
         if (p.kind === "ok") setText(formatDateText(p.value));
-        onBlur();
+        onBlur?.();
       }}
       disabled={disabled}
       readOnly={readOnly}
-      error={a11y["aria-invalid"]}
+      error={invalid ?? a11y?.["aria-invalid"] ?? false}
       fullWidth
       sx={touch}
-      inputProps={a11yInput(a11y, { inputMode: "numeric", autoComplete: "off", maxLength: 10 })}
+      inputProps={{
+        ...(a11y ? a11yInput(a11y) : {}),
+        ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+        inputMode: "numeric",
+        autoComplete: "off",
+        maxLength: 10,
+      }}
+    />
+  );
+}
+
+export function DateControl({
+  q,
+  a11y,
+  value,
+  onChange,
+  onBlur,
+  disabled,
+  readOnly,
+}: ControlProps) {
+  return (
+    <DateTextInput
+      id={a11y.id}
+      name={q.id}
+      value={value}
+      onChange={onChange}
+      onBlur={onBlur}
+      disabled={disabled}
+      readOnly={readOnly}
+      a11y={a11y}
     />
   );
 }

@@ -11,6 +11,8 @@ import {
   YesNoControl,
   type ControlProps,
 } from "./inputs/controls";
+import { FileControl } from "./inputs/FileControl";
+import { EducationControl, ExperienceControl } from "./inputs/RepeatableControls";
 import { Frame } from "./Frame";
 import { isSensitive, ReadonlyValue } from "./ReadonlyValue";
 
@@ -26,7 +28,12 @@ export interface QuestionFieldProps {
   hideSensitive: boolean;
   onChange: (next: unknown) => void;
   onBlur: () => void;
+  /** Change from the latest stored value (uploads finish after the render that started them). */
+  update: (fn: (prev: unknown) => unknown) => void;
+  uploader?: ((file: File, q: Question) => Promise<FileRef>) | undefined;
   fileViewer?: ((ref: FileRef) => void) | undefined;
+  /** Checklist: a note shown first, for example why the document must be uploaded again. */
+  note?: string | undefined;
 }
 
 const GROUP_TYPES = new Set([
@@ -80,7 +87,9 @@ export function QuestionField(props: QuestionFieldProps) {
   const lockedHint = locked
     ? q.system === "email"
       ? "This is the email address you verified."
-      : "This answer cannot be changed."
+      : mode === "checklist"
+        ? "This document is verified and cannot be replaced."
+        : "This answer cannot be changed."
     : undefined;
 
   return (
@@ -92,9 +101,22 @@ export function QuestionField(props: QuestionFieldProps) {
       errors={errors}
       kind={kind}
       lockedHint={lockedHint}
+      note={props.note}
     >
       {(a11y) => {
-        const cp: ControlProps = { q, a11y, value, onChange, onBlur, disabled, readOnly };
+        const cp: ControlProps = {
+          q,
+          a11y,
+          value,
+          onChange,
+          onBlur,
+          disabled,
+          readOnly,
+          update: props.update,
+          mode,
+          uploader: props.uploader,
+          fileViewer: props.fileViewer,
+        };
         if (declaration) return <DeclarationControl {...cp} />;
         switch (q.type) {
           case "short_text":
@@ -116,6 +138,12 @@ export function QuestionField(props: QuestionFieldProps) {
             return <YesNoControl {...cp} />;
           case "linear_scale":
             return <ScaleControl {...cp} />;
+          case "file":
+            return <FileControl {...cp} />;
+          case "education":
+            return <EducationControl {...cp} />;
+          case "experience":
+            return <ExperienceControl {...cp} />;
           default:
             return null;
         }
