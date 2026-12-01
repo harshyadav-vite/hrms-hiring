@@ -1,1 +1,20 @@
-LABELS: dict[str, str] = {}
+LABELS: dict[str, str] = {
+    "auth.login": "Signed in",
+    "auth.login_failed": "Failed sign-in attempt",
+    "auth.login_locked": "Sign-in locked after repeated failures",
+    "auth.logout": "Signed out",
+    "auth.token_refreshed": "Session renewed",
+    "auth.token_reused": "A sign-in token was used twice; the session was ended",
+    "auth.password_changed": "Changed own password",
+    "auth.password_reset_requested": "Asked for a password reset link",
+    "auth.password_reset": "Set a new password from an emailed link",
+    "accounts.user.created": "Created user",
+    "accounts.user.updated": "Edited user",
+    "accounts.user.deactivated": "Deactivated user",
+    "accounts.user.reactivated": "Reactivated user",
+    "accounts.user.password_reset_by_admin": "Administrator set a temporary password",
+    "accounts.user.imported": "Created user from an import",
+    "accounts.membership.granted": "Gave company access",
+    "accounts.membership.changed": "Changed company access",
+    "accounts.membership.removed": "Removed company access",
+}

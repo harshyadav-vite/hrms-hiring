@@ -6,4 +6,5 @@ Every test file uses these fixtures, so later units copy the style:
         resp = api(hr_admin).post(f"/api/v1/c/{company.slug}/...", {...})
 """
 
-pytest_plugins = ["core.testing.fixtures"]
+# apps.applications.factories adds the ``full_pipeline`` fixture (CONTRACTS 12.2, U06).
+pytest_plugins = ["core.testing.fixtures", "apps.applications.factories"]

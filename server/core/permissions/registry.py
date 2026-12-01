@@ -1,6 +1,7 @@
 """Permission registry (CONTRACTS section 4.6).
 
-Each app's ``permissions.py`` declares ``PERMISSIONS``, ``ROLE_GRANTS`` and ``PANEL_GRANTS``. The
+Each app's ``permissions.py`` declares ``PERMISSIONS``, ``ROLE_GRANTS`` and ``PANEL_GRANTS`` (and
+optionally ``PANEL_ALSO_GRANTS``: the part of ``PANEL_GRANTS`` that role bundles may hold too). The
 registry loads every app in ``HRMS_APPS`` once, checks the declarations (duplicate key, grant of an
 undeclared key, unknown role, panel key inside a role bundle) and answers ``resolve_permissions``.
 Nobody edits a central list. ``reload()`` is for tests.
@@ -20,8 +21,8 @@ from core.permissions.roles import ROLES, TECHNICAL_ADMIN_ROLE
 if TYPE_CHECKING:  # pragma: no cover
     from apps.accounts.models import User
     from apps.companies.models import Company
-
-# PERMISSION_KEYS, ROLE_BUNDLES and PANEL_KEYS are lazy module attributes (see __getattr__ below).
+# PERMISSION_KEYS, ROLE_BUNDLES, PANEL_KEYS and PANEL_ALSO_KEYS are lazy module attributes
+# (see __getattr__ below).
 __all__ = ["ROLES", "describe", "reload", "resolve_permissions", "roles_to_permissions"]
 
 _lock = threading.Lock()
@@ -33,6 +34,7 @@ def _load() -> dict[str, Any]:
     owner: dict[str, str] = {}
     grants: dict[str, set[str]] = {role: set() for role in ROLES}
     panel: set[str] = set()
+    panel_also: set[str] = set()
     granted_by: list[tuple[str, str, set[str]]] = []
 
     for name in settings.HRMS_APPS:
@@ -54,6 +56,7 @@ def _load() -> dict[str, Any]:
             granted_by.append((name, role, set(keys)))
             grants[role] |= set(keys)
         panel |= set(getattr(module, "PANEL_GRANTS", set()))
+        panel_also |= set(getattr(module, "PANEL_ALSO_GRANTS", set()))
 
     all_keys = frozenset(descriptions)
     for name, role, keys in granted_by:
@@ -67,8 +70,16 @@ def _load() -> dict[str, Any]:
         raise ImproperlyConfigured(
             f"PANEL_GRANTS names undeclared key(s): {sorted(undeclared_panel)}"
         )
+    stray_also = panel_also - panel
+    if stray_also:
+        raise ImproperlyConfigured(
+            f"PANEL_ALSO_GRANTS must also be listed in PANEL_GRANTS: {sorted(stray_also)}"
+        )
     for role, keys in grants.items():
-        leaked = keys & panel
+        # A key may be in a role bundle and in PANEL_GRANTS only if it is declared "panel-also".
+        # Panel-only keys (applications.read_panel, interviews.decide, salary.forward) are held
+        # per job by the panel and never by a role.
+        leaked = (keys & panel) - panel_also
         if leaked:
             raise ImproperlyConfigured(
                 f"Panel keys must not be in a role bundle ({role}): {sorted(leaked)}. "
@@ -79,6 +90,7 @@ def _load() -> dict[str, Any]:
         "descriptions": descriptions,
         "bundles": {role: frozenset(keys) for role, keys in grants.items()},
         "panel": frozenset(panel),
+        "panel_also": frozenset(panel_also),
     }
 
 
@@ -99,7 +111,9 @@ def reload() -> None:
     _get()
 
 
-def __getattr__(name: str):  # lazy module attributes: PERMISSION_KEYS, ROLE_BUNDLES, PANEL_KEYS
+def __getattr__(
+    name: str,
+):  # lazy module attributes: PERMISSION_KEYS, ROLE_BUNDLES, PANEL_KEYS, PANEL_ALSO_KEYS
     state = _get()
     if name == "PERMISSION_KEYS":
         return state["keys"]
@@ -107,6 +121,8 @@ def __getattr__(name: str):  # lazy module attributes: PERMISSION_KEYS, ROLE_BUN
         return state["bundles"]
     if name == "PANEL_KEYS":
         return state["panel"]
+    if name == "PANEL_ALSO_KEYS":
+        return state["panel_also"]
     raise AttributeError(name)
 
 
