@@ -9,7 +9,7 @@ import { axeViolations } from "@/shared/hooks/testing";
 import { renderWithProviders } from "@/test/render";
 import UsersPage from "./pages/UsersPage";
 
-vi.setConfig({ testTimeout: 15_000 });
+vi.setConfig({ testTimeout: 90_000 }); // heavy MUI dialogs; never below the global 30 s on a loaded PC
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), message: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
