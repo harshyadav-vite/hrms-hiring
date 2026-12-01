@@ -36,7 +36,18 @@ class Location(BaseModel, ActivationMixin, CompanyOwned):
             models.UniqueConstraint(
                 fields=["company", "name"], name="location_unique_company_name"
             ),
+            # A code is optional; when given it is unique per company (AS-65).
+            models.UniqueConstraint(
+                fields=["company", "code"],
+                condition=~models.Q(code=""),
+                name="location_unique_company_code",
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        self.name = (self.name or "").strip()
+        self.code = (self.code or "").strip().upper()
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return self.name
