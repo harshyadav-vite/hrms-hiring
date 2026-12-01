@@ -27,15 +27,13 @@ def update_settings(*, ctx, data: dict, request=None, expected_updated_at=None) 
         before = snapshot(company, PROFILE_FIELDS)
 
         if "name" in data:
-            company.name = validators_text(data["name"], "name", 2, 200)
+            company.name = _text(data["name"], "name", 2, 200)
         if "legal_name" in data:
-            company.legal_name = validators_text(data["legal_name"], "legalName", 0, 300)
+            company.legal_name = _text(data["legal_name"], "legalName", 0, 300)
         if "address" in data:
-            company.address = validators_text(data["address"], "address", 0, 1000)
+            company.address = _text(data["address"], "address", 0, 1000)
         if "declaration_text" in data:
-            company.declaration_text = validators_text(
-                data["declaration_text"], "declarationText", 10, 1000
-            )
+            company.declaration_text = _text(data["declaration_text"], "declarationText", 10, 1000)
         if "code" in data:
             company.code = validators.normalize_code(data["code"])
         if "brand_tokens" in data:
@@ -65,7 +63,7 @@ def update_settings(*, ctx, data: dict, request=None, expected_updated_at=None) 
         return company
 
 
-def validators_text(value, field: str, minimum: int, maximum: int) -> str:
+def _text(value, field: str, minimum: int, maximum: int) -> str:
     text = (value or "").strip() if isinstance(value, str) else ""
     if len(text) < minimum:
         raise validators.bad(field, "This field is required." if minimum else "Invalid value.")

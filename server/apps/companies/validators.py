@@ -32,6 +32,7 @@ ALLOWED_FONTS = (
     "Arial",
 )
 BRAND_KEYS = ("primary", "accent", "headingFont", "bodyFont")
+_SNAKE_TO_CAMEL = {"heading_font": "headingFont", "body_font": "bodyFont"}
 DEV_HOSTS = ("localhost", "127.0.0.1")
 
 
@@ -116,6 +117,9 @@ def normalize_brand_tokens(current: dict, incoming: dict) -> dict:
     """Merge ``incoming`` over ``current``; colours are ``#RRGGBB``, fonts come from the list."""
     if not isinstance(incoming, dict):
         raise bad("brandTokens", "Brand settings must be an object.")
+    # The camel-case parser may already have turned headingFont into heading_font (the project's
+    # JSON_UNDERSCOREIZE setting is not read by the library: CONTRACT-REQUEST in U05 status).
+    incoming = {_SNAKE_TO_CAMEL.get(k, k): v for k, v in incoming.items()}
     unknown = sorted(set(incoming) - set(BRAND_KEYS))
     if unknown:
         raise bad("brandTokens", f"Unknown brand setting(s): {', '.join(unknown)}.")

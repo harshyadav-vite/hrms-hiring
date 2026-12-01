@@ -1,1 +1,17 @@
-LABELS: dict[str, str] = {}
+LABELS: dict[str, str] = {
+    "companies.company.updated": "Updated company settings",
+    "companies.logo.updated": "Changed the company logo",
+    "companies.logo.removed": "Removed the company logo",
+    "companies.allowed_domains.updated": "Changed the allowed email domains",
+    "companies.allowed_origins.updated": "Changed the allowed browser origins",
+    "companies.smtp.updated": "Changed the mail server settings",
+    "companies.smtp.tested": "Tested the mail server connection",
+    "companies.sender.created": "Added sender {from_email}",
+    "companies.sender.updated": "Changed sender {from_email}",
+    "companies.sender.deactivated": "Deactivated sender {from_email}",
+    "companies.sender.activated": "Reactivated sender {from_email}",
+    "companies.sender.made_default": "Made {from_email} the default sender",
+    "companies.sender.tested": "Tested sender {from_email}",
+    "companies.setup.completed": "Company set-up is complete",
+    "companies.setup.reopened": "Company set-up is no longer complete",
+}

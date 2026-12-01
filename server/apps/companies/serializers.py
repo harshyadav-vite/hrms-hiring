@@ -1,0 +1,21 @@
+from rest_framework import serializers
+
+
+class SettingsInputSerializer(serializers.Serializer):
+    name = serializers.CharField(required=False, allow_blank=True, max_length=300)
+    legal_name = serializers.CharField(required=False, allow_blank=True, max_length=400)
+    address = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    code = serializers.CharField(required=False, allow_blank=True, max_length=40)
+    brand_tokens = serializers.DictField(required=False)
+    declaration_text = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class DomainsInputSerializer(serializers.Serializer):
+    domains = serializers.ListField(child=serializers.CharField(max_length=300), max_length=100)
+    expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class OriginsInputSerializer(serializers.Serializer):
+    origins = serializers.ListField(child=serializers.CharField(max_length=400), max_length=200)
+    expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
