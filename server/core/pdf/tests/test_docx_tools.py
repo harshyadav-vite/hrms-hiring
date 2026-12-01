@@ -8,6 +8,8 @@ from core.pdf import check_docx_safe, docx_fields, docx_text, render_docx
 from core.pdf import docx_tools as tools
 from core.pdf.tests import helpers as h
 
+pytestmark = pytest.mark.django_db  # the session fixtures need the test database
+
 ALLOWED = {"candidate_name", "designation", "company_name"}
 
 

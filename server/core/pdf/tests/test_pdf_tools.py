@@ -7,6 +7,8 @@ from core.errors import ValidationFailed
 from core.pdf import merge_pdfs, pdf_text
 from core.pdf.pdf_tools import to_latin1
 
+pytestmark = pytest.mark.django_db  # the session fixtures need the test database
+
 
 def make_pdf(pages: int = 1, *, rotate: int = 0, text: str = "Body") -> bytes:
     """A PDF with real text on each page, made with pypdf only."""
