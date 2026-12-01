@@ -64,7 +64,6 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
 
   const values = form.watch();
   const fullPatch = useMemo(() => detailsPatch(values, baseline.current), [values]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `values` is a fresh object each render
   const gatedLabels = isDraft ? [] : reReviewKeysIn(fullPatch);
   const safePatch = useMemo(() => {
     if (isDraft) return fullPatch;

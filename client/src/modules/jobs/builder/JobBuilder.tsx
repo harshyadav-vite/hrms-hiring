@@ -90,7 +90,8 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
         setStatuses((prev) => {
           if (status === null) {
             if (!(id in prev)) return prev;
-            const { [id]: _gone, ...rest } = prev;
+            const rest = { ...prev };
+            delete rest[id];
             return rest;
           }
           const old = prev[id];

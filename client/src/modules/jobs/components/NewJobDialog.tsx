@@ -50,7 +50,7 @@ export function NewJobDialog({ company, open, onClose, onCreated }: NewJobDialog
   });
   const { reset, setValue } = form;
   const requisitionId = form.watch("requisitionId");
-  const rows = eligible.data ?? [];
+  const rows = useMemo(() => eligible.data ?? [], [eligible.data]);
   const chosen = rows.find((r) => r.id === requisitionId);
 
   useEffect(() => {

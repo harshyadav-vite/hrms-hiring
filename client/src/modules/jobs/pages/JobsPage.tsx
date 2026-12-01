@@ -125,13 +125,11 @@ export default function JobsPage() {
               width: 80,
               align: "center" as const,
               render: (r: JobRow) => (
-                <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                  <IconAction
-                    icon="Copy"
-                    label={`Clone ${r.title}`}
-                    onClick={() => void cloneRow(r)}
-                  />
-                </span>
+                <IconAction
+                  icon="Copy"
+                  label={`Clone ${r.title}`}
+                  onClick={() => void cloneRow(r)}
+                />
               ),
             },
           ]
