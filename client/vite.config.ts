@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => {
       // This PC runs several agents' test suites at once; 5 s defaults time out under that load.
       testTimeout: 30_000,
       hookTimeout: 30_000,
+      // Half the cores: several units' suites share this PC; full parallelism starves jsdom tests.
+      maxWorkers: "50%",
     },
   };
 });
