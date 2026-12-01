@@ -87,3 +87,76 @@ def test_preview_and_hiring_record():
     record = HiringRecordFactory()
     with pytest.raises(IntegrityError), transaction.atomic():
         HiringRecordFactory(application=record.application)
+
+
+# --- review fixes: the state only moves away from released; the response is frozen ---
+
+
+def reload(letter):
+    return OfferLetter.objects.get(pk=letter.pk)
+
+
+@pytest.mark.parametrize("target", ["accepted", "declined", "withdrawn", "superseded"])
+def test_a_released_letter_can_move_to_any_closed_state(target):
+    letter = OfferLetterFactory()
+    letter.state = target
+    if target in ("accepted", "declined"):
+        letter.responded_at = timezone.now()
+        letter.accepted_name = "Ravi Kumar" if target == "accepted" else ""
+    letter.save()
+    assert reload(letter).state == target
+
+
+@pytest.mark.parametrize("start", ["accepted", "declined", "withdrawn", "superseded"])
+def test_a_letter_never_moves_back_to_released_or_sideways(start):
+    letter = OfferLetterFactory(
+        state=start, responded_at=timezone.now(), accepted_name="Ravi Kumar"
+    )
+    for target in ("released", "accepted", "declined", "withdrawn", "superseded"):
+        if target == start:
+            continue
+        if start == "withdrawn" and target == "superseded":
+            continue  # allowed: a withdrawn letter replaced by a revised one
+        stale = reload(letter)
+        stale.state = target
+        with pytest.raises(IntegrityError), transaction.atomic():
+            stale.save()
+    assert reload(letter).state == start
+
+
+def test_a_withdrawn_letter_may_become_superseded():
+    letter = OfferLetterFactory(state="withdrawn")
+    letter.state = "superseded"
+    letter.save()
+    assert reload(letter).state == "superseded"
+
+
+def test_the_response_is_frozen_once_the_letter_is_no_longer_released():
+    letter = OfferLetterFactory(
+        state="accepted",
+        responded_at=timezone.now(),
+        responded_ip="10.0.0.1",
+        accepted_name="Ravi Kumar",
+    )
+    for change in (
+        {"accepted_name": "Someone Else"},
+        {"responded_at": timezone.now() + dt.timedelta(days=1)},
+        {"responded_ip": "10.0.0.2"},
+        {"response_reason": "changed my mind"},
+    ):
+        stale = reload(letter)
+        for key, value in change.items():
+            setattr(stale, key, value)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            stale.save()
+    assert reload(letter).accepted_name == "Ravi Kumar"
+
+
+def test_the_response_can_be_recorded_in_the_move_away_from_released():
+    letter = OfferLetterFactory()
+    letter.state = "declined"
+    letter.responded_at = timezone.now()
+    letter.responded_ip = "10.0.0.9"
+    letter.response_reason = "Accepted another offer"
+    letter.save()
+    assert reload(letter).response_reason == "Accepted another offer"

@@ -100,7 +100,8 @@ def test_compensation_is_encrypted_and_plain_answers_are_plain(job, version, sct
         value, raw = cur.fetchone()
     assert value is None and b"750000" not in bytes(raw)
     assert decrypt_json(bytes(ctc.value_enc)) == {"amount": 750000}
-    assert ctc.get_value() == {"amount": 750000}
+    assert ctc.get_value(can_view_sensitive=True) == {"amount": 750000}
+    assert ctc.get_value(can_view_sensitive=False) == "Hidden"
     skills = Answer.objects.get(application=app, question_id="qskills")
     assert not skills.sensitive and skills.value == "Audit" and skills.value_enc is None
 

@@ -4,8 +4,39 @@ import core.ids
 import django.db.models.deletion
 import django.utils.timezone
 from django.conf import settings
-from apps.forms.models import form_version_lock_operations
 from django.db import migrations, models
+
+
+NO_TRUNCATE_FN = """CREATE OR REPLACE FUNCTION hrms_no_truncate() RETURNS trigger AS $$
+BEGIN
+    -- the test harness sets hrms.allow_truncate so pytest can flush; production never does
+    IF current_setting('hrms.allow_truncate', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION '% cannot be truncated', TG_TABLE_NAME
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+FORM_LOCK_FN = """CREATE OR REPLACE FUNCTION hrms_form_version_lock() RETURNS trigger AS $$
+BEGIN
+    IF OLD.used THEN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'a used form version cannot be deleted'
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+        IF NEW.form_id <> OLD.form_id OR NEW.version_no <> OLD.version_no
+           OR NEW.schema IS DISTINCT FROM OLD.schema
+           OR NEW.published_at IS DISTINCT FROM OLD.published_at
+           OR NEW.used = false THEN
+            RAISE EXCEPTION 'a used form version is immutable'
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql"""
 
 
 class Migration(migrations.Migration):
@@ -56,5 +87,8 @@ class Migration(migrations.Migration):
                 'abstract': False,
             },
         ),
-        *form_version_lock_operations(),
+        migrations.RunSQL(NO_TRUNCATE_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(FORM_LOCK_FN, migrations.RunSQL.noop),
+        migrations.RunSQL("CREATE TRIGGER forms_formversion_lock BEFORE UPDATE OR DELETE ON forms_formversion FOR EACH ROW EXECUTE FUNCTION hrms_form_version_lock()", "DROP TRIGGER IF EXISTS forms_formversion_lock ON forms_formversion"),
+        migrations.RunSQL("CREATE TRIGGER forms_formversion_no_truncate BEFORE TRUNCATE ON forms_formversion FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS forms_formversion_no_truncate ON forms_formversion"),
     ]

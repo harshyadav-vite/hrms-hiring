@@ -3,8 +3,53 @@
 import core.ids
 import django.db.models.deletion
 from django.conf import settings
-from apps.offers.models import offer_letter_lock_operations
 from django.db import migrations, models
+
+
+NO_TRUNCATE_FN = """CREATE OR REPLACE FUNCTION hrms_no_truncate() RETURNS trigger AS $$
+BEGIN
+    -- the test harness sets hrms.allow_truncate so pytest can flush; production never does
+    IF current_setting('hrms.allow_truncate', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION '% cannot be truncated', TG_TABLE_NAME
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+OFFER_LOCK_FN = """CREATE OR REPLACE FUNCTION hrms_offer_letter_lock() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'offer letters are never deleted'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.application_id <> OLD.application_id OR NEW.template_id <> OLD.template_id
+       OR NEW.reference_no <> OLD.reference_no OR NEW.designation <> OLD.designation
+       OR NEW.joining_date <> OLD.joining_date OR NEW.accept_by <> OLD.accept_by
+       OR NEW.pdf_id <> OLD.pdf_id OR NEW.released_by_id <> OLD.released_by_id
+       OR NEW.released_at <> OLD.released_at
+       OR NEW.supersedes_id IS DISTINCT FROM OLD.supersedes_id THEN
+        RAISE EXCEPTION 'a released offer letter is immutable'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    -- the state only moves away from released (a withdrawn letter may later be superseded)
+    IF NEW.state <> OLD.state
+       AND NOT (OLD.state = 'released' OR (OLD.state = 'withdrawn' AND NEW.state = 'superseded')) THEN
+        RAISE EXCEPTION 'an offer letter state cannot move from % to %', OLD.state, NEW.state
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    -- the candidate's response is frozen once the letter is no longer released
+    IF OLD.state <> 'released'
+       AND (NEW.accepted_name IS DISTINCT FROM OLD.accepted_name
+            OR NEW.responded_at IS DISTINCT FROM OLD.responded_at
+            OR NEW.responded_ip IS DISTINCT FROM OLD.responded_ip
+            OR NEW.response_reason IS DISTINCT FROM OLD.response_reason) THEN
+        RAISE EXCEPTION 'the response to an offer letter cannot be changed'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql"""
 
 
 class Migration(migrations.Migration):
@@ -119,5 +164,8 @@ class Migration(migrations.Migration):
             model_name='offerletter',
             constraint=models.CheckConstraint(condition=models.Q(models.Q(('state', 'declined'), _negated=True), ('responded_at__isnull', False), _connector='OR'), name='offerletter_declined_has_response'),
         ),
-        *offer_letter_lock_operations(),
+        migrations.RunSQL(NO_TRUNCATE_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(OFFER_LOCK_FN, migrations.RunSQL.noop),
+        migrations.RunSQL("CREATE TRIGGER offers_offerletter_lock BEFORE UPDATE OR DELETE ON offers_offerletter FOR EACH ROW EXECUTE FUNCTION hrms_offer_letter_lock()", "DROP TRIGGER IF EXISTS offers_offerletter_lock ON offers_offerletter"),
+        migrations.RunSQL("CREATE TRIGGER offers_offerletter_no_truncate BEFORE TRUNCATE ON offers_offerletter FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS offers_offerletter_no_truncate ON offers_offerletter"),
     ]

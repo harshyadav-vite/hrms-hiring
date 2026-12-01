@@ -2,13 +2,14 @@
 offer letter"). Services, rendering and screens are U14 and U27.
 
 An ``OfferLetter`` is immutable once released: only its state and the candidate's response may
-change (database trigger, see ``offer_letter_lock_operations``).
+change, and the state only moves away from ``released`` (database trigger, inline in
+the initial migration).
 """
 
 from __future__ import annotations
 
 from django.conf import settings
-from django.db import migrations, models
+from django.db import models
 from django.db.models import Q
 
 from core.base_models import BaseModel, CompanyOwned
@@ -112,37 +113,3 @@ class HiringRecord(BaseModel):
     )
     pdf = models.ForeignKey("core.Document", on_delete=models.RESTRICT, related_name="+")
     generated_at = models.DateTimeField()
-
-
-OFFER_LETTER_LOCK_SQL = """
-CREATE OR REPLACE FUNCTION hrms_offer_letter_lock() RETURNS trigger AS $$
-BEGIN
-    IF TG_OP = 'DELETE' THEN
-        RAISE EXCEPTION 'offer letters are never deleted'
-            USING ERRCODE = 'integrity_constraint_violation';
-    END IF;
-    IF NEW.application_id <> OLD.application_id OR NEW.template_id <> OLD.template_id
-       OR NEW.reference_no <> OLD.reference_no OR NEW.designation <> OLD.designation
-       OR NEW.joining_date <> OLD.joining_date OR NEW.accept_by <> OLD.accept_by
-       OR NEW.pdf_id <> OLD.pdf_id OR NEW.released_by_id <> OLD.released_by_id
-       OR NEW.released_at <> OLD.released_at
-       OR NEW.supersedes_id IS DISTINCT FROM OLD.supersedes_id THEN
-        RAISE EXCEPTION 'a released offer letter is immutable'
-            USING ERRCODE = 'integrity_constraint_violation';
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-"""
-
-
-def offer_letter_lock_operations() -> list:
-    """Migration operations that make a letter's content immutable (state and response may move)."""
-    return [
-        migrations.RunSQL(OFFER_LETTER_LOCK_SQL, migrations.RunSQL.noop),
-        migrations.RunSQL(
-            "CREATE TRIGGER offers_offerletter_lock BEFORE UPDATE OR DELETE ON offers_offerletter "
-            "FOR EACH ROW EXECUTE FUNCTION hrms_offer_letter_lock();",
-            "DROP TRIGGER IF EXISTS offers_offerletter_lock ON offers_offerletter;",
-        ),
-    ]

@@ -4,8 +4,26 @@ import apps.jobs.models
 import core.ids
 import django.db.models.deletion
 from django.conf import settings
-from apps.applications.appendonly import append_only_operations
 from django.db import migrations, models
+
+
+APPEND_ONLY_FN = """CREATE OR REPLACE FUNCTION hrms_append_only() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+NO_TRUNCATE_FN = """CREATE OR REPLACE FUNCTION hrms_no_truncate() RETURNS trigger AS $$
+BEGIN
+    -- the test harness sets hrms.allow_truncate so pytest can flush; production never does
+    IF current_setting('hrms.allow_truncate', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION '% cannot be truncated', TG_TABLE_NAME
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
 
 
 class Migration(migrations.Migration):
@@ -73,5 +91,8 @@ class Migration(migrations.Migration):
                 ('recruiters', models.ManyToManyField(blank=True, related_name='recruiting_job_posts', to=settings.AUTH_USER_MODEL)),
             ],
         ),
-        *append_only_operations("jobs_jobreview"),
+        migrations.RunSQL(APPEND_ONLY_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(NO_TRUNCATE_FN, migrations.RunSQL.noop),
+        migrations.RunSQL("CREATE TRIGGER jobs_jobreview_append_only BEFORE UPDATE OR DELETE ON jobs_jobreview FOR EACH ROW EXECUTE FUNCTION hrms_append_only()", "DROP TRIGGER IF EXISTS jobs_jobreview_append_only ON jobs_jobreview"),
+        migrations.RunSQL("CREATE TRIGGER jobs_jobreview_no_truncate BEFORE TRUNCATE ON jobs_jobreview FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS jobs_jobreview_no_truncate ON jobs_jobreview"),
     ]

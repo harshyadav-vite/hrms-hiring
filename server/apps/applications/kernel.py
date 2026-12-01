@@ -178,8 +178,10 @@ def move_stage(
     ``rejection_reason`` (an optional ``masters.RejectionReason``) is stored on the application
     when rejecting and cleared when restoring. Errors (all 409 unless noted):
     ``ALREADY_IN_STAGE``, ``STAGE_TRANSITION_NOT_ALLOWED`` (no such transition, wrong source,
-    unknown / inactive / other-company custom stage), ``VALIDATION_ERROR`` 400 (reason missing for
-    reject / restore), ``NOT_FOUND`` (application of another company).
+    unknown / inactive / other-company custom stage), ``ALREADY_APPLIED`` (a restore while the
+    candidate has a new open application for the job), ``VALIDATION_ERROR`` 400 (reason missing
+    for reject / restore; ``rejection_reason`` of another company or inactive), ``NOT_FOUND``
+    (application of another company).
     """
     _require_atomic()
     reason = (reason or "").strip()
@@ -208,6 +210,12 @@ def move_stage(
         if stage_row is None or (not stage_row.active and source != "restore"):
             raise _refuse("That custom stage does not exist or is switched off.")
 
+    if to_stage == "rejected" and rejection_reason is not None:
+        if rejection_reason.company_id != app.company_id or rejection_reason.status != "active":
+            raise ValidationFailed(
+                "Choose one of the active rejection reasons.",
+                field_errors={"rejectionReason": ["Choose an active rejection reason."]},
+            )
     now = timezone.now()
     app.stage = to_stage
     app.is_open = to_stage not in CLOSED_STAGES
@@ -220,17 +228,27 @@ def move_stage(
     if to_stage == "withdrawn":
         app.withdrawn_at = now
     app.updated_by = ctx.actor
-    app.save(
-        update_fields=[
-            "stage",
-            "is_open",
-            "stage_before_rejection",
-            "rejection_reason",
-            "withdrawn_at",
-            "updated_by",
-            "updated_at",
-        ]
-    )
+    try:
+        with transaction.atomic():  # a savepoint: a refused save leaves the row untouched
+            app.save(
+                update_fields=[
+                    "stage",
+                    "is_open",
+                    "stage_before_rejection",
+                    "rejection_reason",
+                    "withdrawn_at",
+                    "updated_by",
+                    "updated_at",
+                ]
+            )
+    except IntegrityError as exc:
+        if _already_applied(exc):  # restoring would give the candidate two open applications
+            raise Conflict(
+                "The candidate has applied for this job again, so this application cannot be "
+                "brought back while the new one is open.",
+                code="ALREADY_APPLIED",
+            ) from exc
+        raise
     if to_stage == "hired":
         increment_hired_count(app.job_post_id)
 

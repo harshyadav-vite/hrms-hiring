@@ -1,39 +1,18 @@
 """Append-only rows (CONTRACTS 5.1: StageMove, JobReview, InterviewDecision, NegotiatedSalary,
 AssessmentResult).
 
-Two layers: the ORM refuses to update or delete (clear error for developers), and a PostgreSQL
-trigger refuses UPDATE and DELETE from anything else, raw SQL included (the app connects as a
-superuser, so a GRANT cannot protect the table). TRUNCATE is left alone so test databases can
-still be flushed. Migrations add the trigger with ``append_only_operations(table)``.
+Two layers: the ORM refuses to update or delete (clear error for developers), and PostgreSQL
+triggers refuse UPDATE, DELETE and TRUNCATE from anything else, raw SQL included (the app connects
+as a superuser, so a GRANT cannot protect the table). The triggers are written inline in each
+app's initial migration. TRUNCATE is allowed only when the session sets ``hrms.allow_truncate`` to
+``on``: the test harness does, so pytest can flush; production never does.
 """
 
 from __future__ import annotations
 
-from django.db import migrations, models
+from django.db import models
 
 from core.errors import StateNotAllowed
-
-FUNCTION_SQL = """
-CREATE OR REPLACE FUNCTION hrms_append_only() RETURNS trigger AS $$
-BEGIN
-    RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
-        USING ERRCODE = 'integrity_constraint_violation';
-END;
-$$ LANGUAGE plpgsql;
-"""
-
-
-def append_only_operations(table: str) -> list:
-    """Migration operations that make ``table`` refuse UPDATE and DELETE."""
-    trigger = f"{table}_append_only"
-    return [
-        migrations.RunSQL(FUNCTION_SQL, migrations.RunSQL.noop),
-        migrations.RunSQL(
-            f"CREATE TRIGGER {trigger} BEFORE UPDATE OR DELETE ON {table} "
-            f"FOR EACH ROW EXECUTE FUNCTION hrms_append_only();",
-            f"DROP TRIGGER IF EXISTS {trigger} ON {table};",
-        ),
-    ]
 
 
 class AppendOnlyQuerySet(models.QuerySet):

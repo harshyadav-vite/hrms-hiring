@@ -4,8 +4,70 @@ import core.crypto
 import core.ids
 import django.db.models.deletion
 from django.conf import settings
-from apps.applications.appendonly import append_only_operations
 from django.db import migrations, models
+
+
+APPEND_ONLY_FN = """CREATE OR REPLACE FUNCTION hrms_append_only() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+NO_TRUNCATE_FN = """CREATE OR REPLACE FUNCTION hrms_no_truncate() RETURNS trigger AS $$
+BEGIN
+    -- the test harness sets hrms.allow_truncate so pytest can flush; production never does
+    IF current_setting('hrms.allow_truncate', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION '% cannot be truncated', TG_TABLE_NAME
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+DECISION_CHECK_FN = """CREATE OR REPLACE FUNCTION hrms_check_interviewdecision() RETURNS trigger AS $$
+DECLARE
+    parent_round smallint;
+    prev_interview uuid;
+BEGIN
+    SELECT round_no INTO parent_round FROM interviews_interview WHERE id = NEW.interview_id;
+    IF parent_round IS NULL OR NEW.round_no <> parent_round THEN
+        RAISE EXCEPTION 'the decision round must equal the interview round'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.supersedes_id IS NOT NULL THEN
+        SELECT interview_id INTO prev_interview
+            FROM interviews_interviewdecision WHERE id = NEW.supersedes_id;
+        IF prev_interview IS DISTINCT FROM NEW.interview_id THEN
+            RAISE EXCEPTION 'a changed decision must be for the same interview'
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql"""
+
+SALARY_CHECK_FN = """CREATE OR REPLACE FUNCTION hrms_check_negotiatedsalary() RETURNS trigger AS $$
+DECLARE
+    interview_app uuid;
+    prev_app uuid;
+BEGIN
+    SELECT application_id INTO interview_app FROM interviews_interview WHERE id = NEW.interview_id;
+    IF interview_app IS DISTINCT FROM NEW.application_id THEN
+        RAISE EXCEPTION 'the interview does not belong to this application'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.supersedes_id IS NOT NULL THEN
+        SELECT application_id INTO prev_app
+            FROM interviews_negotiatedsalary WHERE id = NEW.supersedes_id;
+        IF prev_app IS DISTINCT FROM NEW.application_id THEN
+            RAISE EXCEPTION 'a correction must be for the same application'
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql"""
 
 
 class Migration(migrations.Migration):
@@ -182,6 +244,14 @@ class Migration(migrations.Migration):
             model_name='negotiatedsalary',
             constraint=models.CheckConstraint(condition=models.Q(('supersedes__isnull', True), models.Q(('correction_reason', ''), _negated=True), _connector='OR'), name='negotiatedsalary_correction_has_reason'),
         ),
-        *append_only_operations("interviews_interviewdecision"),
-        *append_only_operations("interviews_negotiatedsalary"),
+        migrations.RunSQL(APPEND_ONLY_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(NO_TRUNCATE_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(DECISION_CHECK_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(SALARY_CHECK_FN, migrations.RunSQL.noop),
+        migrations.RunSQL("CREATE TRIGGER interviews_interviewdecision_append_only BEFORE UPDATE OR DELETE ON interviews_interviewdecision FOR EACH ROW EXECUTE FUNCTION hrms_append_only()", "DROP TRIGGER IF EXISTS interviews_interviewdecision_append_only ON interviews_interviewdecision"),
+        migrations.RunSQL("CREATE TRIGGER interviews_interviewdecision_no_truncate BEFORE TRUNCATE ON interviews_interviewdecision FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS interviews_interviewdecision_no_truncate ON interviews_interviewdecision"),
+        migrations.RunSQL("CREATE TRIGGER interviews_interviewdecision_check BEFORE INSERT ON interviews_interviewdecision FOR EACH ROW EXECUTE FUNCTION hrms_check_interviewdecision()", "DROP TRIGGER IF EXISTS interviews_interviewdecision_check ON interviews_interviewdecision"),
+        migrations.RunSQL("CREATE TRIGGER interviews_negotiatedsalary_append_only BEFORE UPDATE OR DELETE ON interviews_negotiatedsalary FOR EACH ROW EXECUTE FUNCTION hrms_append_only()", "DROP TRIGGER IF EXISTS interviews_negotiatedsalary_append_only ON interviews_negotiatedsalary"),
+        migrations.RunSQL("CREATE TRIGGER interviews_negotiatedsalary_no_truncate BEFORE TRUNCATE ON interviews_negotiatedsalary FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS interviews_negotiatedsalary_no_truncate ON interviews_negotiatedsalary"),
+        migrations.RunSQL("CREATE TRIGGER interviews_negotiatedsalary_check BEFORE INSERT ON interviews_negotiatedsalary FOR EACH ROW EXECUTE FUNCTION hrms_check_negotiatedsalary()", "DROP TRIGGER IF EXISTS interviews_negotiatedsalary_check ON interviews_negotiatedsalary"),
     ]

@@ -4,8 +4,26 @@ import core.crypto
 import core.ids
 import django.db.models.deletion
 from django.conf import settings
-from apps.applications.appendonly import append_only_operations
 from django.db import migrations, models
+
+
+APPEND_ONLY_FN = """CREATE OR REPLACE FUNCTION hrms_append_only() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+NO_TRUNCATE_FN = """CREATE OR REPLACE FUNCTION hrms_no_truncate() RETURNS trigger AS $$
+BEGIN
+    -- the test harness sets hrms.allow_truncate so pytest can flush; production never does
+    IF current_setting('hrms.allow_truncate', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION '% cannot be truncated', TG_TABLE_NAME
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
 
 
 class Migration(migrations.Migration):
@@ -29,7 +47,7 @@ class Migration(migrations.Migration):
                 ('created_at', models.DateTimeField(auto_now_add=True, db_index=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('number', models.CharField(max_length=40, unique=True)),
-                ('stage', models.CharField(db_index=True, default='applied', max_length=60)),
+                ('stage', models.CharField(default='applied', max_length=60)),
                 ('stage_before_rejection', models.CharField(blank=True, default='', max_length=60)),
                 ('status_token_hash', models.CharField(max_length=64, unique=True)),
                 ('submitted_at', models.DateTimeField()),
@@ -183,5 +201,8 @@ class Migration(migrations.Migration):
             model_name='applicationtag',
             constraint=models.UniqueConstraint(fields=('application', 'tag'), name='applicationtag_unique'),
         ),
-        *append_only_operations("applications_stagemove"),
+        migrations.RunSQL(APPEND_ONLY_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(NO_TRUNCATE_FN, migrations.RunSQL.noop),
+        migrations.RunSQL("CREATE TRIGGER applications_stagemove_append_only BEFORE UPDATE OR DELETE ON applications_stagemove FOR EACH ROW EXECUTE FUNCTION hrms_append_only()", "DROP TRIGGER IF EXISTS applications_stagemove_append_only ON applications_stagemove"),
+        migrations.RunSQL("CREATE TRIGGER applications_stagemove_no_truncate BEFORE TRUNCATE ON applications_stagemove FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS applications_stagemove_no_truncate ON applications_stagemove"),
     ]

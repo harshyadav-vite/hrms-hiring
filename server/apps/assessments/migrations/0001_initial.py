@@ -3,8 +3,58 @@
 import core.ids
 import django.db.models.deletion
 from django.conf import settings
-from apps.applications.appendonly import append_only_operations
 from django.db import migrations, models
+
+
+APPEND_ONLY_FN = """CREATE OR REPLACE FUNCTION hrms_append_only() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+NO_TRUNCATE_FN = """CREATE OR REPLACE FUNCTION hrms_no_truncate() RETURNS trigger AS $$
+BEGIN
+    -- the test harness sets hrms.allow_truncate so pytest can flush; production never does
+    IF current_setting('hrms.allow_truncate', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION '% cannot be truncated', TG_TABLE_NAME
+        USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$ LANGUAGE plpgsql"""
+
+CHECK_FN = """CREATE OR REPLACE FUNCTION hrms_check_assessmentresult() RETURNS trigger AS $$
+DECLARE
+    max_m numeric;
+    assess_job uuid;
+    app_job uuid;
+    prev_app uuid;
+    prev_assess uuid;
+BEGIN
+    SELECT max_marks, job_post_id INTO max_m, assess_job
+        FROM assessments_assessment WHERE id = NEW.assessment_id;
+    SELECT job_post_id INTO app_job FROM applications_application WHERE id = NEW.application_id;
+    IF assess_job IS DISTINCT FROM app_job THEN
+        RAISE EXCEPTION 'the test set and the application belong to different jobs'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.marks IS NOT NULL AND NEW.marks > max_m THEN
+        RAISE EXCEPTION 'marks % exceed the maximum marks %', NEW.marks, max_m
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.supersedes_id IS NOT NULL THEN
+        SELECT application_id, assessment_id INTO prev_app, prev_assess
+            FROM assessments_assessmentresult WHERE id = NEW.supersedes_id;
+        IF prev_app IS DISTINCT FROM NEW.application_id
+           OR prev_assess IS DISTINCT FROM NEW.assessment_id THEN
+            RAISE EXCEPTION 'a correction must be for the same candidate and test version'
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql"""
 
 
 class Migration(migrations.Migration):
@@ -108,5 +158,10 @@ class Migration(migrations.Migration):
             model_name='assessmentresult',
             constraint=models.CheckConstraint(condition=models.Q(('supersedes__isnull', True), models.Q(('correction_reason', ''), _negated=True), _connector='OR'), name='assessmentresult_correction_has_reason'),
         ),
-        *append_only_operations("assessments_assessmentresult"),
+        migrations.RunSQL(APPEND_ONLY_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(NO_TRUNCATE_FN, migrations.RunSQL.noop),
+        migrations.RunSQL(CHECK_FN, migrations.RunSQL.noop),
+        migrations.RunSQL("CREATE TRIGGER assessments_assessmentresult_append_only BEFORE UPDATE OR DELETE ON assessments_assessmentresult FOR EACH ROW EXECUTE FUNCTION hrms_append_only()", "DROP TRIGGER IF EXISTS assessments_assessmentresult_append_only ON assessments_assessmentresult"),
+        migrations.RunSQL("CREATE TRIGGER assessments_assessmentresult_no_truncate BEFORE TRUNCATE ON assessments_assessmentresult FOR EACH STATEMENT EXECUTE FUNCTION hrms_no_truncate()", "DROP TRIGGER IF EXISTS assessments_assessmentresult_no_truncate ON assessments_assessmentresult"),
+        migrations.RunSQL("CREATE TRIGGER assessments_assessmentresult_check BEFORE INSERT ON assessments_assessmentresult FOR EACH ROW EXECUTE FUNCTION hrms_check_assessmentresult()", "DROP TRIGGER IF EXISTS assessments_assessmentresult_check ON assessments_assessmentresult"),
     ]

@@ -3,6 +3,7 @@ from decimal import Decimal
 import pytest
 from django.db import IntegrityError, connection, transaction
 
+from apps.applications.factories import ApplicationFactory
 from apps.assessments.factories import (
     AssessmentFactory,
     AssessmentFileFactory,
@@ -76,3 +77,43 @@ def test_result_is_append_only():
         AssessmentResult.objects.all().delete()
     with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as cur:
         cur.execute("UPDATE assessments_assessmentresult SET marks = 1 WHERE id = %s", [result.pk])
+
+
+# --- review fixes: marks within the maximum, corrections on the same candidate and test ---
+
+
+def test_marks_cannot_exceed_the_maximum_marks_of_the_test():
+    result = AssessmentResultFactory(marks=Decimal("50.0"))  # equal to max is fine
+    assert result.marks == Decimal("50.0")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        AssessmentResultFactory(marks=Decimal("50.1"))
+
+
+def test_result_must_be_for_a_test_of_the_same_job():
+    other_job_assessment = AssessmentFactory()
+    app = AssessmentResultFactory().application
+    with pytest.raises(IntegrityError), transaction.atomic():
+        AssessmentResultFactory(application=app, assessment=other_job_assessment)
+
+
+def test_a_correction_must_stay_on_the_same_application_and_assessment():
+    first = AssessmentResultFactory()
+    other_app = AssessmentResultFactory(
+        application=ApplicationFactory(job_post=first.application.job_post),
+        assessment=first.assessment,
+    ).application
+    with pytest.raises(IntegrityError), transaction.atomic():  # another candidate's row
+        AssessmentResultFactory(
+            application=other_app,
+            assessment=first.assessment,
+            supersedes=first,
+            correction_reason="mix-up",
+        )
+    newer_version = AssessmentFactory(job_post=first.application.job_post, version_no=2)
+    with pytest.raises(IntegrityError), transaction.atomic():  # another test version
+        AssessmentResultFactory(
+            application=first.application,
+            assessment=newer_version,
+            supersedes=first,
+            correction_reason="new version",
+        )

@@ -201,3 +201,42 @@ def test_batch_has_interviews_and_future_starts():
     interview = InterviewFactory(batch=batch, application__job_post=batch.job_post)
     assert list(batch.interviews.all()) == [interview]
     assert interview.starts_at > timezone.now() - dt.timedelta(minutes=1)
+
+
+# --- review fixes: chains stay on one parent; round and application must agree ---
+
+
+def test_a_changed_decision_must_be_for_the_same_interview():
+    first = InterviewDecisionFactory()
+    other_interview = InterviewFactory(application=first.interview.application, round_no=2)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        InterviewDecisionFactory(
+            interview=other_interview, supersedes=first, change_reason="wrong round"
+        )
+
+
+def test_decision_round_must_equal_the_interview_round():
+    interview = InterviewFactory(round_no=2)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        InterviewDecisionFactory(interview=interview, round_no=1)
+    assert InterviewDecisionFactory(interview=interview).round_no == 2
+
+
+def test_negotiated_salary_interview_must_belong_to_its_application():
+    interview = InterviewFactory()
+    stranger = ApplicationFactory()
+    with pytest.raises(IntegrityError), transaction.atomic():
+        NegotiatedSalaryFactory(application=stranger, interview=interview)
+    NegotiatedSalaryFactory(application=interview.application, interview=interview)
+
+
+def test_a_salary_correction_must_stay_on_the_same_application():
+    first = NegotiatedSalaryFactory()
+    other_interview = InterviewFactory()
+    with pytest.raises(IntegrityError), transaction.atomic():
+        NegotiatedSalaryFactory(
+            application=other_interview.application,
+            interview=other_interview,
+            supersedes=first,
+            correction_reason="mix-up",
+        )

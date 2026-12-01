@@ -29,6 +29,20 @@ from apps.requisitions.factories import CompanyFactory, UserFactory
 from core.crypto import new_token, token_hash
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _allow_truncate_for_test_flushes(django_db_setup, django_db_blocker):
+    """The protected tables (append-only, immutable) refuse TRUNCATE unless the session sets
+    ``hrms.allow_truncate``; pytest-django flushes with TRUNCATE after ``transaction=True`` tests.
+    Only the test connection is told, never production."""
+    from django.db import connection
+
+    with django_db_blocker.unblock(), connection.cursor() as cursor:
+        cursor.execute("SET hrms.allow_truncate = 'on'")  # this session
+        name = connection.ops.quote_name(connection.settings_dict["NAME"])
+        cursor.execute(f"ALTER DATABASE {name} SET hrms.allow_truncate = 'on'")  # later sessions
+    yield
+
+
 @pytest.fixture
 def full_pipeline(db):
     """``full_pipeline(stage="applied", *, company=None, job=None, panel_size=2)``: a company, a job

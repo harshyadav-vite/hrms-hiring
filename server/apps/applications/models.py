@@ -33,6 +33,8 @@ TERMINAL_STAGES = ("hired", "withdrawn", "offer_declined")
 CUSTOM_PREFIX = "custom:"
 CUSTOM_STAGE_REGEX = r"^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
+HIDDEN_VALUE = "Hidden"  # what a sensitive answer shows to a viewer who may not see it
+
 MOVE_SOURCES = (
     "candidate.submit",
     "manual",
@@ -61,9 +63,7 @@ class Application(BaseModel, CompanyOwned):
     form_version = models.ForeignKey(
         "forms.FormVersion", on_delete=models.RESTRICT, related_name="applications"
     )
-    stage = models.CharField(
-        max_length=60, default="applied", db_index=True
-    )  # core key or custom:<id>
+    stage = models.CharField(max_length=60, default="applied")  # core key or custom:<id>
     stage_before_rejection = models.CharField(max_length=60, blank=True, default="")
     status_token_hash = models.CharField(max_length=64, unique=True)  # pii: derived, never returned
     submitted_at = models.DateTimeField()
@@ -127,7 +127,7 @@ class Application(BaseModel, CompanyOwned):
 class Answer(BaseModel):
     """One answer to one form question. A sensitive answer (compensation, F12) is never stored in
     ``value``: it goes encrypted into ``value_enc`` (check constraint). Use ``set_value`` /
-    ``get_value``; ``value_enc`` itself is ciphertext and safe to leak, but useless."""
+    ``get_value(can_view_sensitive=...)``; ``value_enc`` itself is ciphertext, useless if leaked."""
 
     application = models.ForeignKey(Application, on_delete=models.RESTRICT, related_name="answers")
     question_id = models.CharField(max_length=60)
@@ -159,11 +159,16 @@ class Answer(BaseModel):
             self.value = value
             self.value_enc = None
 
-    def get_value(self):
-        """The plain value. Callers hide sensitive answers unless the viewer may see them."""
-        if self.sensitive:
-            return decrypt_json(bytes(self.value_enc)) if self.value_enc is not None else None
-        return self.value
+    def get_value(self, *, can_view_sensitive: bool):
+        """The plain value. A sensitive answer is decrypted only when ``can_view_sensitive`` is
+        true (the viewer holds ``applications.compensation.view`` and gave a reason, C12); otherwise
+        it returns ``HIDDEN_VALUE`` without touching the ciphertext. Non-sensitive answers are
+        returned either way."""
+        if not self.sensitive:
+            return self.value
+        if not can_view_sensitive:
+            return HIDDEN_VALUE
+        return decrypt_json(bytes(self.value_enc)) if self.value_enc is not None else None
 
 
 class StageMove(BaseModel, AppendOnlyModel):

@@ -10,7 +10,7 @@ from apps.applications.factories import (
     StageMoveFactory,
     TagFactory,
 )
-from apps.applications.models import Answer, StageMove
+from apps.applications.models import HIDDEN_VALUE, Answer, StageMove
 from apps.candidates.factories import CandidateFactory
 from apps.jobs.factories import JobPostFactory
 from apps.requisitions.factories import CompanyFactory
@@ -113,11 +113,13 @@ def test_answer_helpers_encrypt_sensitive_values():
         cur.execute("SELECT value_enc FROM applications_answer WHERE id = %s", [answer.pk])
         raw = bytes(cur.fetchone()[0])
     assert b"750000" not in raw
-    assert Answer.objects.get(pk=answer.pk).get_value() == {"amount": 750000}
+    fresh = Answer.objects.get(pk=answer.pk)
+    assert fresh.get_value(can_view_sensitive=True) == {"amount": 750000}
+    assert fresh.get_value(can_view_sensitive=False) == HIDDEN_VALUE
     plain = Answer(application=app, question_id="qplain")
     plain.set_value("hello", sensitive=False)
     plain.save()
-    assert plain.get_value() == "hello" and plain.value_enc is None
+    assert plain.get_value(can_view_sensitive=False) == "hello" and plain.value_enc is None
 
 
 def test_stage_move_is_append_only_in_orm_and_database():
