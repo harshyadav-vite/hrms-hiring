@@ -222,10 +222,30 @@ def test_dev_secure_flags_are_off_in_test_settings(settings):
     assert settings.AUTH_COOKIE_SECURE is False
 
 
+def test_camel_case_parser_keeps_verbatim_fields():
+    """Keys inside ignore_fields reach the server exactly as sent; everything else is snake_cased."""
+    from io import BytesIO
+
+    from djangorestframework_camel_case.parser import CamelCaseJSONParser
+
+    body = {
+        "displayName": "VDTC",
+        "brandTokens": {"headingFont": "Cormorant Garamond", "primaryColor": "#1B2A4A"},
+        "schema": {"sections": [{"questionId": "q1", "helpText": "x"}]},
+        "answers": {"q1": {"otherText": "y"}},
+    }
+    parsed = CamelCaseJSONParser().parse(BytesIO(json.dumps(body).encode()))
+    assert parsed["display_name"] == "VDTC"
+    assert parsed["brand_tokens"] == body["brandTokens"]
+    assert parsed["schema"] == body["schema"]
+    assert parsed["answers"] == body["answers"]
+
+
 def test_camel_case_settings_contract(settings):
     assert settings.JSON_UNDERSCOREIZE["no_underscore_before_number"] is True
     assert {"schema", "draftSchema", "answers", "snapshot", "brandTokens", "payload", "context",
             "params", "value"} == set(settings.JSON_UNDERSCOREIZE["ignore_fields"])  # fmt: skip
+    assert settings.JSON_CAMEL_CASE["JSON_UNDERSCOREIZE"] is settings.JSON_UNDERSCOREIZE
     assert settings.USE_TZ and settings.TIME_ZONE == "Asia/Kolkata"
     assert settings.CELERY_TIMEZONE == "Asia/Kolkata"
     assert settings.DEFAULT_AUTO_FIELD == "django.db.models.AutoField"
