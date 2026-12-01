@@ -9,7 +9,7 @@ rupee sign, ``Rs.`` or ``INR`` next to a number) plus I04 (allowance, gross, bas
 lakh). Matching is case-insensitive and word-bounded, on text with zero-width characters removed
 and compatibility forms folded (NFKC), so ``S\\u200balary`` and full-width letters do not slip by.
 
-Beyond the list, and logged as AS-130: plurals of those words, ``lac``/``lacs``, ``rupee(s)``,
+Beyond the list, and logged as AS-147: plurals of those words, ``lac``/``lacs``, ``rupee(s)``,
 dotted ``C.T.C.`` / ``L.P.A.``, a number followed by ``Rs``/``INR`` (``50,000 INR``) and the
 ``50,000/-`` money notation.
 """
