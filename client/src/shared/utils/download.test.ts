@@ -45,6 +45,10 @@ describe("sheet", () => {
     expect(back.headers).toEqual(["A", "B"]);
     expect(back.rows).toEqual([{ A: "x", B: "'=1" }]);
   });
+  it("escapes formula-looking header cells too", async () => {
+    const blob = buildSheetBlob([{ a: "x" }], [{ key: "a", header: "=HYPERLINK(1)" }], "t.csv");
+    expect(await blob.text()).toContain("'=HYPERLINK(1)");
+  });
   it("round-trips an xlsx", async () => {
     const blob = buildSheetBlob([{ n: "Ravi" }], [{ key: "n", header: "Name" }], "t.xlsx");
     const file = new File([await blob.arrayBuffer()], "t.xlsx");

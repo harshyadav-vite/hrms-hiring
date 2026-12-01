@@ -27,6 +27,19 @@ export function cleanParams(params: Record<string, string | undefined | null>): 
   return out;
 }
 
+/** First path segment of an endpoint, e.g. "/applications/export" -> "applications" (the query-key domain). */
+export function listDomain(endpoint: string): string {
+  return endpoint.replace(/^\/+/, "").split("/")[0] ?? "";
+}
+
+/**
+ * Prefix that invalidates every list/relation query of a domain in a company:
+ * `queryClient.invalidateQueries({ queryKey: listKeyPrefix("/applications", "vdtc") })`.
+ */
+export function listKeyPrefix(endpoint: string, company: string | null | undefined): [string, string | null] {
+  return [listDomain(endpoint), company ?? null];
+}
+
 export interface UseListQueryOptions {
   scope?: ListScope;
   /** Defaults to the :company route param. */
@@ -35,8 +48,9 @@ export interface UseListQueryOptions {
 }
 
 /**
- * Cursor-paged list (CONTRACTS section 3). Query key: [endpoint, company, params]. The previous page
- * stays on screen while the next one loads.
+ * Cursor-paged list (CONTRACTS section 3). Query key: [domain, company, "list", endpoint, params] with
+ * domain = first path segment of the endpoint, so a mutation in that domain invalidates it with
+ * invalidateQueries({ queryKey: [domain, company] }). The previous page stays on screen while the next loads.
  */
 export function useListQuery<Row>(
   endpoint: string,
@@ -48,7 +62,7 @@ export function useListQuery<Row>(
   const company = options.company ?? routeCompany;
   const clean = cleanParams(params);
   return useQuery<ListResponse<Row>>({
-    queryKey: [endpoint, scope === "company" ? company : null, clean],
+    queryKey: [listDomain(endpoint), scope === "company" ? (company ?? null) : null, "list", endpoint, clean],
     queryFn: ({ signal }) =>
       api
         .get<ListResponse<Row>>(resolveListPath(endpoint, scope, company), { params: clean, signal })

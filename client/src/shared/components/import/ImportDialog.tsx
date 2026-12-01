@@ -164,6 +164,11 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
     duplicate: preview.filter((r) => r.status === "duplicate").length,
   };
 
+  // Changing which rows are ticked (or loading another file) is a different commit: new key.
+  useEffect(() => {
+    commitKey.current = null;
+  }, [batchId, excluded]);
+
   const doCommit = async () => {
     if (toImport.length === 0 || commit.isPending) return;
     commitKey.current ??= newIdempotencyKey();

@@ -11,7 +11,6 @@ import {
   MoveHorizontal,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { saveBlob } from "@/shared/utils/download";
 import { openPdf, type PdfDoc } from "./pdfEngine";
 import type { ViewerSource } from "./sources";
 import "./viewer.css";
@@ -19,12 +18,16 @@ import "./viewer.css";
 export interface DocumentViewerProps {
   source: ViewerSource;
   title: string;
-  /** Default true. */
+  /** Default true. The Download button also needs `download`; it is never shown without it. */
   allowDownload?: boolean;
-  /** Default: shown when `onPrint` is given. */
+  /** Default true. The Print button also needs `onPrint`; it is never shown without it. */
   allowPrint?: boolean;
+  /** Print through the server print endpoint (logs `document.printed`). */
   onPrint?(): void;
-  /** Called by the Download button (e.g. the server attachment download that logs `document.downloaded`). */
+  /**
+   * Download through the server attachment endpoint (logs `document.downloaded`). The viewer never
+   * saves or prints the bytes it fetched for viewing itself, so access stays decided and logged by the server.
+   */
   download?: () => Promise<void>;
 }
 
@@ -201,29 +204,8 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
     else void el.requestFullscreen?.();
   };
 
-  const doDownload = async () => {
-    if (download) return download();
-    if (file) saveBlob(new Blob([file.data], { type: file.contentType }), file.filename);
-  };
-  const doPrint = () => {
-    if (onPrint) return onPrint();
-    if (!file) return;
-    const url = URL.createObjectURL(new Blob([file.data], { type: file.contentType }));
-    const frame = document.createElement("iframe");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    frame.src = url;
-    frame.onload = () => {
-      frame.contentWindow?.print();
-      setTimeout(() => {
-        frame.remove();
-        URL.revokeObjectURL(url);
-      }, 60_000);
-    };
-    document.body.appendChild(frame);
-  };
-
-  const showDownload = allowDownload && (phase === "ready" || Boolean(download));
-  const showPrint = (allowPrint ?? Boolean(onPrint)) && phase === "ready" && file?.kind !== "other";
+  const showDownload = allowDownload && Boolean(download);
+  const showPrint = allowPrint !== false && Boolean(onPrint) && phase === "ready" && file?.kind !== "other";
   const isPdf = file?.kind === "pdf";
   const canPaginate = isPdf && pages > 1;
   const percent = Math.round(scale * 100);
@@ -257,8 +239,8 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
           </>
         )}
         <div className="dv-spacer" />
-        {showPrint && <Btn label="Print" onClick={doPrint} icon={<Printer size={16} />} text="Print" />}
-        {showDownload && <Btn label="Download" onClick={() => void doDownload()} icon={<Download size={16} />} text="Download" />}
+        {showPrint && <Btn label="Print" onClick={() => onPrint?.()} icon={<Printer size={16} />} text="Print" />}
+        {showDownload && <Btn label="Download" onClick={() => void download?.()} icon={<Download size={16} />} text="Download" />}
         <Btn
           label={full ? "Exit full screen" : "Full screen"}
           pressed={full}

@@ -16,6 +16,8 @@ vi.mock("sonner", () => ({
   toast: { message: (...a: unknown[]) => toastMessage(...a), error: vi.fn(), success: vi.fn() },
 }));
 
+const selectionSize = (sel: Selection) => (sel.mode === "ids" ? sel.ids.length : sel.count);
+
 function action(over: Partial<BulkAction<Applicant>> = {}): BulkAction<Applicant> {
   return {
     id: "reject",
@@ -76,9 +78,12 @@ describe("selection", () => {
   it("two-step select-all sends the filter, not ids", async () => {
     mockList("applications", () => ({ results: makeRows(3), count: 1432, nextCursor: "n1" }));
     const a = action();
-    setup({ bulkActions: [a] }, "/c/vdtc/things?status=applied&search=ra");
+    setup({ bulkActions: [a] }, "/c/vdtc/things?applicants.status=applied");
     const user = userEvent.setup();
     await screen.findByText("Candidate 1");
+    await user.type(screen.getByRole("searchbox"), "ra");
+    await screen.findByRole("list", { name: "Active filters" });
+    await waitFor(() => expect(screen.getByText(/Search:/)).toBeInTheDocument());
     await user.click(screen.getByRole("checkbox", { name: "Select all rows on this page" }));
     expect(screen.getByText("3 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Select all 1,432 matching" }));
@@ -191,6 +196,36 @@ describe("bulk actions", () => {
     expect(within(dialog).getByRole("button", { name: "Working…" })).toBeDisabled();
     release({ succeeded: 2, failed: 0, results: [] });
     expect(await screen.findByRole("dialog", { name: /2 succeeded, 0 failed/ })).toBeInTheDocument();
+  });
+
+  it("reuses the idempotency key when the same selection is retried, but not for a new selection", async () => {
+    mockList("applications", () => ({ results: makeRows(3), count: 3 }));
+    const keys: string[] = [];
+    const run = vi.fn(async (sel: Selection, opts?: { idempotencyKey: string }): Promise<BulkResult> => {
+      keys.push(opts?.idempotencyKey ?? "");
+      if (keys.length < 3) throw new Error("boom");
+      return { succeeded: selectionSize(sel), failed: 0, results: [] };
+    });
+    setup({ bulkActions: [action({ run })] });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select application VDTC-AUD-2026-0001" }));
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Reject" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).toBe(keys[0]);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Reject" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("checkbox", { name: "Select application VDTC-AUD-2026-0002" }));
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[2]).not.toBe(keys[0]);
   });
 
   it("is disabled with a reason rather than hidden, and does not open", async () => {

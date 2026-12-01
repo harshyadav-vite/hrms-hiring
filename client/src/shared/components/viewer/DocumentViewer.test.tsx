@@ -95,6 +95,16 @@ describe("DocumentViewer", () => {
     expect(screen.queryByRole("button", { name: "Print" })).toBeNull();
   });
 
+  it("never offers Download or Print without the server callbacks (no client-side fallbacks)", async () => {
+    const iframe = vi.spyOn(document, "createElement");
+    render(<DocumentViewer source={pdfSource} title="Resume" allowPrint />);
+    await screen.findByLabelText("Current page");
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Print" })).toBeNull();
+    expect(iframe.mock.calls.some(([tag]) => tag === "iframe")).toBe(false);
+    iframe.mockRestore();
+  });
+
   it("shows JPG and PNG inline", async () => {
     const source: ViewerSource = {
       load: async () => ({ data: new ArrayBuffer(4), contentType: "image/png", filename: "id-card.png" }),
@@ -167,5 +177,21 @@ describe("companyDocumentSource", () => {
     expect(out.filename).toBe("Ravi CV.pdf");
     expect(out.data.byteLength).toBe(4);
     await waitFor(() => expect(true).toBe(true));
+  });
+
+  it("encodes the document id in the path", async () => {
+    let seen = "";
+    server.use(
+      http.get("*/api/v1/c/vdtc/documents/:id/view", ({ request }) => {
+        seen = new URL(request.url).pathname;
+        return new HttpResponse(new Uint8Array([1]), { headers: { "Content-Type": "application/pdf" } });
+      }),
+      http.get("*/api/v1/c/vdtc/documents/*", ({ request }) => {
+        seen = new URL(request.url).pathname;
+        return new HttpResponse(new Uint8Array([1]), { headers: { "Content-Type": "application/pdf" } });
+      }),
+    );
+    await companyDocumentSource("vdtc", "a/b?c").load();
+    expect(seen).toBe("/api/v1/c/vdtc/documents/a%2Fb%3Fc/view");
   });
 });

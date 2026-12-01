@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { axeViolations, currentUrl, renderWithProviders } from "@/shared/hooks/testing";
+import { axeViolations, currentUrl, makeQueryClient, renderWithProviders } from "@/shared/hooks/testing";
 import { DataTable } from "./DataTable";
 import { columns, makeRows, mockList, type Applicant } from "./fixtures";
 import type { DataTableProps } from "./types";
@@ -57,7 +57,8 @@ describe("DataTable core", () => {
     expect(list.urls.length).toBe(before); // nothing sent while typing
     await waitFor(() => expect(list.last().searchParams.get("search")).toBe("ravi"));
     expect(list.urls.length).toBe(before + 1); // one request for the whole word
-    expect(currentUrl()).toContain("search=ravi");
+    // the search text is never written to the URL (it may be a name or phone number)
+    expect(currentUrl()).toBe("/c/vdtc/things");
   });
 
   it("changes page size and follows the next cursor", async () => {
@@ -85,11 +86,31 @@ describe("DataTable core", () => {
     expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
     unmount();
 
-    setup({}, "/c/vdtc/things?status=rejected&search=zzz");
+    setup({}, "/c/vdtc/things?applicants.status=rejected");
     expect(await screen.findByText("No applications match your filters")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(currentUrl()).toBe("/c/vdtc/things"));
     expect(await screen.findByText("No applications yet")).toBeInTheDocument();
+  });
+
+  it("refetches when its domain is invalidated with [domain, company]", async () => {
+    const list = mockList("applications", () => ({ results: makeRows(1) }));
+    const qc = makeQueryClient();
+    renderWithProviders(
+      <DataTable<Applicant>
+        id="applicants"
+        endpoint="/applications"
+        columns={columns}
+        getRowId={(r) => r.id}
+        searchPlaceholder="Search applicants"
+        emptyMessage={{ noData: "none", noMatch: "no match" }}
+      />,
+      { queryClient: qc },
+    );
+    await screen.findByText("Candidate 1");
+    const before = list.urls.length;
+    await qc.invalidateQueries({ queryKey: ["applications", "vdtc"] });
+    await waitFor(() => expect(list.urls.length).toBeGreaterThan(before));
   });
 
   it("shows an error with a working Retry", async () => {

@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { api } from "@/api/client";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { resolveListPath, type ListResponse, type ListScope } from "@/shared/hooks/useListQuery";
+import { listDomain, resolveListPath, type ListResponse, type ListScope } from "@/shared/hooks/useListQuery";
 import { formatDate, parseDateInput } from "@/shared/utils/format";
 import { allFilterParamKeys, filterableColumns, paramKeysFor, type FilterValues } from "./filterModel";
 import { ChoiceRow, LabeledInput, LabeledSelect } from "./fields";
@@ -280,7 +280,7 @@ function RelationBox({
   const value: RelationOption[] = ids.map((i) => ({ id: i, label: known[i] ?? labelOf(key, i) ?? i }));
 
   const options = useQuery({
-    queryKey: [def.endpoint, scope === "company" ? (company ?? routeCompany) : null, "relation", term],
+    queryKey: [listDomain(def.endpoint), scope === "company" ? (company ?? routeCompany ?? null) : null, "relation", def.endpoint, term],
     queryFn: () =>
       api
         .get<ListResponse<Record<string, unknown>>>(resolveListPath(def.endpoint, scope, company ?? routeCompany), {

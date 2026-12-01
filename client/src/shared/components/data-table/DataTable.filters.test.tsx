@@ -71,8 +71,10 @@ describe("filters and chips", () => {
     const list = mockList("applications", () => ({ results: makeRows(2) }));
     setup(
       {},
-      "/c/vdtc/things?status=applied,rejected&amount_min=500000&appliedOn_from=2026-11-01&appliedOn_to=2026-11-30&name=ravi&knockout=true&search=kumar&zzz=1",
+      "/c/vdtc/things?applicants.status=applied,rejected&applicants.amount_min=500000&applicants.appliedOn_from=2026-11-01&applicants.appliedOn_to=2026-11-30&applicants.name=ravi&applicants.knockout=true&applicants.zzz=1",
     );
+    await userEvent.type(screen.getByRole("searchbox"), "kumar");
+    await screen.findByText("Search: \u201ckumar\u201d");
     const chips = await screen.findByRole("list", { name: "Active filters" });
     const text = within(chips)
       .getAllByRole("listitem")
@@ -94,7 +96,7 @@ describe("filters and chips", () => {
     expect(list.last().searchParams.get("amount_min")).toBe("500000");
 
     await userEvent.click(screen.getByRole("button", { name: "Remove filter Status: Applied" }));
-    await waitFor(() => expect(currentUrl()).toContain("status=rejected"));
+    await waitFor(() => expect(currentUrl()).toContain("applicants.status=rejected"));
     expect(currentUrl()).not.toContain("status=applied");
     await userEvent.click(
       screen.getByRole("button", { name: "Remove filter Applied on: 01-11-2026 to 30-11-2026" }),
@@ -160,7 +162,7 @@ describe("filters and chips", () => {
     await waitFor(() => expect(searches).toContain("au"));
     await user.click(await screen.findByRole("option", { name: "Audit" }));
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(currentUrl()).toContain("department=d1"));
+    await waitFor(() => expect(currentUrl()).toContain("applicants.department=d1"));
     expect(await screen.findByText("Department: Audit")).toBeInTheDocument();
     expect(searches).toContain("au");
   });
@@ -240,10 +242,12 @@ describe("export", () => {
     );
     setup(
       { exportScreen: "Applicants", fixedParams: { job: "j-1" }, defaultSort: "-appliedOn" },
-      "/c/vdtc/things?status=applied&search=ra&cursor=zz&pageSize=100",
+      "/c/vdtc/things?applicants.status=applied&applicants.cursor=zz&applicants.pageSize=100",
     );
     const user = userEvent.setup();
     await screen.findByText("Candidate 1");
+    await user.type(screen.getByRole("searchbox"), "ra");
+    await screen.findByText(/Search:/);
     await user.click(screen.getByRole("button", { name: "Export" }));
     await user.click(await screen.findByRole("menuitem", { name: /Excel/ }));
     await waitFor(() => expect(saveBlob).toHaveBeenCalled());

@@ -89,6 +89,8 @@ describe("PrintLayout", () => {
     expect(screen.getByText("Printed by Ravi Kumar on 30-11-2026 02:30 PM · Confidential")).toBeInTheDocument();
     expect(container.querySelectorAll(".print-page")).toHaveLength(2);
     expect(container.querySelector("footer.print-footer")).not.toBeNull();
+    // it nests inside the app shell's <main>, so it must not add another one
+    expect(container.querySelector("main")).toBeNull();
   });
 
   it("builds the footer text from the formatters", () => {

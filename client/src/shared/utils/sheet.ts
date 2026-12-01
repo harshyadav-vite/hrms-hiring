@@ -28,7 +28,7 @@ export function escapeCell(value: unknown): unknown {
 
 function toAoa(rows: SheetRow[], columns: SheetColumn[]): unknown[][] {
   return [
-    columns.map((c) => c.header),
+    columns.map((c) => escapeCell(c.header)),
     ...rows.map((r) => columns.map((c) => escapeCell(r[c.key] ?? ""))),
   ];
 }

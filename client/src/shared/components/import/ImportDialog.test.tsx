@@ -199,6 +199,59 @@ describe("ImportDialog", () => {
     expect(seen.commit[0]?.rowIndexes).toEqual([1]);
   });
 
+  it("reuses the commit idempotency key on retry, and uses a new one when the ticked rows change", async () => {
+    const seen = mockServer({
+      headers: ["Name", "Code"],
+      rows: [
+        { Name: "A", Code: "A1" },
+        { Name: "B", Code: "B1" },
+      ],
+    });
+    const keys: Array<string | null> = [];
+    server.use(
+      http.post("*/api/v1/c/vdtc/imports/departments/commit", ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        if (keys.length === 1) return HttpResponse.json({ code: "INTERNAL_ERROR", title: "x" }, { status: 500 });
+        return HttpResponse.json({ created: 1, skippedDuplicate: 0, failed: 0, rows: [] });
+      }),
+    );
+    open();
+    await upload(csv());
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Import 2 valid rows" }));
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await user.click(await screen.findByRole("button", { name: "Import 2 valid rows" }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).toBe(keys[0]);
+    expect(seen.commit).toHaveLength(0);
+  });
+
+  it("uses a new commit key after the ticked rows change", async () => {
+    mockServer({
+      headers: ["Name", "Code"],
+      rows: [
+        { Name: "A", Code: "A1" },
+        { Name: "B", Code: "B1" },
+      ],
+    });
+    const keys: Array<string | null> = [];
+    server.use(
+      http.post("*/api/v1/c/vdtc/imports/departments/commit", ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        return HttpResponse.json({ code: "INTERNAL_ERROR", title: "x" }, { status: 500 });
+      }),
+    );
+    open();
+    await upload(csv());
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Import 2 valid rows" }));
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await user.click(await screen.findByRole("checkbox", { name: "Import row 3" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 valid row" }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
   it("reports duplicates when the same file is committed again", async () => {
     mockServer({
       headers: ["Name", "Code"],

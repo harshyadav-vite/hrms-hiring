@@ -15,7 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { useListQuery } from "@/shared/hooks/useListQuery";
+import { listKeyPrefix, useListQuery } from "@/shared/hooks/useListQuery";
 import { useRowSelection } from "@/shared/hooks/useRowSelection";
 import { useUrlFilters } from "@/shared/hooks/useUrlFilters";
 import { cn } from "@/shared/utils/cn";
@@ -85,18 +85,15 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   const routeCompany = useParams().company;
 
   // ---- search: local text, pushed to the URL 300 ms after typing stops ----
-  const [searchText, setSearchText] = useState(url.search);
+  const [searchText, setSearchText] = useState("");
   const debouncedSearch = useDebounce(searchText, 300);
   const latest = useRef({ search: url.search, setSearch: url.setSearch });
   latest.current = { search: url.search, setSearch: url.setSearch };
   useEffect(() => {
-    // Only react to the typed value, never to URL changes (back/forward is handled below).
+    // The search text is component state (never in the URL): apply it once typing pauses.
     const next = debouncedSearch.trim();
     if (next !== latest.current.search) latest.current.setSearch(next);
   }, [debouncedSearch]);
-  useEffect(() => {
-    setSearchText((cur) => (cur.trim() === url.search ? cur : url.search));
-  }, [url.search]);
 
   // `/` focuses the search box (D13) unless the user is typing somewhere.
   useEffect(() => {
@@ -342,7 +339,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
           onClear={sel.clear}
           onResult={(r, action) => {
             setResult({ result: r, label: action.label });
-            void queryClient.invalidateQueries({ queryKey: [endpoint] });
+            void queryClient.invalidateQueries({ queryKey: listKeyPrefix(endpoint, scope === "company" ? (company ?? routeCompany) : null) });
             sel.clear();
           }}
         />

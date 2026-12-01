@@ -3,9 +3,9 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { server } from "@/test/msw";
 import { useDebounce } from "./useDebounce";
-import { useListQuery } from "./useListQuery";
+import { listDomain, listKeyPrefix, useListQuery } from "./useListQuery";
 import { useUrlFilters } from "./useUrlFilters";
-import { currentUrl, Providers } from "./testing";
+import { currentUrl, makeQueryClient, Providers } from "./testing";
 
 function wrapperFor(route: string) {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -35,19 +35,21 @@ describe("useDebounce", () => {
 describe("useUrlFilters", () => {
   it("reads state from the query string", () => {
     const { result } = renderHook(() => useUrlFilters("jobs", { defaultSort: "-createdAt" }), {
-      wrapper: wrapperFor("/c/vdtc/things?search=ravi&status=open,paused&createdAt_from=2026-11-01&sort=name&pageSize=100&cursor=abc"),
+      wrapper: wrapperFor(
+        "/c/vdtc/things?search=ravi&jobs.status=open,paused&jobs.createdAt_from=2026-11-01&jobs.sort=name&jobs.pageSize=100&jobs.cursor=abc&other.status=x",
+      ),
     });
-    expect(result.current.search).toBe("ravi");
+    // search is never read from the URL; other grids' names and unprefixed names are ignored
+    expect(result.current.search).toBe("");
     expect(result.current.filters).toEqual({ status: "open,paused", createdAt_from: "2026-11-01" });
     expect(result.current.sort).toBe("name");
     expect(result.current.pageSize).toBe(100);
     expect(result.current.cursor).toBe("abc");
-    expect(result.current.activeCount).toBe(3);
+    expect(result.current.activeCount).toBe(2);
     expect(result.current.params).toEqual({
       status: "open,paused",
       createdAt_from: "2026-11-01",
       pageSize: "100",
-      search: "ravi",
       sort: "name",
       cursor: "abc",
     });
@@ -55,7 +57,7 @@ describe("useUrlFilters", () => {
 
   it("falls back to defaults and rejects an unknown page size", () => {
     const { result } = renderHook(() => useUrlFilters("jobs", { defaultSort: "-createdAt" }), {
-      wrapper: wrapperFor("/c/vdtc/things?pageSize=7"),
+      wrapper: wrapperFor("/c/vdtc/things?jobs.pageSize=7"),
     });
     expect(result.current.sort).toBe("-createdAt");
     expect(result.current.pageSize).toBe(50);
@@ -63,18 +65,22 @@ describe("useUrlFilters", () => {
 
   it("writes filters, resets the cursor and clears everything", () => {
     const { result } = renderHook(() => useUrlFilters("jobs"), {
-      wrapper: wrapperFor("/c/vdtc/things?cursor=abc&sort=name"),
+      wrapper: wrapperFor("/c/vdtc/things?jobs.cursor=abc&jobs.sort=name"),
     });
     act(() => result.current.setFilter("status", "open"));
-    expect(currentUrl()).toBe("/c/vdtc/things?sort=name&status=open");
+    expect(currentUrl()).toBe("/c/vdtc/things?jobs.sort=name&jobs.status=open");
+    // the search text is state only: it is applied to the request but never written to the URL
     act(() => result.current.setSearch("rav"));
-    expect(currentUrl()).toContain("search=rav");
+    expect(result.current.search).toBe("rav");
+    expect(result.current.params.search).toBe("rav");
+    expect(currentUrl()).not.toContain("rav");
     act(() => result.current.setFilterMany({ createdAt_from: "2026-11-01", createdAt_to: "2026-11-30" }));
-    expect(currentUrl()).toContain("createdAt_to=2026-11-30");
+    expect(currentUrl()).toContain("jobs.createdAt_to=2026-11-30");
     act(() => result.current.setFilter("status", null));
-    expect(currentUrl()).not.toContain("status=");
+    expect(currentUrl()).not.toContain("jobs.status=");
     act(() => result.current.clearAll());
-    expect(currentUrl()).toBe("/c/vdtc/things?sort=name");
+    expect(currentUrl()).toBe("/c/vdtc/things?jobs.sort=name");
+    expect(result.current.search).toBe("");
   });
 
   it("omits the default sort and page size from the URL", () => {
@@ -82,10 +88,10 @@ describe("useUrlFilters", () => {
       wrapper: wrapperFor("/c/vdtc/things"),
     });
     act(() => result.current.setSort("name"));
-    expect(currentUrl()).toBe("/c/vdtc/things?sort=name");
+    expect(currentUrl()).toBe("/c/vdtc/things?jobs.sort=name");
     act(() => result.current.setSort("-createdAt"));
     act(() => result.current.setPageSize(250));
-    expect(currentUrl()).toBe("/c/vdtc/things?pageSize=250");
+    expect(currentUrl()).toBe("/c/vdtc/things?jobs.pageSize=250");
     act(() => result.current.setPageSize(50));
     expect(currentUrl()).toBe("/c/vdtc/things");
   });
@@ -93,9 +99,28 @@ describe("useUrlFilters", () => {
   it("keeps the cursor when only the cursor changes", () => {
     const { result } = renderHook(() => useUrlFilters("jobs"), { wrapper: wrapperFor("/c/vdtc/things") });
     act(() => result.current.setCursor("next1"));
-    expect(currentUrl()).toBe("/c/vdtc/things?cursor=next1");
+    expect(currentUrl()).toBe("/c/vdtc/things?jobs.cursor=next1");
     act(() => result.current.setCursor(null));
     expect(currentUrl()).toBe("/c/vdtc/things");
+  });
+});
+
+describe("useUrlFilters with two grids on one route", () => {
+  it("keeps each grid's state under its own id prefix", () => {
+    const { result } = renderHook(() => ({ a: useUrlFilters("alpha"), b: useUrlFilters("beta") }), {
+      wrapper: wrapperFor("/c/vdtc/things?alpha.status=open&beta.status=closed&beta.sort=name"),
+    });
+    expect(result.current.a.filters).toEqual({ status: "open" });
+    expect(result.current.b.filters).toEqual({ status: "closed" });
+    expect(result.current.a.sort).toBe("");
+    expect(result.current.b.sort).toBe("name");
+    act(() => result.current.a.setFilter("status", "paused"));
+    expect(currentUrl()).toContain("alpha.status=paused");
+    expect(currentUrl()).toContain("beta.status=closed");
+    act(() => result.current.b.clearAll());
+    expect(currentUrl()).toContain("alpha.status=paused");
+    expect(currentUrl()).not.toContain("beta.status");
+    expect(currentUrl()).toContain("beta.sort=name");
   });
 });
 
@@ -131,5 +156,30 @@ describe("useListQuery", () => {
       wrapper: wrapperFor("/c/vdtc/things"),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
+});
+
+describe("list query keys", () => {
+  it("uses [domain, company, list, endpoint, params]", async () => {
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications", () =>
+        HttpResponse.json({ results: [], nextCursor: null, prevCursor: null, count: 0 }),
+      ),
+    );
+    const qc = makeQueryClient();
+    const { result } = renderHook(() => useListQuery("/applications", { pageSize: "50" }), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Providers route="/c/vdtc/things" queryClient={qc}>
+          {children}
+        </Providers>
+      ),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(qc.getQueryCache().getAll().map((q) => q.queryKey)).toEqual([
+      ["applications", "vdtc", "list", "/applications", { pageSize: "50" }],
+    ]);
+    expect(listDomain("/applications/export")).toBe("applications");
+    expect(listDomain("masters/departments")).toBe("masters");
+    expect(listKeyPrefix("/jobs", "vdtc")).toEqual(["jobs", "vdtc"]);
   });
 });

@@ -1,5 +1,5 @@
 import Tooltip from "@mui/material/Tooltip";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { newIdempotencyKey } from "@/api/client";
 import { toastApiError } from "@/api/errors";
 import { formatNumber } from "@/shared/utils/format";
@@ -32,6 +32,10 @@ export function BulkActionBar<Row>({ selection, rows, actions, company, onClear,
   // One key per user intent: reused if the same action is retried after a failure.
   const keyRef = useRef<{ actionId: string; key: string } | null>(null);
   const inFlight = useRef(false);
+  // A different selection is a different intent: never reuse the previous selection's key.
+  useEffect(() => {
+    keyRef.current = null;
+  }, [selection]);
 
   const reasonFor = (a: BulkAction<Row>): string | null => a.disabledReason?.(rows) ?? null;
 

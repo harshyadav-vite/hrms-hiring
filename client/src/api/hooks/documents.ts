@@ -21,7 +21,7 @@ function toLoaded(res: { data: ArrayBuffer; headers: Record<string, unknown> }, 
 
 /** Inline view of a staff document as bytes (the viewer renders them; records `document.viewed`). */
 export async function fetchCompanyDocument(company: string, documentId: string): Promise<LoadedDocument> {
-  const res = await api.get<ArrayBuffer>(cpath(company, `/documents/${documentId}/view`), { responseType: "arraybuffer" });
+  const res = await api.get<ArrayBuffer>(cpath(company, `/documents/${encodeURIComponent(documentId)}/view`), { responseType: "arraybuffer" });
   return toLoaded(res, "document");
 }
 
@@ -33,11 +33,11 @@ export async function fetchPath(path: string): Promise<LoadedDocument> {
 
 /** Attachment download (records `document.downloaded`). */
 export async function downloadCompanyDocument(company: string, documentId: string): Promise<void> {
-  const res = await api.get<Blob>(cpath(company, `/documents/${documentId}/download`), { responseType: "blob" });
+  const res = await api.get<Blob>(cpath(company, `/documents/${encodeURIComponent(documentId)}/download`), { responseType: "blob" });
   saveResponse(res, "document");
 }
 
 /** Tell the server a print happened (records `document.printed`). */
 export async function markDocumentPrinted(company: string, documentId: string): Promise<void> {
-  await api.post(cpath(company, `/documents/${documentId}/printed`), {});
+  await api.post(cpath(company, `/documents/${encodeURIComponent(documentId)}/printed`), {});
 }
