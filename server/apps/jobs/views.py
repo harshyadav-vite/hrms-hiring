@@ -7,6 +7,8 @@
 * ``GET jobs/people`` active members for the pickers: ``jobs.create``
 * ``GET jobs/<id>`` the ``JobDetail`` of the builder: ``jobs.view`` on the job, or a panel seat
 * ``PATCH jobs/<id>`` tab 1 fields, autosave (``expectedUpdatedAt``): ``jobs.create`` on the job
+* ``POST jobs/<id>/clone`` a new draft copy (F08): ``jobs.create`` on the job
+* ``GET jobs/<id>/qr/png`` and ``/qr/svg`` the QR code of the public link (F14): ``jobs.view``
 * ``PUT jobs/<id>/panel`` panel, score scale, rounds: ``jobs.create`` on the job
 * ``PATCH jobs/<id>/settings`` default sender, visibility, one application per email, message
 
@@ -17,20 +19,29 @@ is 404.
 
 from __future__ import annotations
 
+from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.jobs import selectors
+from apps.jobs.scoping import get_job_for
 from apps.jobs.serializers import (
+    ActionSerializer,
+    BulkJobsSerializer,
     JobCreateSerializer,
     JobDetailsSerializer,
     JobPanelSerializer,
     JobSettingsSerializer,
     changes_of,
 )
+from apps.jobs.services.clone_job import clone_job
 from apps.jobs.services.create_job import create_job
+from apps.jobs.services.qr import render_qr
+from apps.jobs.services.review_actions import bulk_row, run_action
 from apps.jobs.services.set_panel import set_panel, set_settings
 from apps.jobs.services.update_job import update_job
+from core.bulk import ASYNC_THRESHOLD, Rejected, resolve_selection, run_bulk
+from core.errors import ValidationFailed
 from core.exporter import ExportColumn, ListExportView
 from core.filters import apply_filters
 from core.pagination import paginate
@@ -150,6 +161,140 @@ class JobSettingsView(CompanyAPIView):
             request=request,
         )
         return detail_response(request.ctx, job.pk)
+
+
+class JobReviewsView(CompanyAPIView):
+    """The review trail of a post (submitted, approved, sent back, published ...)."""
+
+    def get_permissions(self):
+        return [IsAuthenticated()]
+
+    def get(self, request, company, id):
+        job = selectors.get_job_for_view(request.ctx, id)
+        return Response({"results": selectors.review_trail(job)})
+
+
+class JobActionView(CompanyAPIView):
+    """Base of the state actions: the key is checked on the job by ``run_action``."""
+
+    action: str = ""
+    permission_classes = [*CompanyAPIView.permission_classes]
+
+    def post(self, request, company, id):
+        data = ActionSerializer(data=request.data or {})
+        data.is_valid(raise_exception=True)
+        job = run_action(
+            request.ctx,
+            id,
+            self.action,
+            comment=data.validated_data.get("comment", ""),
+            closing_date=data.validated_data.get("closing_date"),
+            request=request,
+        )
+        return detail_response(request.ctx, job.pk)
+
+
+def _action_view(name: str, action: str, key: str) -> type[JobActionView]:
+    cls = type(
+        name,
+        (JobActionView,),
+        {
+            "action": action,
+            "permission_classes": [*CompanyAPIView.permission_classes, require_permission(key)],
+            "__doc__": f"POST jobs/<id>/{action.replace('_', '-')}: needs ``{key}`` on the job.",
+        },
+    )
+    return cls
+
+
+SubmitReviewView = _action_view("SubmitReviewView", "submit_review", "jobs.submit_review")
+ApproveView = _action_view("ApproveView", "approve", "jobs.approve")
+SendBackView = _action_view("SendBackView", "send_back", "jobs.approve")
+PublishView = _action_view("PublishView", "publish", "jobs.publish")
+PauseView = _action_view("PauseView", "pause", "jobs.publish")
+ResumeView = _action_view("ResumeView", "resume", "jobs.publish")
+CloseView = _action_view("CloseView", "close", "jobs.publish")
+ReopenView = _action_view("ReopenView", "reopen", "jobs.publish")
+ArchiveView = _action_view("ArchiveView", "archive", "jobs.publish")
+
+
+class JobCloneView(CompanyAPIView):
+    """POST jobs/<id>/clone (F08): a new draft with the details, panel, scoring and settings, and
+    whatever the clone hooks copy. No requisition, no dates."""
+
+    permission_classes = [*CompanyAPIView.permission_classes, CanCreate]
+
+    def post(self, request, company, id):
+        job = clone_job(request.ctx, id, request=request)
+        return detail_response(request.ctx, job.pk, status=201)
+
+
+class JobQrView(CompanyAPIView):
+    """GET jobs/<id>/qr/png and jobs/<id>/qr/svg: the QR code of the public link (F14)."""
+
+    fmt: str = "png"
+    permission_classes = [*CompanyAPIView.permission_classes, CanView]
+    content_types = {"png": "image/png", "svg": "image/svg+xml"}
+
+    def get(self, request, company, id):
+        job = get_job_for(request.ctx, id, need="jobs.view")
+        try:
+            scale = int(request.query_params.get("scale", 10))
+        except ValueError:
+            raise ValidationFailed(
+                "Scale must be a whole number.", field_errors={"scale": ["Enter a whole number."]}
+            ) from None
+        body = render_qr(job, self.fmt, scale=scale)
+        response = HttpResponse(body, content_type=self.content_types[self.fmt])
+        response["Content-Disposition"] = f'attachment; filename="{job.slug}-qr.{self.fmt}"'
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class JobQrPngView(JobQrView):
+    fmt = "png"
+
+
+class JobQrSvgView(JobQrView):
+    fmt = "svg"
+
+
+class BulkJobActionView(CompanyAPIView):
+    """POST jobs/bulk/close and jobs/bulk/pause: ``{ids}`` or ``{filter}``; HR admin only."""
+
+    action: str = ""
+    event: str = ""
+    permission_classes = [*CompanyAPIView.permission_classes, require_permission("jobs.publish")]
+
+    def post(self, request, company):
+        body = BulkJobsSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        ctx = request.ctx
+        selection = resolve_selection(
+            {k: body.validated_data[k] for k in ("ids", "filter") if k in body.validated_data},
+            queryset=selectors.listed_jobs(ctx),
+            spec=selectors.list_filter_spec(),
+        )
+        if len([s for s in selection if not isinstance(s, Rejected)]) > ASYNC_THRESHOLD:
+            raise ValidationFailed(
+                f"Select at most {ASYNC_THRESHOLD} job posts at a time.", code="TOO_MANY_ROWS"
+            )
+        action = self.action
+
+        def row(job_id, row_ctx):
+            bulk_row(job_id, row_ctx, action=action, request=request)
+
+        return Response(run_bulk(selection, row, ctx, self.event, request=request))
+
+
+class BulkCloseView(BulkJobActionView):
+    action, event = "close", "jobs.job.bulk_closed"
+
+
+class BulkPauseView(BulkJobActionView):
+    action, event = "pause", "jobs.job.bulk_paused"
 
 
 class JobsExport(ListExportView):
