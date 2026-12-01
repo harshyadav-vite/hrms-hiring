@@ -121,6 +121,7 @@ export function FileControl({
 
   return (
     <div className="flex flex-col gap-2">
+      {/* eslint-disable-next-line jsx-a11y/control-has-associated-label -- hidden; the visible button below carries the label */}
       <input
         ref={inputRef}
         type="file"

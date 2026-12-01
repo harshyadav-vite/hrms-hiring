@@ -25,7 +25,7 @@ function deferred<T>() {
 }
 
 const okUploader = () =>
-  vi.fn(async (file: File, _q: Question): Promise<FileRef> => ({
+  vi.fn<(file: File, q: Question) => Promise<FileRef>>(async (file) => ({
     uploadId: `up-${file.name}`,
     filename: file.name,
     sizeBytes: file.size,
