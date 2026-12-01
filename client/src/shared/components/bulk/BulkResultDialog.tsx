@@ -48,7 +48,7 @@ export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Pro
 
   return (
     <Dialog open disableAutoFocus onClose={onClose} aria-labelledby={titleId} aria-describedby={descId} maxWidth="sm" fullWidth slotProps={{ paper: { className: "dt-theme" } }}>
-      <DialogTitle component="div" sx={{ fontSize: 16, pb: 0.5 }}>
+      <DialogTitle component="div" id={`${titleId}-wrap`} sx={{ fontSize: 16, pb: 0.5 }}>
         <h2 id={titleId} ref={focusTitle} tabIndex={-1} style={{ margin: 0, fontSize: "inherit", outline: "none" }}>
           {actionLabel}: {summary}
         </h2>
