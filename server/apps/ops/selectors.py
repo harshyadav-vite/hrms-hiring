@@ -8,6 +8,7 @@ with Redis down). Each probe is a separate function so tests can replace one.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -279,4 +280,34 @@ def health_snapshot() -> dict:
         "backup": _safe(probe_backup, "backup"),
         "libreoffice": {"status": "ok" if check_libreoffice() else "missing"},
         "disk": _safe(probe_disk, "disk"),
+    }
+
+
+# --- event log viewer ---
+
+
+def event_payload(event) -> dict:
+    """One event for the viewer. The payload is redacted again here (defence in depth): the writer
+    already redacts, but a row written by another path must never leak a secret on this screen."""
+    from core.events import describe
+
+    company = event.company
+    return {
+        "id": str(event.id),
+        "occurred_at": iso(event.occurred_at),
+        "company_id": str(event.company_id) if event.company_id else None,
+        "company_code": company.code if company is not None else None,
+        "actor_id": str(event.actor_id) if event.actor_id else None,
+        "actor_label": event.actor_label,
+        "event_type": event.event_type,
+        "summary": describe(event),
+        "subject_type": event.subject_type,
+        "subject_id": str(event.subject_id) if event.subject_id else None,
+        "source": event.source,
+        "is_privileged": event.is_privileged,
+        "ip": event.ip,
+        "request_id": event.request_id,
+        # A JSON string, not an object: the response renderer camel-cases object keys and the
+        # viewer must show the keys exactly as stored.
+        "payload_json": json.dumps(redact(event.payload or {}), default=str, sort_keys=True),
     }

@@ -18,6 +18,8 @@ global_urlpatterns: list = [
         name="ops:failed-job-resolve",
     ),
     path("admin/backups", views.BackupListView.as_view(), name="ops:backups"),
+    path("admin/events", views.EventListView.as_view(), name="ops:events"),
+    path("admin/events/export", views.EventExportView.as_view(), name="ops:events-export"),
 ]  # mounted at /api/v1/
 public_urlpatterns: list = []  # mounted at /api/v1/public/
 dev_urlpatterns: list = []  # mounted at /api/v1/dev/ (dev and e2e only)
