@@ -24,7 +24,7 @@ export interface BuilderState {
 }
 
 export interface BuilderActions {
-  select(selection: Selection): void;
+  select(selection: Selection, opts?: { focus?: boolean }): void;
   addSection(afterSectionId?: string): Result<{ section: Section }>;
   duplicateSection(id: string): Result<{ section: Section }>;
   deleteSection(id: string): Result<{ deleted: ops.DeletedSection }>;
@@ -169,7 +169,11 @@ export function createBuilderStore(options: CreateBuilderStoreOptions): BuilderS
       focusRequest: null,
       notice: null,
 
-      select: (selection) => set({ selection }),
+      select: (selection, opts) =>
+        set({
+          selection,
+          ...(opts?.focus && selection ? { focusRequest: { id: selection.id, n: ++focusCounter } } : {}),
+        }),
 
       addSection: (afterId) => {
         const res = ops.addSection(get().schema, afterId);
