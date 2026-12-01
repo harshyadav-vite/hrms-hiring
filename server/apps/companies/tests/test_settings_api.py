@@ -54,6 +54,24 @@ def test_seed_twice_is_two_companies_and_edits_survive():
     assert "https://www.vite.co.in" in vite.allowed_origins
 
 
+def test_seed_gives_every_company_the_employment_types_and_adds_nothing_on_rerun():
+    services = pytest.importorskip("apps.masters.services")  # U09; skipped until it has merged
+    if not hasattr(services, "seed_employment_types"):
+        pytest.skip("U09 seed_employment_types is not available yet")
+    from apps.masters.models import EmploymentType
+
+    call_command("seed_companies")
+    expected = {"Full-time", "Part-time", "Contract", "Internship", "Articleship", "Trainee"}
+    for company in Company.objects.all():
+        assert (
+            set(EmploymentType.objects.filter(company=company).values_list("name", flat=True))
+            == expected
+        )
+    before = EmploymentType.objects.count()
+    call_command("seed_companies")  # runs twice
+    assert EmploymentType.objects.count() == before == 12
+
+
 # --- settings ---
 
 

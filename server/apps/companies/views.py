@@ -129,12 +129,13 @@ SENDER_SPEC = FilterSpec(
     fields={"status": EnumFilter("status", choices=("active", "inactive"))},
     search=["from_name", "from_email"],
     sort={
+        "isDefault": "is_default",
         "fromName": "from_name",
         "fromEmail": "from_email",
         "lastTestedAt": "last_tested_at",
         "createdAt": "created_at",
     },
-    default_sort="-is_default,from_name",
+    default_sort="-isDefault,fromName",
 )
 
 
