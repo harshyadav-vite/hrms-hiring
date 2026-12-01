@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+# Client bundle (Vite) served by nginx, which also terminates TLS and proxies /api.
+# Build context is the repository root:  docker build -f docker/Dockerfile.client .
+# node:26-alpine, digest checked 01-12-2026
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
+WORKDIR /app/client
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+COPY client/ ./
+COPY shared/ /app/shared/
+# The client calls the relative base "/api/v1": nothing is baked in, so no VITE_* secret exists.
+RUN npm run build
+
+# nginx:1.28-alpine, digest checked 01-12-2026
+FROM nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+RUN rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets /var/www/certbot
+COPY docker/nginx.conf /etc/nginx/conf.d/hrms.conf
+COPY docker/nginx-security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY --from=build /app/client/dist /usr/share/nginx/html
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/nginx-health >/dev/null || exit 1
