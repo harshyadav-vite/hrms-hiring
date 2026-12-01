@@ -82,11 +82,13 @@ def test_creates_an_application_at_applied_with_number_and_move(job, version, sc
 
 
 def test_numbers_count_per_company_department_and_year(job, version, sctx, freeze_ist):
-    freeze_ist("30-11-2026 10:00")
+    # Past dates only: uuid7 never steps back, so freezing in the future would push every later id
+    # in the test run ahead of the real clock.
+    freeze_ist("31-12-2025 10:00")
+    assert submit(job, version, sctx).number == "VDTC-AUD-2025-0001"
+    assert submit(job, version, sctx).number == "VDTC-AUD-2025-0002"
+    freeze_ist("02-01-2026 10:00")
     assert submit(job, version, sctx).number == "VDTC-AUD-2026-0001"
-    assert submit(job, version, sctx).number == "VDTC-AUD-2026-0002"
-    freeze_ist("02-01-2027 10:00")
-    assert submit(job, version, sctx).number == "VDTC-AUD-2027-0001"
 
 
 def test_compensation_is_encrypted_and_plain_answers_are_plain(job, version, sctx):
