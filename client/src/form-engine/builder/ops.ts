@@ -107,35 +107,20 @@ export function addSection(schema: FormSchema, afterSectionId?: string): Result<
   return { ok: true, schema: { ...schema, sections }, section };
 }
 
-/** Copy a section: new ids for the section, its questions and their options; inner conditions re-pointed. */
-function cloneSection(source: Section, taken: Set<string>): Section {
-  const questionIds = new Map<string, string>();
-  const sectionId = newId("s", taken);
-  taken.add(sectionId);
-  for (const q of source.items) {
-    const id = newId("q", taken);
-    taken.add(id);
-    questionIds.set(q.id, id);
-  }
-  const remap = (group: ConditionGroup | null | undefined): ConditionGroup | null | undefined =>
-    group
-      ? { all: group.all.map((c) => ({ ...c, questionId: questionIds.get(c.questionId) ?? c.questionId })) }
-      : group;
-  return {
-    ...source,
-    id: sectionId,
-    title: source.title ? `${source.title} (copy)` : source.title,
-    ...(source.conditions !== undefined ? { conditions: remap(source.conditions) ?? null } : {}),
-    items: source.items.map((q) => cloneQuestionWith(q, questionIds.get(q.id) ?? newId("q", taken), taken, remap)),
-  };
+type OptionMap = Map<string, string>;
+interface CloneMaps {
+  questions: Map<string, string>;
+  options: OptionMap;
 }
 
-function cloneQuestionWith(
-  q: Question,
-  id: string,
-  taken: Set<string>,
-  remap: (g: ConditionGroup | null | undefined) => ConditionGroup | null | undefined,
-): Question {
+function mapValue(value: Condition["value"], optionIds: OptionMap): Condition["value"] {
+  if (typeof value === "string") return optionIds.get(value) ?? value;
+  if (Array.isArray(value)) return value.map((v) => optionIds.get(v) ?? v);
+  return value;
+}
+
+/** Copy of `q` with id `id`: fresh option ids (recorded in `maps`), knockout value re-pointed. */
+function cloneQuestionWith(q: Question, id: string, taken: Set<string>, maps: CloneMaps): Question {
   const copy: Question = { ...q, id };
   delete copy.system;
   delete copy.locked;
@@ -143,21 +128,63 @@ function cloneQuestionWith(
     copy.options = q.options.map((o) => {
       const oid = newId("o", taken);
       taken.add(oid);
+      maps.options.set(o.id, oid);
       return { ...o, id: oid };
     });
   }
-  if (q.validation) copy.validation = { ...q.validation, ...(q.validation.accept ? { accept: [...q.validation.accept] } : {}) };
-  if (q.conditions !== undefined) copy.conditions = remap(q.conditions) ?? null;
-  if (q.knockout) copy.knockout = { ...q.knockout };
+  if (q.validation) {
+    copy.validation = {
+      ...q.validation,
+      ...(q.validation.accept ? { accept: [...q.validation.accept] } : {}),
+    };
+  }
+  if (q.knockout) {
+    copy.knockout = { ...q.knockout };
+    if (q.knockout.value !== undefined) copy.knockout.value = mapValue(q.knockout.value, maps.options);
+  }
   return copy;
+}
+
+function remapGroup(group: ConditionGroup | null | undefined, maps: CloneMaps): ConditionGroup | null | undefined {
+  if (!group) return group;
+  return {
+    all: group.all.map((c) => {
+      const questionId = maps.questions.get(c.questionId);
+      if (questionId === undefined) return { ...c };
+      const next: Condition = { ...c, questionId };
+      if (c.value !== undefined) next.value = mapValue(c.value, maps.options);
+      return next;
+    }),
+  };
+}
+
+/** Copy a section: new ids for the section, its questions and options; conditions inside it re-pointed. */
+function cloneSection(source: Section, taken: Set<string>): Section {
+  const maps: CloneMaps = { questions: new Map(), options: new Map() };
+  const sectionId = newId("s", taken);
+  taken.add(sectionId);
+  const items = source.items.map((q) => {
+    const id = newId("q", taken);
+    taken.add(id);
+    maps.questions.set(q.id, id);
+    return cloneQuestionWith(q, id, taken, maps);
+  });
+  // second pass: a condition can point at an earlier question of the same section
+  const rebuilt = items.map((copy, i) => {
+    const original = source.items[i];
+    if (original?.conditions === undefined) return copy;
+    return { ...copy, conditions: remapGroup(original.conditions, maps) ?? null };
+  });
+  const out: Section = { ...source, id: sectionId, items: rebuilt };
+  if (source.title) out.title = `${source.title} (copy)`;
+  if (source.conditions !== undefined) out.conditions = remapGroup(source.conditions, maps) ?? null;
+  return out;
 }
 
 export function duplicateSection(schema: FormSchema, id: string): Result<{ section: Section }> {
   const found = findSection(schema, id);
   if (!found) return refuse("That section no longer exists.");
   if (isLockedSection(schema, found.section)) return refuse("The default block cannot be duplicated.");
-  // A question's option values in conditions refer to the option ids of the original; the copy's own
-  // conditions that point at its own options are re-pointed below by label position.
   const section = cloneSection(found.section, allIds(schema));
   const sections = [...schema.sections];
   sections.splice(found.index + 1, 0, section);
@@ -251,7 +278,8 @@ export function duplicateQuestion(schema: FormSchema, id: string): Result<{ ques
   const taken = allIds(schema);
   const copyId = newId("q", taken);
   taken.add(copyId);
-  const question = cloneQuestionWith(found.question, copyId, taken, (g) => g);
+  const question = cloneQuestionWith(found.question, copyId, taken, { questions: new Map(), options: new Map() });
+  if (found.question.conditions !== undefined) question.conditions = found.question.conditions;
   if (question.label) question.label = `${question.label} (copy)`;
   const items = [...found.section.items];
   items.splice(found.index + 1, 0, question);
