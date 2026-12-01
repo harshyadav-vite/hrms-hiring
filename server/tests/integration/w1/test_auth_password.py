@@ -190,3 +190,48 @@ def test_password_change_refuses_a_weak_new_password(anon_api, hr_admin):
     )
     assert resp.status_code == 400
     assert resp.json()["code"] == "PASSWORD_WEAK"
+
+
+# --- sessions end with a password change or an administrator's reset ----------------------
+
+
+def test_a_password_change_ends_the_other_sessions_but_not_this_one(anon_api, hr_admin, company):
+    """Signing in twice gives two sessions. Changing the password in one ends the other."""
+    first = _login(anon_api, hr_admin).json()["accessToken"]
+    second_client = type(anon_api)()
+    second = _login(second_client, hr_admin).json()["accessToken"]
+
+    anon_api.credentials(HTTP_AUTHORIZATION=f"Bearer {first}")
+    changed = anon_api.post(
+        CHANGE, {"currentPassword": TEST_PASSWORD, "newPassword": NEW_PASSWORD}, format="json"
+    )
+    assert changed.status_code == 200, changed.content
+    assert anon_api.get(ME).status_code == 200, "this session continues"
+
+    second_client.credentials(HTTP_AUTHORIZATION=f"Bearer {second}")
+    gone = second_client.get(ME)
+    assert gone.status_code == 401, "the other session is ended"
+    assert Event.objects.filter(event_type="auth.password_changed", actor=hr_admin).exists()
+
+
+def test_an_administrator_reset_ends_sessions_and_forces_a_change(
+    api, anon_api, tech_admin, hr_admin
+):
+    token = _login(anon_api, hr_admin).json()["accessToken"]
+    temporary = "Temp-Passphrase-2026"
+    reset = api(tech_admin).post(
+        f"/api/v1/users/{hr_admin.pk}/reset-password",
+        {"temporaryPassword": temporary},
+        format="json",
+    )
+    assert reset.status_code in (200, 204), reset.content
+    assert temporary.encode() not in reset.content, "the answer never carries the password"
+
+    anon_api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    assert anon_api.get(ME).status_code == 401, "the old sessions are over"
+    anon_api.credentials()
+
+    body = _login(anon_api, hr_admin, temporary).json()
+    assert body["mustChangePassword"] is True
+    for event in Event.objects.filter(event_type__contains="password"):
+        assert temporary not in str(event.payload)

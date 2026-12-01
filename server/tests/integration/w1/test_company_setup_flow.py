@@ -175,3 +175,47 @@ def test_a_sender_on_a_domain_outside_the_list_cannot_be_added(api, tech_admin, 
     )
     assert resp.status_code == 400
     assert resp.json()["code"] == "SENDER_DOMAIN_NOT_ALLOWED"
+
+
+def test_a_sender_must_pass_a_test_before_it_becomes_the_default(api, tech_admin, fresh):
+    client = api(tech_admin)
+    base = f"/api/v1/c/{fresh.slug}"
+    client.put(f"{base}/allowed-domains", {"domains": ["fresh.co.in"]}, format="json")
+    sender_id = client.post(
+        f"{base}/senders",
+        {"fromName": "Untested", "fromEmail": "untested@fresh.co.in"},
+        format="json",
+    ).json()["id"]
+    resp = client.post(f"{base}/senders/{sender_id}/default", format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "SENDER_NOT_TESTED"
+
+
+def test_editing_the_default_senders_address_needs_a_new_test(api, tech_admin, fresh):
+    """A passed Test belongs to one address. Moving the default sender to another address must
+    not keep the checklist green on the strength of the old address's test."""
+    client = api(tech_admin)
+    base = f"/api/v1/c/{fresh.slug}"
+    ids = _setup(client, base)
+    edited = client.patch(
+        f"{base}/senders/{ids['sender_id']}",
+        {"fromEmail": "moved@fresh.co.in"},
+        format="json",
+    )
+    assert edited.status_code == 200, edited.content
+    status = client.get(f"{base}/setup-status").json()
+    assert "SENDER" in status["missing"], "a new address has not been tested"
+    assert status["complete"] is False
+
+
+def test_deactivating_the_default_sender_reopens_the_checklist(api, tech_admin, fresh):
+    client = api(tech_admin)
+    base = f"/api/v1/c/{fresh.slug}"
+    ids = _setup(client, base)
+    off = client.post(
+        f"{base}/senders/{ids['sender_id']}/deactivate", {"reason": "Retired"}, format="json"
+    )
+    assert off.status_code == 200, off.content
+    status = client.get(f"{base}/setup-status").json()
+    assert "SENDER" in status["missing"]
+    assert status["complete"] is False

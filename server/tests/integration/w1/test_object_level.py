@@ -116,3 +116,31 @@ def test_an_import_batch_cannot_be_committed_from_another_company(
     assert cross.json()["code"] == "NOT_FOUND"
     assert not Department.objects.filter(company=co_a, code="BAT").exists()
     assert not Event.objects.filter(event_type="import.committed", company=co_b).exists()
+
+
+# --- notifications belong to one user -------------------------------------------------------
+
+
+def test_a_notification_of_another_user_cannot_be_read_or_marked(api, hr_admin, recruiter, co_a):
+    """The bell lists only the signed-in user's notifications, and marking one read is a 404 for
+    anyone else: the other user's row stays unread."""
+    from apps.notifications.models import Notification
+    from apps.notifications.services.notify import notify
+
+    notify(
+        company_id=co_a.pk,
+        user_ids=[hr_admin.pk],
+        type="requisition.awaiting_approval",
+        title="Approve the requisition",
+        link="/c/vdtc/requisitions",
+    )
+    note = Notification.objects.get(user=hr_admin)
+
+    listing = api(recruiter).get("/api/v1/notifications").json()
+    assert all(item["id"] != str(note.pk) for item in listing["results"])
+
+    resp = api(recruiter).post(f"/api/v1/notifications/{note.pk}/read", format="json")
+    assert resp.status_code == 404
+    assert resp.json()["code"] == "NOT_FOUND"
+    note.refresh_from_db()
+    assert note.read_at is None
