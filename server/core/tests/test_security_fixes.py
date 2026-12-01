@@ -86,6 +86,56 @@ def test_csv_reading_is_bounded_too():
     assert len(importer.parse_upload("w.csv", wide.encode())["headers"]) == 200
 
 
+def workbook_with_member(name: str, content: bytes) -> bytes:
+    """A real small workbook with one extra, highly compressible member added."""
+    base = xlsx_bytes([["Name"], ["x"]])
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(base)) as src,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst,
+    ):
+        for item in src.infolist():
+            dst.writestr(item, src.read(item.filename))
+        dst.writestr(name, content)
+    return out.getvalue()
+
+
+def test_a_deflate_bomb_in_shared_strings_is_refused_before_parsing(monkeypatch):
+    bomb = workbook_with_member("xl/sharedStrings.xml", b"0" * (60 * 1024 * 1024))
+    assert len(bomb) < 200_000  # a few dozen KB on the wire, 60 MB unpacked
+    opened = []
+    monkeypatch.setattr("openpyxl.load_workbook", lambda *a, **k: opened.append(1))
+    with pytest.raises(ValidationFailed) as caught:
+        importer.parse_upload("w.xlsx", bomb)
+    assert caught.value.code == "FILE_TOO_LARGE" and not opened  # the workbook was never opened
+
+
+def test_a_member_with_an_extreme_ratio_is_refused_even_under_the_total_cap():
+    bomb = workbook_with_member("xl/sharedStrings.xml", b"0" * (20 * 1024 * 1024))  # ~20 MB, 1000:1
+    with pytest.raises(ValidationFailed) as caught:
+        importer.parse_upload("w.xlsx", bomb)
+    assert caught.value.code == "FILE_TOO_LARGE"
+
+
+def test_ordinary_repetitive_workbooks_still_import():
+    rows = [["Name", "Category"]] + [["Same name", "x"]] * 3000  # compresses well, but modestly
+    parsed = importer.parse_upload("w.xlsx", xlsx_bytes(rows))
+    assert len(parsed["rows"]) == 3000
+    small_repeat = workbook_with_member(
+        "xl/extra.xml", b"0" * 500_000
+    )  # a big ratio but under 1 MiB
+    importer.parse_upload("w.xlsx", small_repeat)
+
+
+def test_zip_limits_never_trust_a_non_zip():
+    importer.check_zip_limits(
+        b"not a zip at all"
+    )  # left to the content check, which names the problem
+    with pytest.raises(ValidationFailed) as caught:
+        importer.parse_upload("w.xlsx", b"PK\x03\x04 not really")
+    assert caught.value.code == "FILE_CONTENT_MISMATCH"
+
+
 # --- M2: TRUNCATE is refused on the event log, even for the superuser ---------------------------------------
 
 
@@ -237,7 +287,10 @@ def test_old_staging_rows_are_purged_but_the_batch_record_stays(api, hr_admin, s
     assert stale.rows == [] and stale.counts["total"] == 1 and stale.filename == "w.xlsx"
     assert len(kept.rows) == 1
     counts = [r.counts for r in JobRun.objects.filter(name="core.purge_import_staging")]
-    assert sorted(c["purged"] for c in counts) == [0, 1]  # clock ticks are coarse: order is not used
+    assert sorted(c["purged"] for c in counts) == [
+        0,
+        1,
+    ]  # clock ticks are coarse: order is not used
 
 
 def test_purge_is_scheduled_daily():

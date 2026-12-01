@@ -10,6 +10,18 @@ from core.testing.asserts import assert_event, assert_other_company_denied, asse
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _keep_registries():
+    """Tests here empty the registries; put back what the app registered (core's own providers)."""
+    access, rules = dict(registries.document_access._items), dict(registries.file_rules._items)
+    yield
+    registries.document_access._items.clear()
+    registries.document_access._items.update(access)
+    registries.file_rules._items.clear()
+    registries.file_rules._items.update(rules)
+
+
 PDF = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 20
@@ -215,6 +227,102 @@ def test_two_owners_racing_for_one_pending_file_only_one_wins(company):
     with ThreadPoolExecutor(2) as pool:
         outcomes = sorted(pool.map(claim, owners))
     assert outcomes == ["FILE_IN_USE", "won"]
+
+
+def test_attach_compares_owner_type_and_owner_id_together(company):
+    doc = put(company=company)
+    storage.attach([doc.id], owner_type="applications.resume", owner_id=company.id, company=company)
+    # same owner id, different owner type: a different owner as far as this file is concerned
+    with pytest.raises(ValidationFailed) as caught:
+        storage.attach([doc.id], owner_type="jobs.attachment", owner_id=company.id, company=company)
+    assert caught.value.code == "FILE_IN_USE"
+    with pytest.raises(ValidationFailed):  # same type, different id
+        storage.attach([doc.id], owner_type="applications.resume", owner_id=doc.id, company=company)
+    doc.refresh_from_db()
+    assert (doc.owner_type, doc.owner_id) == ("applications.resume", company.id)
+    storage.attach(  # the exact same pair is a harmless retry
+        [doc.id], owner_type="applications.resume", owner_id=company.id, company=company
+    )
+
+
+def test_a_pending_upload_can_be_attached_only_once(company):
+    doc = put(company=company)
+    assert doc.owner_id is None
+    storage.attach([doc.id], owner_type="applications.resume", owner_id=company.id, company=company)
+    with pytest.raises(ValidationFailed) as caught:
+        storage.attach([doc.id], owner_type="applications.resume", owner_id=doc.id, company=company)
+    assert caught.value.code == "FILE_IN_USE"
+
+
+def test_attach_applies_the_target_owner_types_kind_rule(company):
+    png = put(
+        PNG, "photo.png", company=company, owner_type="loose.upload"
+    )  # fine under a loose type
+    with pytest.raises(DomainError) as caught:
+        storage.attach(
+            [png.id],
+            owner_type="applications.resume",
+            owner_id=company.id,
+            company=company,
+            allowed={"pdf"},
+        )
+    assert caught.value.code == "FILE_TYPE_NOT_ALLOWED"
+    png.refresh_from_db()
+    assert png.owner_id is None and png.owner_type == "loose.upload"  # nothing changed
+    storage.attach(
+        [png.id],
+        owner_type="applications.photo",
+        owner_id=company.id,
+        company=company,
+        allowed={"png", "jpg"},
+    )
+
+
+def test_attach_applies_the_target_owner_types_size_rule(company):
+    big = put(PDF + b"0" * 5000, "big.pdf", company=company, owner_type="loose.upload")
+    with pytest.raises(DomainError) as caught:
+        storage.attach(
+            [big.id],
+            owner_type="applications.resume",
+            owner_id=company.id,
+            company=company,
+            max_bytes=1000,
+        )
+    assert caught.value.code == "FILE_TOO_LARGE" and caught.value.http_status == 413
+    big.refresh_from_db()
+    assert big.owner_id is None
+
+
+def test_attach_uses_the_registered_rules_for_the_owner_type(company):
+    from core.registries import FileRules
+
+    registries.file_rules.register("strict.", FileRules(frozenset({"pdf"}), 2000))
+    try:
+        png = put(PNG, "a.png", company=company, owner_type="loose.upload")
+        with pytest.raises(DomainError) as caught:
+            storage.attach([png.id], owner_type="strict.cv", owner_id=company.id, company=company)
+        assert caught.value.code == "FILE_TYPE_NOT_ALLOWED"
+        ok = put(PDF, "a.pdf", company=company, owner_type="loose.upload")
+        storage.attach([ok.id], owner_type="strict.cv", owner_id=company.id, company=company)
+        # an explicit rule overrides the registered one, for callers with their own limits
+        storage.attach(
+            [png.id], owner_type="strict.cv", owner_id=company.id, company=company, allowed={"png"}
+        )
+        # a type with no rule keeps only the upload-time checks
+        other = put(PNG, "b.png", company=company)
+        storage.attach([other.id], owner_type="free.thing", owner_id=company.id, company=company)
+    finally:
+        registries.file_rules.clear()
+
+
+def test_a_failed_rule_check_attaches_nothing(company):
+    good, bad = put(PDF, "g.pdf", company=company), put(PNG, "b.png", company=company)
+    with pytest.raises(DomainError):
+        storage.attach(
+            [good.id, bad.id], owner_type="x", owner_id=company.id, company=company, allowed={"pdf"}
+        )
+    good.refresh_from_db()
+    assert good.owner_id is None
 
 
 def test_clamav_hook_is_off_by_default_and_blocks_when_infected(settings, monkeypatch):

@@ -7,6 +7,7 @@ imports an app. ``clear`` exists for tests.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -75,7 +76,30 @@ class Notifier:
         return self._fn(**kwargs) if self._fn else 0
 
 
+@dataclass(frozen=True)
+class FileRules:
+    allowed: frozenset[str]  # FileKind names: pdf, jpg, png, docx, xlsx
+    max_bytes: int
+
+
+class FileRulesRegistry(_Registry):
+    """``register(owner_type_prefix, FileRules(...))``: what a file attached to that owner may be.
+
+    ``storage.attach`` applies the *target* owner type's rules, so an upload accepted under a looser
+    owner type cannot be attached to a stricter one. The longest matching prefix wins; none = no
+    extra rule (the upload-time checks stand).
+    """
+
+    def rules_for(self, owner_type: str) -> FileRules | None:
+        best = None
+        for prefix in self._items:
+            if owner_type.startswith(prefix) and (best is None or len(prefix) > len(best)):
+                best = prefix
+        return self._items[best] if best is not None else None
+
+
 document_access = DocumentAccessRegistry()
+file_rules = FileRulesRegistry()
 job_readiness = _Registry()  # name -> fn(job) -> list[str]
 job_clone_hooks = _Registry()  # name -> fn(*, source_job, new_job, ctx)
 status_sections = StatusSectionRegistry()

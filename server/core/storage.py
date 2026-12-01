@@ -22,6 +22,7 @@ from django.conf import settings
 from django.db import transaction
 from django.http import HttpResponse
 
+from core import registries
 from core.errors import DomainError, NotFound, ValidationFailed
 from core.events import record_event
 from core.models import Document, DocumentBlob
@@ -191,18 +192,41 @@ def put_file(
     return document
 
 
-def attach(document_ids: list, *, owner_type: str, owner_id, company) -> None:
+def _kind_of(document: Document) -> str | None:
+    return next(
+        (kind for kind, ctype in CONTENT_TYPES.items() if ctype == document.content_type), None
+    )
+
+
+def attach(
+    document_ids: list,
+    *,
+    owner_type: str,
+    owner_id,
+    company,
+    allowed: set[str] | None = None,
+    max_bytes: int | None = None,
+) -> None:
     """Link pending uploads to their owner, inside the caller's transaction.
 
-    Each document is locked (``select_for_update``). It must be unattached (``owner_id`` NULL) or
-    already attached to this same owner (so a retry is a no-op), and must belong to ``company`` or
-    to no company yet (a candidate's upload takes the company now). Anything else is refused: a
-    missing or other-company file is ``FILE_NOT_FOUND`` (never revealed as someone else's), a file
-    attached elsewhere is ``FILE_IN_USE``.
+    Each document is locked (``select_for_update``). A pending upload (``owner_id`` NULL) may be
+    attached once; one that is already attached must match **both** ``owner_type`` and ``owner_id``
+    (so a retry is a no-op) or it is ``FILE_IN_USE``. It must belong to ``company`` or to no
+    company yet (a candidate's upload takes the company now); a missing or other-company file is
+    ``FILE_NOT_FOUND`` and never revealed as someone else's.
+
+    The target owner type's rules are applied now, not only at upload: ``allowed`` / ``max_bytes``
+    if given, else what ``core.registries.file_rules`` has for ``owner_type``. So an upload
+    accepted under a looser owner type cannot be attached to a stricter one
+    (``FILE_TYPE_NOT_ALLOWED``, ``FILE_TOO_LARGE``). Nothing changes unless every file passes.
     """
     company_id = getattr(company, "pk", company)
     if company_id is None:
         raise ValueError("attach() needs the owning company")
+    if allowed is None and max_bytes is None:
+        rules = registries.file_rules.rules_for(owner_type)
+        if rules is not None:
+            allowed, max_bytes = set(rules.allowed), rules.max_bytes
     ids = list(dict.fromkeys(document_ids))
     with transaction.atomic():
         docs = list(Document.objects.select_for_update().filter(pk__in=ids))
@@ -211,10 +235,26 @@ def attach(document_ids: list, *, owner_type: str, owner_id, company) -> None:
                 "One of the uploaded files could not be found. Upload it again.",
                 code="FILE_NOT_FOUND",
             )
-        if any(d.owner_id not in (None, owner_id) for d in docs):
+        if any(
+            d.owner_id is not None and (d.owner_id, d.owner_type) != (owner_id, owner_type)
+            for d in docs
+        ):
             raise ValidationFailed(
                 "One of the files is already used elsewhere. Upload it again.", code="FILE_IN_USE"
             )
+        for doc in docs:
+            if allowed is not None and _kind_of(doc) not in allowed:
+                raise _refuse(
+                    "FILE_TYPE_NOT_ALLOWED",
+                    f"{doc.original_filename} is not an allowed type here. Upload: "
+                    f"{', '.join(sorted(allowed))}.",
+                )
+            if max_bytes is not None and doc.size_bytes > max_bytes:
+                raise _refuse(
+                    "FILE_TOO_LARGE",
+                    f"{doc.original_filename} is larger than the "
+                    f"{max_bytes // (1024 * 1024)} MB limit here.",
+                )
         Document.objects.filter(pk__in=[d.pk for d in docs]).update(
             owner_type=owner_type, owner_id=owner_id, company_id=company_id
         )

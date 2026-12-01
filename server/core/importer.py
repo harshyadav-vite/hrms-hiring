@@ -20,6 +20,7 @@ import io
 import itertools
 import json
 import re
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
@@ -36,6 +37,9 @@ from core.normalize import normalize_phone
 MAX_ROWS = 5000
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_COLS = 200
+ZIP_MAX_UNCOMPRESSED = 50 * 1024 * 1024  # all members together
+ZIP_MAX_RATIO = 100  # compressed : uncompressed, for members of 1 MiB or more
+ZIP_RATIO_FLOOR = 1024 * 1024
 READ_ROW_LIMIT = MAX_ROWS + 3  # header + example row + MAX_ROWS + one to prove it is too many
 COLUMN_TYPES = ("text", "email", "phone", "date", "number", "enum", "boolean", "relation")
 _KEY = re.compile(r"^[a-z][A-Za-z0-9]*$")
@@ -243,6 +247,7 @@ def parse_upload(filename: str, data: bytes, spec: ImportSpec | None = None) -> 
         raise ValidationFailed("That file is larger than 5 MB.", code="FILE_TOO_LARGE")
     lower = (filename or "").lower()
     if lower.endswith(".xlsx"):
+        check_zip_limits(data)  # before anything opens the workbook
         if storage.sniff(data) != "xlsx":
             raise ValidationFailed(
                 "That is not a real Excel file. Save it as .xlsx and try again.",
@@ -278,6 +283,28 @@ def parse_upload(filename: str, data: bytes, spec: ImportSpec | None = None) -> 
                 code="TOO_MANY_ROWS",
             )
     return {"headers": headers, "rows": rows}
+
+
+def check_zip_limits(data: bytes) -> None:
+    """Refuse a deflate bomb before any XML is parsed: an .xlsx is a zip, and a few kilobytes can
+    unpack to gigabytes. Sizes come from the zip directory, and the zip reader never delivers more
+    than the declared size, so they can be trusted for this purpose."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            members = archive.infolist()
+    except zipfile.BadZipFile:
+        return  # not a zip at all: the content check reports that
+    too_big = ValidationFailed(
+        "That file unpacks to far more than a normal spreadsheet. Save a plain copy and try again.",
+        code="FILE_TOO_LARGE",
+    )
+    if sum(m.file_size for m in members) > ZIP_MAX_UNCOMPRESSED:
+        raise too_big
+    for member in members:
+        if member.file_size >= ZIP_RATIO_FLOOR and (
+            member.compress_size == 0 or member.file_size / member.compress_size > ZIP_MAX_RATIO
+        ):
+            raise too_big
 
 
 def _read_xlsx(data: bytes) -> list[list]:

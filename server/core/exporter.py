@@ -399,6 +399,7 @@ class ListExportView(CompanyAPIView):
                 "format": "xlsx",
             },
         )
+        public_query, secret = split_query(params)  # once: search text never goes in plain
         run = JobRun.objects.create(
             name="core.export",
             started_at=timezone.now(),
@@ -408,8 +409,8 @@ class ListExportView(CompanyAPIView):
                 "screen": self.screen,
                 "rows": count,
                 "view": f"{type(self).__module__}.{type(self).__qualname__}",
-                "query": split_query(params)[0],
-                "secret": split_query(params)[1],
+                "query": public_query,
+                "secret": secret,
                 "company_id": str(ctx.company.id),
                 "columns": [c.key for c in columns],
             },
