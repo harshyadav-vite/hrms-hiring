@@ -27,6 +27,11 @@ class FormVersion(BaseModel):
     published_at = models.DateTimeField(default=timezone.now)
     used = models.BooleanField(default=False)
 
+    @classmethod
+    def mark_used(cls, pk) -> None:
+        """Freeze a version: called when the first application is submitted against it."""
+        cls.objects.filter(pk=pk, used=False).update(used=True)
+
     class Meta:
         ordering = ["version_no"]
         constraints = [
