@@ -20,4 +20,11 @@ export const routes: ModuleRoute[] = [
     title: "Applicant",
     load: () => import("./pages/ApplicantPage"),
   },
+  {
+    path: "jobs/:id/board",
+    area: "company",
+    permission: "applications.read",
+    title: "Pipeline board",
+    load: () => import("./pages/JobBoardPage"),
+  },
 ];
