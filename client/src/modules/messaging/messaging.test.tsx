@@ -1,0 +1,340 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import type { TemplateDetail, TemplatePreview, TemplateSummary } from "@/api/hooks/messages";
+import { axeViolations } from "@/test/axe";
+import { makeCompany, makeMe } from "@/test/fixtures";
+import { problem, sessionHandlers } from "@/test/handlers";
+import { server } from "@/test/msw";
+import { renderWithProviders } from "@/test/render";
+import { SafeHtml, sanitizeMessageHtml } from "./components/SafeHtml";
+import { applyFormat, insertAt, mergeSnippet } from "./components/templateText";
+
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 60_000 });
+
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { success: toasts.success, error: toasts.error } }));
+
+beforeEach(() => {
+  toasts.success.mockClear();
+  toasts.error.mockClear();
+});
+
+const HR = makeMe({
+  companies: [makeCompany({ permissions: ["email_templates.manage"] })],
+});
+
+beforeAll(async () => {
+  await import("./pages/EmailTemplatesPage");
+});
+
+const summary = (over: Partial<TemplateSummary> = {}): TemplateSummary => ({
+  emailType: "rejection",
+  label: "Rejection",
+  version: 1,
+  subject: "Your application",
+  customised: true,
+  updatedAt: "2026-12-01T09:00:00Z",
+  updatedBy: "Asha Verma",
+  ...over,
+});
+
+const detail = (over: Partial<TemplateDetail> = {}): TemplateDetail => ({
+  ...summary({ version: 2 }),
+  subject: "Your application for {{ job_title }}",
+  bodyHtml: "<p>Dear {{ candidate_name }},</p>",
+  mergeFields: [
+    { key: "candidate_name", label: "Candidate's name", kind: "text" },
+    { key: "job_title", label: "Job title", kind: "text" },
+    { key: "items", label: "Documents", kind: "list" },
+  ],
+  versions: [
+    {
+      version: 2,
+      subject: "Your application for {{ job_title }}",
+      bodyHtml: "<p>Dear {{ candidate_name }},</p>",
+      active: true,
+      savedAt: "2026-12-01T09:00:00Z",
+      savedBy: "Asha Verma",
+    },
+    {
+      version: 1,
+      subject: "Older subject",
+      bodyHtml: "<p>Older text</p>",
+      active: false,
+      savedAt: "2026-11-30T09:00:00Z",
+      savedBy: "System",
+    },
+  ],
+  ...over,
+});
+
+const okPreview = (over: Partial<TemplatePreview> = {}): TemplatePreview => ({
+  subject: "Your application for Audit Associate",
+  bodyHtml: "<p>Dear Asha Verma,</p>",
+  unknownVariables: [],
+  warnings: [],
+  ...over,
+});
+
+interface Calls {
+  saves: Array<Record<string, unknown>>;
+  previews: Array<Record<string, unknown>>;
+  tests: Array<Record<string, unknown>>;
+}
+
+async function renderPage(options: { preview?: TemplatePreview | (() => TemplatePreview) } = {}) {
+  const calls: Calls = { saves: [], previews: [], tests: [] };
+  server.use(
+    ...sessionHandlers(HR),
+    http.get("*/api/v1/c/vdtc/email-templates", () =>
+      HttpResponse.json({
+        results: [
+          summary(),
+          summary({ emailType: "interview_invitation", label: "Interview invitation" }),
+          summary({
+            emailType: "offer_letter",
+            label: "Offer letter",
+            version: null,
+            customised: false,
+          }),
+        ],
+      }),
+    ),
+    http.get("*/api/v1/c/vdtc/email-templates/:type", ({ params }) =>
+      HttpResponse.json(
+        detail({
+          emailType: String(params.type),
+          label: String(params.type) === "rejection" ? "Rejection" : "Interview invitation",
+        }),
+      ),
+    ),
+    http.post("*/api/v1/c/vdtc/email-templates/:type/preview", async ({ request }) => {
+      calls.previews.push((await request.json()) as Record<string, unknown>);
+      const p = options.preview ?? okPreview();
+      return HttpResponse.json(typeof p === "function" ? p() : p);
+    }),
+    http.put("*/api/v1/c/vdtc/email-templates/:type", async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      calls.saves.push(body);
+      return HttpResponse.json(
+        {
+          ...detail({ version: 3, subject: String(body.subject), bodyHtml: String(body.bodyHtml) }),
+          created: true,
+        },
+        { status: 201 },
+      );
+    }),
+    http.get("*/api/v1/c/vdtc/senders/options", () =>
+      HttpResponse.json({
+        results: [
+          {
+            id: "s1",
+            fromName: "VDTC Careers",
+            fromEmail: "careers@vdtc.co.in",
+            isDefault: true,
+            lastTestOk: true,
+          },
+        ],
+      }),
+    ),
+    http.post("*/api/v1/c/vdtc/email-templates/:type/test-send", async ({ request }) => {
+      calls.tests.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json(
+        { messageId: "m1", state: "queued", to: "asha@vdtc.co.in" },
+        { status: 202 },
+      );
+    }),
+  );
+  const { default: Page } = await import("./pages/EmailTemplatesPage");
+  const view = renderWithProviders(<Page />, {
+    route: "/c/vdtc/settings/email-templates",
+    path: "/c/:company/settings/email-templates",
+    me: HR,
+  });
+  return { calls, ...view };
+}
+
+describe("email templates screen", () => {
+  it("lists the types and opens the first one with its text and versions", async () => {
+    await renderPage();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Email templates" }),
+    ).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", { name: "Email types" });
+    expect(within(nav).getByRole("button", { name: /Interview invitation/ })).toBeInTheDocument();
+    expect(within(nav).getByText("Not saved yet")).toBeInTheDocument();
+    expect(
+      await screen.findByDisplayValue("Your application for {{ job_title }}"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Message/)).toHaveValue("<p>Dear {{ candidate_name }},</p>");
+    const versions = screen.getByRole("region", { name: "Versions" });
+    expect(within(versions).getByText("Version 2")).toBeInTheDocument();
+    expect(within(versions).getByText("Version 1")).toBeInTheDocument();
+  });
+
+  it("shows warnings for unknown variables in the preview", async () => {
+    await renderPage({
+      preview: okPreview({
+        unknownVariables: ["nonsense"],
+        warnings: [
+          {
+            code: "UNKNOWN_VARIABLE",
+            variable: "nonsense",
+            message: "'nonsense' is not a merge field of this email, so it shows as empty.",
+          },
+        ],
+      }),
+    });
+    expect(
+      await screen.findByText(
+        "'nonsense' is not a merge field of this email, so it shows as empty.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Rendered preview" })).toHaveTextContent(
+      "Dear Asha Verma,",
+    );
+    expect(screen.getByText(/Your application for Audit Associate/)).toBeInTheDocument();
+  });
+
+  it("previews the draft as it is typed", async () => {
+    const user = userEvent.setup();
+    const { calls } = await renderPage();
+    const subject = await screen.findByDisplayValue("Your application for {{ job_title }}");
+    await user.clear(subject);
+    await user.type(subject, "Brand new subject");
+    await waitFor(() => expect(calls.previews.at(-1)?.subject).toBe("Brand new subject"), {
+      timeout: 5000,
+    });
+  });
+
+  it("sends one request when saving, with the version it started from", async () => {
+    const user = userEvent.setup();
+    const { calls } = await renderPage();
+    const subject = await screen.findByDisplayValue("Your application for {{ job_title }}");
+    await user.clear(subject);
+    await user.type(subject, "Changed subject");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.saves).toHaveLength(1));
+    expect(calls.saves[0]).toMatchObject({
+      subject: "Changed subject",
+      bodyHtml: "<p>Dear {{ candidate_name }},</p>",
+      expectedVersion: 2,
+    });
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Saved as version 3"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(calls.saves).toHaveLength(1);
+  });
+
+  it("inserts a merge field where the cursor is", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    const body = (await screen.findByLabelText(/^Message/)) as HTMLTextAreaElement;
+    body.focus();
+    body.setSelectionRange(3, 3);
+    await user.click(screen.getByRole("button", { name: "job_title" }));
+    await waitFor(() =>
+      expect(body.value).toBe("<p>{{ job_title }}Dear {{ candidate_name }},</p>"),
+    );
+  });
+
+  it("will not send a test while there are unsaved changes", async () => {
+    const user = userEvent.setup();
+    const { calls } = await renderPage();
+    const button = await screen.findByRole("button", { name: "Send test to me" });
+    expect(button).toBeEnabled();
+    await user.click(button);
+    await waitFor(() => expect(calls.tests).toHaveLength(1));
+    await waitFor(() =>
+      expect(toasts.success).toHaveBeenCalledWith("Test email queued to asha@vdtc.co.in"),
+    );
+    await user.type(screen.getByDisplayValue("Your application for {{ job_title }}"), "x");
+    expect(screen.getByRole("button", { name: "Send test to me" })).toBeDisabled();
+  });
+
+  it("offers the company senders in the test-send dropdown", async () => {
+    const user = userEvent.setup();
+    const { calls } = await renderPage();
+    const select = await screen.findByLabelText("Send the test from");
+    await waitFor(() =>
+      expect(
+        within(select).getByRole("option", { name: /VDTC Careers <careers@vdtc.co.in>/ }),
+      ).toBeInTheDocument(),
+    );
+    await user.selectOptions(select, "s1");
+    await user.click(screen.getByRole("button", { name: "Send test to me" }));
+    await waitFor(() => expect(calls.tests[0]).toEqual({ senderId: "s1" }));
+  });
+
+  it("shows a problem returned by the server on the field", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    server.use(
+      http.put("*/api/v1/c/vdtc/email-templates/:type", () =>
+        problem(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+          fieldErrors: { bodyHtml: ["The tag '{% include %}' is not allowed."] },
+        }),
+      ),
+    );
+    const subject = await screen.findByDisplayValue("Your application for {{ job_title }}");
+    await user.type(subject, "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/is not allowed/)).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = await renderPage();
+    await screen.findByDisplayValue("Your application for {{ job_title }}");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe("template text helpers", () => {
+  it("wraps a selection or a placeholder", () => {
+    expect(applyFormat("hello world", 0, 5, "bold")).toEqual({
+      text: "<strong>hello</strong> world",
+      start: 8,
+      end: 13,
+    });
+    expect(applyFormat("", 0, 0, "italic").text).toBe("<em>italic text</em>");
+    expect(applyFormat("x", 0, 1, "bullets").text).toBe("<ul><li>x</li></ul>");
+  });
+
+  it("inserts a snippet and puts the caret after it", () => {
+    expect(insertAt("ab", 1, 1, "{{ x }}")).toEqual({ text: "a{{ x }}b", start: 8, end: 8 });
+  });
+
+  it("builds a loop for list fields", () => {
+    expect(mergeSnippet({ key: "candidate_name", label: "", kind: "text" })).toBe(
+      "{{ candidate_name }}",
+    );
+    expect(mergeSnippet({ key: "items", label: "", kind: "list" })).toBe(
+      "<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>",
+    );
+    expect(
+      mergeSnippet({ key: "items", label: "", kind: "list", itemKeys: ["label", "reason"] }),
+    ).toContain("{{ item.reason }}");
+  });
+});
+
+describe("SafeHtml", () => {
+  it("removes scripts, handlers and javascript links", () => {
+    const out = sanitizeMessageHtml(
+      '<p onclick="x()">Hi</p><script>alert(1)</script><a href="javascript:alert(1)">bad</a><a href="https://x.test">ok</a><img src=x onerror=alert(1)>',
+    );
+    expect(out).not.toMatch(/script|onclick|javascript|onerror|<img/i);
+    expect(out).toContain('href="https://x.test"');
+  });
+
+  it("renders sanitised markup in a labelled region", () => {
+    renderWithProviders(
+      <SafeHtml
+        html={'<p>Hello <b onmouseover="x()">there</b></p><script>1</script>'}
+        label="Message body"
+      />,
+    );
+    const region = screen.getByRole("region", { name: "Message body" });
+    expect(region.querySelector("script")).toBeNull();
+    expect(region).toHaveTextContent("Hello there");
+  });
+});

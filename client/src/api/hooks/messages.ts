@@ -1,0 +1,131 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, cpath } from "@/api/client";
+import { useIdempotentMutation } from "@/api/errors";
+
+// Messaging (U17): email templates, send log, WhatsApp settings. Query keys follow AS-43:
+// [domain, company, kind, ...] with the domain = first path segment of the endpoint. Nothing here
+// ever holds a secret: the WhatsApp token and webhook secret are write-only ("set" flags only).
+
+// --- email templates (J01) ---------------------------------------------------------------------
+
+export interface TemplateSummary {
+  emailType: string;
+  label: string;
+  version: number | null;
+  subject: string;
+  customised: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface MergeField {
+  key: string;
+  label: string;
+  kind: "text" | "list";
+  itemKeys?: string[];
+}
+
+export interface TemplateVersion {
+  version: number;
+  subject: string;
+  bodyHtml: string;
+  active: boolean;
+  savedAt: string;
+  savedBy: string;
+}
+
+export interface TemplateDetail extends TemplateSummary {
+  bodyHtml: string;
+  mergeFields: MergeField[];
+  versions: TemplateVersion[];
+}
+
+export interface TemplatePreview {
+  subject: string;
+  bodyHtml: string;
+  unknownVariables: string[];
+  warnings: Array<{ code: string; variable: string; message: string }>;
+}
+
+export const messageKeys = {
+  templates: (c: string) => ["email-templates", c, "list", "/email-templates", {}] as const,
+  template: (c: string, type: string) =>
+    ["email-templates", c, "detail", `/email-templates/${type}`] as const,
+};
+
+export function useEmailTemplates(company: string) {
+  return useQuery({
+    queryKey: messageKeys.templates(company),
+    queryFn: async () =>
+      (await api.get<{ results: TemplateSummary[] }>(cpath(company, "/email-templates"))).data
+        .results,
+  });
+}
+
+export function useEmailTemplate(company: string, emailType: string | null) {
+  return useQuery({
+    queryKey: messageKeys.template(company, emailType ?? ""),
+    queryFn: async () =>
+      (await api.get<TemplateDetail>(cpath(company, `/email-templates/${emailType}`))).data,
+    enabled: Boolean(emailType),
+  });
+}
+
+export interface SaveTemplateInput {
+  emailType: string;
+  subject: string;
+  bodyHtml: string;
+  /** The version the editor started from (null = nothing saved yet). */
+  expectedVersion: number | null;
+}
+
+/** Saving adds a version; the server answers with the new detail. One request per save. */
+export function useSaveTemplate(company: string) {
+  const qc = useQueryClient();
+  return useIdempotentMutation<SaveTemplateInput, TemplateDetail & { created: boolean }>({
+    mutationFn: async ({ emailType, ...body }, ctx) =>
+      (
+        await api.put<TemplateDetail & { created: boolean }>(
+          cpath(company, `/email-templates/${emailType}`),
+          { ...body, expectedVersion: body.expectedVersion ?? 0 },
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+    onSuccess: (data, vars) => {
+      qc.setQueryData(messageKeys.template(company, vars.emailType), data);
+      void qc.invalidateQueries({ queryKey: ["email-templates", company, "list"] });
+    },
+  });
+}
+
+export function usePreviewTemplate(company: string) {
+  return useIdempotentMutation<
+    { emailType: string; subject: string; bodyHtml: string },
+    TemplatePreview
+  >({
+    mutationFn: async ({ emailType, ...body }, ctx) =>
+      (
+        await api.post<TemplatePreview>(
+          cpath(company, `/email-templates/${emailType}/preview`),
+          body,
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+  });
+}
+
+export function useTestSendTemplate(company: string) {
+  return useIdempotentMutation<
+    { emailType: string; senderId: string | null },
+    { messageId: string; state: string; to: string }
+  >({
+    mutationFn: async ({ emailType, senderId }, ctx) =>
+      (
+        await api.post<{ messageId: string; state: string; to: string }>(
+          cpath(company, `/email-templates/${emailType}/test-send`),
+          senderId ? { senderId } : {},
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+  });
+}
