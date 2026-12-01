@@ -428,12 +428,12 @@ def test_departments_must_belong_to_the_company(admin, staff, other_company, dep
 def test_access_change_applies_on_the_users_next_request(admin, api, staff, company, other_company):
     session = api(staff)
     assert session.get(ME).json()["companies"][0]["slug"] == "vdtc"
-    assert session.get("/api/v1/c/vdtc/imports/departments/schema").status_code != 403
+    assert session.get("/api/v1/c/vdtc/masters/departments").status_code == 200
     put(admin, staff, [access("vite")])
     me = session.get(ME).json()
     assert [c["slug"] for c in me["companies"]] == ["vite"]
     assert_problem(
-        session.get("/api/v1/c/vdtc/imports/departments/schema"), 403, "COMPANY_ACCESS_DENIED"
+        session.get("/api/v1/c/vdtc/masters/departments"), 403, "COMPANY_ACCESS_DENIED"
     )
 
 
