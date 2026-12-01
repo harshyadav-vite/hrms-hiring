@@ -5,7 +5,7 @@ secret: a staff password-reset link, or a verification code. Anyone who can open
 (i) list must never be able to read one. Rules, applied everywhere a message is shown (log grid,
 detail dialog, (i) list, export) and never to what is stored or delivered:
 
-* ``HIDDEN_BODY_TYPES``: the body is replaced by a notice, and long digit runs in the subject are
+* types declared ``contains_secret`` in ``rules.TYPE_RULES``: the body is replaced by a notice, and long digit runs in the subject are
   masked (a code in a subject line is still a code).
 * every other message: anything shaped like a token in a link (a long path segment such as
   ``/status/<token>``, or ``?token=``) is masked, so a status or confirm link cannot be used
@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import re
 
-HIDDEN_BODY_TYPES = frozenset({"staff_password_reset", "otp_code"})
+from apps.messaging.rules import contains_secret
+
 
 HIDDEN_NOTICE = (
     "<p>This message holds a one-time link or code, so its text is hidden here. "
@@ -32,7 +33,7 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
 def body_is_hidden(email_type: str) -> bool:
-    return email_type in HIDDEN_BODY_TYPES
+    return contains_secret(email_type)
 
 
 def redact_body(email_type: str, html: str) -> str:

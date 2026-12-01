@@ -18,7 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.messaging.registrations import replaying
-from apps.messaging.rules import REGENERATED_TYPES, resend_block_reason
+from apps.messaging.rules import REGENERATE, contains_secret, resend_block_reason, rule_for
 from apps.messaging.sanitizer import sanitize_html
 from core.clientip import client_ip
 from core.errors import NotFound, StateNotAllowed
@@ -37,6 +37,8 @@ def _usable_sender(company, sender_id):
 
 
 def _replay(ctx, original: OutboundMessage, request) -> OutboundMessage:
+    if contains_secret(original.email_type):  # belt and braces: never replay a secret
+        raise StateNotAllowed("This message holds a one-time secret and cannot be replayed.")
     attachments = [
         Attachment(document_id=a["document_id"], filename=a.get("filename"))
         for a in (original.attachments or [])
@@ -94,6 +96,10 @@ def _regenerate_staff_reset(ctx, original: OutboundMessage, request) -> Outbound
     return fresh
 
 
+# type -> function that makes a fresh secret through the service that owns it
+REGENERATORS = {"staff_password_reset": _regenerate_staff_reset}
+
+
 def resend_message(ctx, message_id, *, request=None) -> OutboundMessage:
     with transaction.atomic():
         original = (
@@ -106,8 +112,11 @@ def resend_message(ctx, message_id, *, request=None) -> OutboundMessage:
         reason = resend_block_reason(original)
         if reason:
             raise StateNotAllowed(reason)
-        if original.email_type in REGENERATED_TYPES:
-            fresh = _regenerate_staff_reset(ctx, original, request)
+        if rule_for(original.email_type).resend == REGENERATE:
+            regenerate = REGENERATORS.get(original.email_type)
+            if regenerate is None:  # declared "regenerate" but no owning service wired: refuse
+                raise StateNotAllowed("This kind of email cannot be resent from here.")
+            fresh = regenerate(ctx, original, request)
         else:
             fresh = _replay(ctx, original, request)
         record_event(
@@ -119,7 +128,7 @@ def resend_message(ctx, message_id, *, request=None) -> OutboundMessage:
                 "original_id": str(original.id),
                 "email_type": original.email_type,
                 "subject": original.subject if original.email_type != "otp_code" else "",
-                "regenerated": original.email_type in REGENERATED_TYPES,
+                "regenerated": rule_for(original.email_type).resend == REGENERATE,
             },
         )
         return fresh

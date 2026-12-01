@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.messaging import views_log, views_templates
+from apps.messaging import views_log, views_templates, views_whatsapp
 
 company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
     path("email-templates", views_templates.TemplateListView.as_view(), name="messaging:templates"),
@@ -41,7 +41,14 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         name="messaging:application-messages",
     ),
     path("messages/summary", views_log.MessageSummaryView.as_view(), name="messaging:summary"),
+    path("whatsapp", views_whatsapp.WhatsAppSettingsView.as_view(), name="messaging:whatsapp"),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/
-public_urlpatterns: list = []  # mounted at /api/v1/public/
+public_urlpatterns: list = [  # mounted at /api/v1/public/
+    path(
+        "webhooks/whatsapp/<slug:provider>",
+        views_whatsapp.WhatsAppWebhookView.as_view(),
+        name="messaging:whatsapp-webhook",
+    ),
+]
 dev_urlpatterns: list = []  # mounted at /api/v1/dev/ (dev and e2e only)
