@@ -1,0 +1,68 @@
+/* A4 print layout (H15). */
+@page {
+  size: A4;
+  margin: 16mm 14mm 22mm 14mm;
+}
+
+.print-root {
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 12mm 14mm 22mm;
+  background: #fff;
+  color: #111;
+  font-size: 11pt;
+  line-height: 1.4;
+}
+.print-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #111;
+}
+.print-logo {
+  max-height: 14mm;
+  max-width: 40mm;
+  object-fit: contain;
+}
+.print-company {
+  font-size: 15pt;
+  font-weight: 700;
+}
+.print-page {
+  break-after: page;
+  page-break-after: always;
+}
+.print-page:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+.print-footer {
+  margin-top: 16px;
+  padding-top: 6px;
+  border-top: 1px solid #555;
+  color: #333;
+  font-size: 9pt;
+  text-align: center;
+}
+
+@media print {
+  .print-root {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  /* A fixed footer is repeated by the browser on every printed page. */
+  .print-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: 0;
+    background: #fff;
+  }
+  .print-body {
+    padding-bottom: 12mm;
+  }
+}
