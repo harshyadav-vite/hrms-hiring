@@ -20,7 +20,6 @@ export function UserMenu() {
   return (
     <>
       <Button
-        aria-label={`Account menu for ${user.fullName}`}
         aria-haspopup="menu"
         aria-expanded={anchor ? "true" : undefined}
         aria-controls={anchor ? menuId : undefined}
@@ -34,7 +33,8 @@ export function UserMenu() {
         >
           {initials(user.fullName)}
         </span>
-        <span className="hidden max-w-40 truncate md:inline">{user.fullName}</span>
+        <span className="sr-only md:not-sr-only md:max-w-40 md:truncate">{user.fullName}</span>
+        <span className="sr-only"> (account menu)</span>
       </Button>
       <Menu id={menuId} anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
         <div className="px-4 pb-2 pt-1">

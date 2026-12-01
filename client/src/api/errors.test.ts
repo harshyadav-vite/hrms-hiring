@@ -59,6 +59,41 @@ describe("normalizeError", () => {
     expect(err.detail).toBe("");
   });
 
+  it("decodes a problem+json body that arrives as a Blob (responseType blob, e.g. exports)", async () => {
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications/export", () =>
+        HttpResponse.json(
+          {
+            code: "RATE_LIMITED",
+            title: "Slow down",
+            detail: "Exports are limited to 20 a minute.",
+            traceId: "feedface12345678",
+          },
+          { status: 429 },
+        ),
+      ),
+    );
+    const err = await api
+      .get("/c/vdtc/applications/export", { responseType: "blob" })
+      .catch((e: unknown) => normalizeError(e));
+    expect(err).toMatchObject({
+      status: 429,
+      code: "RATE_LIMITED",
+      detail: "Exports are limited to 20 a minute.",
+      traceId: "feedface12345678",
+    });
+  });
+
+  it("copes with a Blob error body that is not JSON", async () => {
+    server.use(
+      http.get("*/api/v1/x", () => HttpResponse.text("<html>Bad gateway</html>", { status: 502 })),
+    );
+    const err = await api
+      .get("/x", { responseType: "blob" })
+      .catch((e: unknown) => normalizeError(e));
+    expect(err).toMatchObject({ status: 502, code: "HTTP_502", detail: "" });
+  });
+
   it("handles plain Error and unknown values, and is idempotent", () => {
     expect(normalizeError(new Error("boom"))).toMatchObject({
       code: "UNKNOWN_ERROR",

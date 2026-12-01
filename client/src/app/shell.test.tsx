@@ -540,11 +540,11 @@ describe("shell: user menu", () => {
     const user = userEvent.setup();
     server.use(...sessionHandlers(makeMe()));
     const { router } = renderApp(fakeRegistry(), { route: "/c/vdtc/jobs", me: true });
-    await user.click(await screen.findByRole("button", { name: "Account menu for Asha Verma" }));
+    await user.click(await screen.findByRole("button", { name: /Asha Verma/ }));
     expect(screen.getByText("asha@vdtc.co.in")).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "My account" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/account"));
-    await user.click(screen.getByRole("button", { name: "Account menu for Asha Verma" }));
+    await user.click(screen.getByRole("button", { name: /Asha Verma/ }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
     await waitFor(() => expect(useAuthStore.getState().status).toBe("anonymous"));
   });

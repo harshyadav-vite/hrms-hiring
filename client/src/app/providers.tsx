@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { getQueryClient } from "@/app/queryClient";
+import { ConfirmProvider } from "@/shared/components/confirm/ConfirmProvider";
 import { AuthBootstrap } from "@/shared/auth/AuthBootstrap";
 import { muiTheme } from "@/theme/muiTheme";
 
@@ -41,7 +42,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
         <ThemeProvider theme={muiTheme}>
           <QueryClientProvider client={getQueryClient()}>
-            <AuthBootstrap>{children}</AuthBootstrap>
+            <ConfirmProvider>
+              <AuthBootstrap>{children}</AuthBootstrap>
+            </ConfirmProvider>
             <Toaster position="top-right" closeButton />
           </QueryClientProvider>
         </ThemeProvider>

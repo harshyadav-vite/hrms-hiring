@@ -7,6 +7,7 @@ import { RegistryProvider } from "@/app/RegistryContext";
 import type { Registry } from "@/app/registry";
 import { buildRoutes } from "@/app/router";
 import { createQueryClient, setQueryClient } from "@/app/queryClient";
+import { ConfirmProvider } from "@/shared/components/confirm/ConfirmProvider";
 import { muiTheme } from "@/theme/muiTheme";
 import type { Me } from "@/api/hooks/me";
 import { resetAuthStore, signInAs } from "./fixtures";
@@ -30,7 +31,9 @@ function Providers({ children }: { children: ReactNode }) {
   });
   return (
     <QueryClientProvider client={client}>
-      <ThemeProvider theme={muiTheme}>{children}</ThemeProvider>
+      <ThemeProvider theme={muiTheme}>
+        <ConfirmProvider>{children}</ConfirmProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

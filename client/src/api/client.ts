@@ -1,6 +1,6 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "@/shared/auth/authStore";
-import { ApiRequestError, normalizeError } from "./errors";
+import { ApiRequestError, decodeBlobErrorBody, normalizeError } from "./errors";
 
 // The ONLY axios instance in the app (ESLint forbids importing axios elsewhere). CONTRACTS 9.2.
 
@@ -98,6 +98,7 @@ const SESSION_ENDED = new Set([
 const TOKEN_REFRESHABLE = new Set(["TOKEN_EXPIRED", "TOKEN_INVALID"]);
 
 async function onResponseError(e: unknown): Promise<never> {
+  await decodeBlobErrorBody(e);
   const error = normalizeError(e);
 
   if (error.status === 401 && axios.isAxiosError(e) && e.config) {

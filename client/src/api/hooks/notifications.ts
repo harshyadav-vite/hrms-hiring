@@ -20,12 +20,15 @@ export interface NotificationPreference {
   email: boolean;
 }
 
-/** The bell spans companies, so there is no company slot: ["notifications", "global", kind, ...]. */
+/**
+ * The bell spans companies, so "global" fills the company slot (AS-43: [domain, company, kind, ...]).
+ * Mutations invalidate `all` = [domain, company].
+ */
 export const notificationKeys = {
-  all: ["notifications"] as const,
-  count: ["notifications", "global", "unread-count"] as const,
-  list: ["notifications", "global", "list"] as const,
-  preferences: ["notifications", "global", "preferences"] as const,
+  all: ["notifications", "global"] as const,
+  count: ["notifications", "global", "count", "/notifications/unread-count"] as const,
+  list: ["notifications", "global", "list", "/notifications", { pageSize: 25 }] as const,
+  preferences: ["notifications", "global", "detail", "/notifications/preferences"] as const,
 };
 
 function asList(data: unknown): NotificationItem[] {
@@ -93,7 +96,7 @@ export function useNotificationPreferences() {
 
 /**
  * `PUT /notifications/preferences`. The body is the complete list `{ preferences: [{ type, email }] }`,
- * so the call means the same whether the server replaces or merges (AS-45).
+ * so the call means the same whether the server replaces or merges (AS-49).
  */
 export function useSaveNotificationPreferences() {
   const qc = useQueryClient();

@@ -44,7 +44,11 @@ export interface Me {
   version: string;
 }
 
-export const meKeys = { all: ["me"] as const };
+/** Keys follow AS-43: [domain, company, kind, ...]. "global" stands in for the company. */
+export const meKeys = {
+  all: ["me", "global"] as const,
+  detail: ["me", "global", "detail", "/me"] as const,
+};
 
 export async function fetchMe(signal?: AbortSignal): Promise<Me> {
   const res = await api.get<Me>("/me", signal ? { signal } : undefined);
@@ -59,7 +63,7 @@ export async function fetchMe(signal?: AbortSignal): Promise<Me> {
 export function useMeSync(pollSeconds: number): void {
   const me = useAuthStore((s) => s.me);
   useQuery({
-    queryKey: meKeys.all,
+    queryKey: meKeys.detail,
     queryFn: async ({ signal }) => {
       const fresh = await fetchMe(signal);
       const state = useAuthStore.getState();

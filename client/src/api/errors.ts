@@ -80,6 +80,32 @@ function parseFieldErrors(raw: unknown): Record<string, string[]> {
   return out;
 }
 
+function blobText(blob: Blob): Promise<string> {
+  if (typeof blob.text === "function") return blob.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
+/**
+ * Requests made with `responseType: "blob"` (exports, document downloads) receive an error body as a
+ * Blob too. Read it, and if it is problem+json put the parsed object back on the response so that
+ * `normalizeError` sees code, detail and traceId. The response interceptor calls this first.
+ */
+export async function decodeBlobErrorBody(e: unknown): Promise<void> {
+  if (!axios.isAxiosError(e) || !e.response || typeof Blob === "undefined") return;
+  if (!(e.response.data instanceof Blob)) return;
+  try {
+    const parsed: unknown = JSON.parse(await blobText(e.response.data));
+    e.response.data = parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    e.response.data = {}; // not JSON (an HTML error page): status alone tells the story
+  }
+}
+
 /** Turn anything thrown by the API layer (problem+json, network failure, HTML error page) into ApiError. */
 export function normalizeError(e: unknown): ApiError {
   if (isApiError(e)) return e;

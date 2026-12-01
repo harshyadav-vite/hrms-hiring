@@ -17,7 +17,7 @@ export const MIN_SEARCH_LENGTH = 2;
 export function useGlobalSearch(company: string | null, term: string) {
   const q = term.trim();
   return useQuery({
-    queryKey: ["search", company ?? "none", "global", q],
+    queryKey: ["search", company ?? "none", "list", "/search", { q }],
     queryFn: async ({ signal }) =>
       (
         await api.get<{ results: SearchResult[] }>(cpath(company ?? "", "/search"), {

@@ -50,7 +50,13 @@ export function NotificationBell() {
         aria-expanded={open ? "true" : undefined}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
-        <Badge badgeContent={unread} max={99} color="error" overlap="circular">
+        <Badge
+          badgeContent={unread > 0 ? unread : undefined}
+          max={99}
+          color="error"
+          overlap="circular"
+          slotProps={{ badge: { "aria-hidden": true } }}
+        >
           <Icon name="Bell" decorative />
         </Badge>
       </IconButton>
