@@ -141,6 +141,13 @@ def update(ctx, kind: Kind, row_id, data: dict, *, expected_updated_at=None, req
         obj = _locked(kind, ctx, row_id)
         check_unchanged(obj, expected_updated_at)
         before = _snapshot(kind, obj)
+        if kind.has_code and obj.code and values.get("code", obj.code) != obj.code:
+            # A code may be set once: department codes are inside issued application numbers.
+            raise ValidationFailed(
+                "The code cannot be changed once it is set.",
+                field_errors={"code": ["The code cannot be changed once it is set."]},
+                code="CODE_IMMUTABLE",
+            )
         _check_duplicates(kind, ctx.company, values, exclude_pk=obj.pk)
         for key, value in values.items():
             setattr(obj, key, value)

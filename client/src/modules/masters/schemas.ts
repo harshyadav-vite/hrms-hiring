@@ -10,9 +10,13 @@ export interface MasterFormValues {
   code: string;
 }
 
+/** Same limits as the server (apps.masters.services.LABEL_MAX). */
+export function labelMaxLength(config: MasterKindConfig): number {
+  return config.kind === "rejection-reasons" ? 200 : config.kind === "employment-types" ? 80 : 120;
+}
+
 export function masterSchema(config: MasterKindConfig) {
-  const max =
-    config.kind === "rejection-reasons" ? 200 : config.kind === "employment-types" ? 80 : 120;
+  const max = labelMaxLength(config);
   return z.object({
     text: z
       .string()

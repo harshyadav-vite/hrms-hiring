@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.db import models
+from django.db.models.functions import Lower, Upper
 
 from core.base_models import ActivationMixin, BaseModel, CompanyOwned
 
@@ -15,6 +16,9 @@ class Department(BaseModel, ActivationMixin, CompanyOwned):
         constraints = [
             models.UniqueConstraint(
                 fields=["company", "code"], name="department_unique_company_code"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(code=Upper("code")), name="department_code_upper"
             ),
         ]
 
@@ -33,8 +37,12 @@ class Location(BaseModel, ActivationMixin, CompanyOwned):
 
     class Meta:
         constraints = [
+            # Names are unique ignoring case, enforced by the database (AS-70).
             models.UniqueConstraint(
-                fields=["company", "name"], name="location_unique_company_name"
+                "company", Lower("name"), name="location_unique_company_name_ci"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(code=Upper("code")), name="location_code_upper"
             ),
             # A code is optional; when given it is unique per company (AS-65).
             models.UniqueConstraint(
@@ -59,7 +67,7 @@ class EmploymentType(BaseModel, ActivationMixin, CompanyOwned):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["company", "name"], name="employmenttype_unique_company_name"
+                "company", Lower("name"), name="employmenttype_unique_company_name_ci"
             ),
         ]
 
@@ -73,7 +81,7 @@ class RejectionReason(BaseModel, ActivationMixin, CompanyOwned):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["company", "label"], name="rejectionreason_unique_company_label"
+                "company", Lower("label"), name="rejectionreason_unique_company_label_ci"
             ),
         ]
 

@@ -13,7 +13,7 @@ import {
 } from "@/api/hooks/masters";
 import { TextField, focusFirstInvalid } from "@/shared/components/fields";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
-import { masterSchema, type MasterFormValues } from "../schemas";
+import { labelMaxLength, masterSchema, type MasterFormValues } from "../schemas";
 
 export interface MasterFormDialogProps {
   company: string;
@@ -29,6 +29,8 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
   const titleId = useId();
   const save = useSaveMaster(company, config.kind);
   const [formError, setFormError] = useState<string | null>(null);
+  // A code can be set once; after that it is shown read-only (the server refuses a change).
+  const codeLocked = Boolean(row?.code);
   const schema = useMemo(() => masterSchema(config), [config]);
   const form = useForm<MasterFormValues>({
     resolver: zodResolver(schema),
@@ -47,7 +49,7 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
     async (values) => {
       setFormError(null);
       const input: MasterInput = { [config.labelKey]: values.text.trim() };
-      if (config.hasCode) input.code = values.code.trim().toUpperCase();
+      if (config.hasCode && !codeLocked) input.code = values.code.trim().toUpperCase();
       try {
         await save.mutateAsync({
           ...(row ? { id: row.id, expectedUpdatedAt: row.updatedAt } : {}),
@@ -107,7 +109,7 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
               label={config.labelHeader}
               required
               autoComplete="off"
-              maxLength={config.kind === "rejection-reasons" ? 200 : 120}
+              maxLength={labelMaxLength(config)}
             />
             {config.hasCode ? (
               <TextField<MasterFormValues>
@@ -116,10 +118,13 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
                 required={config.codeRequired}
                 autoComplete="off"
                 maxLength={16}
+                disabled={codeLocked}
                 hint={
-                  config.kind === "departments"
-                    ? "Shown in application numbers, for example VDTC-AUD-2026-0042."
-                    : "Optional short code."
+                  codeLocked
+                    ? "The code cannot be changed once it is set."
+                    : config.kind === "departments"
+                      ? "Shown in application numbers, for example VDTC-AUD-2026-0042."
+                      : "Optional short code."
                 }
               />
             ) : null}

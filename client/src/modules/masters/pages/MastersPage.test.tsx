@@ -6,6 +6,7 @@ import { problem } from "@/test/handlers";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
+import { useMasterOptions } from "@/api/hooks/masters";
 import MastersPage from "./MastersPage";
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -176,5 +177,73 @@ describe("MastersPage", () => {
   it("shows a not-found page for an unknown kind", async () => {
     setup(["masters.view"], "widgets");
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
+  });
+});
+
+describe("review fixes", () => {
+  it("shows an existing code read-only in the edit dialog and does not send it", async () => {
+    mockList([row()]);
+    let body: Record<string, unknown> = {};
+    server.use(
+      http.patch("*/api/v1/c/vdtc/masters/departments/d1", async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(row({ name: "Audit team" }));
+      }),
+    );
+    setup(["masters.view", "masters.manage"]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Audit"));
+    const dialog = await screen.findByRole("dialog", { name: "Edit department" });
+    const code = within(dialog).getByLabelText(/^Code/);
+    expect(code).toBeDisabled();
+    expect(code).toHaveValue("AUD");
+    expect(within(dialog).getByText(/cannot be changed once it is set/)).toBeInTheDocument();
+    const name = within(dialog).getByLabelText(/^Name/);
+    await user.clear(name);
+    await user.type(name, "Audit team");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(body.name).toBe("Audit team"), { timeout: 8000 });
+    expect(body).not.toHaveProperty("code");
+  });
+
+  it("limits an employment type name to 80 characters like the server", async () => {
+    mockList([]);
+    setup(["masters.view", "masters.manage"], "employment-types");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New employment type" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveAttribute("maxlength", "80");
+  });
+});
+
+describe("useMasterOptions", () => {
+  function Probe() {
+    const options = useMasterOptions("vdtc", "departments");
+    return <p>{options.data ? `options:${options.data.length}` : "loading"}</p>;
+  }
+
+  it("pages through every active row instead of stopping at one page", async () => {
+    const cursors: Array<string | null> = [];
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/departments", ({ request }) => {
+        const url = new URL(request.url);
+        const cursor = url.searchParams.get("cursor");
+        cursors.push(cursor);
+        expect(url.searchParams.get("status")).toBe("active");
+        const second = cursor === "page2";
+        const results = Array.from({ length: second ? 3 : 250 }, (_, i) =>
+          row({ id: `${second ? "b" : "a"}${i}`, name: `Dept ${i}`, code: `D${i}X` }),
+        );
+        return HttpResponse.json({
+          results,
+          nextCursor: second ? null : "page2",
+          prevCursor: null,
+          count: 253,
+        });
+      }),
+    );
+    renderWithProviders(<Probe />, { me: true, route: "/c/vdtc/x", path: "/c/:company/x" });
+    expect(await screen.findByText("options:253")).toBeInTheDocument();
+    expect(cursors).toEqual([null, "page2"]);
   });
 });

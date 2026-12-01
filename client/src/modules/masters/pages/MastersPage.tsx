@@ -99,6 +99,7 @@ function MasterGrid({ config, company }: { config: MasterKindConfig; company: st
           label: "Deactivate",
           permission: "masters.manage",
           tone: "danger",
+          // Required by BulkAction; the reason dialog below does the confirming.
           confirm: (n) => `Deactivate ${n} ${lower}?`,
           disabledReason: (rows) =>
             rows.length > 0 && rows.every((r) => r.status === "inactive")

@@ -9,7 +9,7 @@ import {
 import { useId, useRef, useState } from "react";
 import { toastApiError } from "@/api/errors";
 import { newIdempotencyKey } from "@/api/client";
-import { bulkDeactivateMasters, type MasterKindConfig, type MasterRow } from "@/api/hooks/masters";
+import { bulkDeactivateMasters, type MasterKindConfig } from "@/api/hooks/masters";
 import {
   selectionBody,
   selectionCount,
@@ -25,7 +25,6 @@ export interface DeactivateDialogProps {
   company: string;
   config: MasterKindConfig;
   selection: Selection;
-  rows: MasterRow[];
   onDone(result: BulkResult): void;
   onClose(): void;
 }

@@ -176,11 +176,34 @@ def test_patch_with_stale_write_and_event(api, hr_admin, ctx):
     assert Department.objects.get().name == "Audit & Assurance"
 
 
-def test_patch_to_existing_code_is_refused(api, hr_admin, ctx):
-    Department.objects.create(company=ctx.company, name="Tax", code="TAX")
-    other = Department.objects.create(company=ctx.company, name="Audit", code="AUD")
-    resp = api(hr_admin).patch(f"{BASE}/departments/{other.pk}", {"code": "tax"}, format="json")
+def test_blank_location_code_cannot_be_set_to_a_taken_code(api, hr_admin, ctx):
+    Location.objects.create(company=ctx.company, name="Delhi", code="DEL")
+    other = Location.objects.create(company=ctx.company, name="Noida")
+    resp = api(hr_admin).patch(f"{BASE}/locations/{other.pk}", {"code": "del"}, format="json")
     assert "code" in assert_problem(resp, 400, "VALIDATION_ERROR")["fieldErrors"]
+
+
+def test_department_code_is_immutable(api, hr_admin, ctx):
+    dept = Department.objects.create(company=ctx.company, name="Audit", code="AUD")
+    url = f"{BASE}/departments/{dept.pk}"
+    resp = api(hr_admin).patch(url, {"code": "AUDIT"}, format="json")
+    assert "code" in assert_problem(resp, 400, "CODE_IMMUTABLE")["fieldErrors"]
+    dept.refresh_from_db()
+    assert dept.code == "AUD"
+    assert_event("masters.department.updated", count=0)
+    # sending the same code back (any case), or editing only the name, is fine
+    ok = api(hr_admin).patch(url, {"name": "Audit and Assurance", "code": "aud"}, format="json")
+    assert ok.status_code == 200 and ok.json()["code"] == "AUD"
+    assert api(hr_admin).patch(url, {"name": "Audit team"}, format="json").status_code == 200
+
+
+def test_location_code_can_be_set_once_then_is_locked(api, hr_admin, ctx):
+    loc = Location.objects.create(company=ctx.company, name="Delhi")
+    url = f"{BASE}/locations/{loc.pk}"
+    assert api(hr_admin).patch(url, {"code": "del"}, format="json").json()["code"] == "DEL"
+    resp = api(hr_admin).patch(url, {"code": "DLI"}, format="json")
+    assert_problem(resp, 400, "CODE_IMMUTABLE")
+    assert Location.objects.get().code == "DEL"
 
 
 def test_list_search_filter_sort_and_isolation(api, hr_admin, other_company, ctx):
@@ -344,3 +367,37 @@ def test_export_csv_for_rejection_reasons(api, hr_admin, ctx):
     text = resp.content.decode("utf-8-sig")
     assert resp["Content-Type"].startswith("text/csv")
     assert "Reason,Status" in text and "Not a fit" in text
+
+
+# --- case-insensitive uniqueness is enforced by the database -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("model", "field"),
+    [(Location, "name"), (EmploymentType, "name"), (RejectionReason, "label")],
+)
+def test_database_refuses_names_that_differ_only_in_case(model, field, ctx):
+    from django.db import IntegrityError, transaction
+
+    model.objects.create(company=ctx.company, **{field: "Same Thing"})
+    with pytest.raises(IntegrityError), transaction.atomic():
+        model.objects.create(company=ctx.company, **{field: "SAME thing"})
+    assert model.objects.count() == 1
+
+
+def test_race_between_check_and_insert_is_a_field_error(ctx, monkeypatch):
+    """Two people save "Delhi" at once: both pass the pre-check, the index stops the second."""
+    kind = KINDS["locations"]
+    services.create(ctx, kind, {"name": "Delhi"})
+    monkeypatch.setattr(services, "_check_duplicates", lambda *a, **k: None)
+    with pytest.raises(services.DuplicateMaster) as caught:
+        services.create(ctx, kind, {"name": "DELHI"})
+    assert "name" in caught.value.field_errors
+    assert Location.objects.count() == 1
+
+
+def test_database_refuses_lower_case_codes(ctx):
+    from django.db import IntegrityError, transaction
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Department.objects.bulk_create([Department(company=ctx.company, name="X", code="low")])

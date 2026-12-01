@@ -1,4 +1,4 @@
-import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { api, cpath } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
 import type { BulkResult } from "@/shared/components/bulk/types";
@@ -91,8 +91,6 @@ export interface MasterOption {
   code?: string;
 }
 
-const PICKER_PARAMS = { status: "active", pageSize: "250" } as const;
-
 /** Rows of one master for a company (all statuses unless `params.status` is given). */
 export function useMasterList(
   company: string,
@@ -102,25 +100,46 @@ export function useMasterList(
   return useListQuery<MasterRow>(masterEndpoint(kind), params, { company });
 }
 
-/** id / label pairs of the active rows, for selects (requisitions, jobs, filters). */
+const OPTIONS_PAGE = "250";
+const OPTIONS_MAX_PAGES = 40; // 10,000 rows: a master list never gets near this
+
+/** id / label pairs of the active rows, for selects (requisitions, jobs, filters). Pages through every active row. */
 export function useMasterOptions(
   company: string,
   kind: MasterKind,
 ): UseQueryResult<MasterOption[]> {
   const config = masterKindConfig(kind);
-  const query = useListQuery<MasterRow>(
-    masterEndpoint(kind),
-    { ...PICKER_PARAMS, sort: config?.labelKey ?? "name" },
-    { company },
-  );
-  return {
-    ...query,
-    data: query.data?.results.map((r) => ({
-      id: r.id,
-      label: config ? masterText(r, config) : (r.name ?? r.label ?? ""),
-      ...(r.code ? { code: r.code } : {}),
-    })),
-  } as UseQueryResult<MasterOption[]>;
+  const endpoint = masterEndpoint(kind);
+  return useQuery<MasterOption[]>({
+    queryKey: ["masters", company, "options", endpoint],
+    queryFn: async ({ signal }) => {
+      const options: MasterOption[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < OPTIONS_MAX_PAGES; page += 1) {
+        const res: ListResponse<MasterRow> = (
+          await api.get<ListResponse<MasterRow>>(cpath(company, endpoint), {
+            params: {
+              status: "active",
+              pageSize: OPTIONS_PAGE,
+              sort: config?.labelKey ?? "name",
+              ...(cursor ? { cursor } : {}),
+            },
+            signal,
+          })
+        ).data;
+        for (const r of res.results) {
+          options.push({
+            id: r.id,
+            label: config ? masterText(r, config) : (r.name ?? r.label ?? ""),
+            ...(r.code ? { code: r.code } : {}),
+          });
+        }
+        cursor = res.nextCursor;
+        if (!cursor) return options;
+      }
+      throw new Error("Too many master rows to list as options");
+    },
+  });
 }
 
 export interface MasterInput {
