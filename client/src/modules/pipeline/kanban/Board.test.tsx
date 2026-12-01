@@ -106,6 +106,18 @@ describe("JobBoardPage", () => {
 
   it("keyboard move through the card menu calls the API once and updates the board", async () => {
     const log = setup();
+    let current = makeBoard();
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications/board", () => HttpResponse.json(current)),
+      http.post("*/api/v1/c/vdtc/applications/app-1/move", () => {
+        current = applyMove(current, "app-1", "shortlisted");
+        log.posts.push({
+          url: "/api/v1/c/vdtc/applications/app-1/move",
+          body: { toStage: "shortlisted" },
+        });
+        return HttpResponse.json({});
+      }),
+    );
     const user = userEvent.setup();
     const applied = await screen.findByRole("region", { name: /Applied/ });
     await user.click(
