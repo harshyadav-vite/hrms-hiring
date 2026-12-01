@@ -36,9 +36,14 @@ def _allow_truncate_for_test_flushes(django_db_setup, django_db_blocker):
     Only the test connection is told, never production."""
     from django.db import connection
 
+    db_name = connection.settings_dict["NAME"]
+    if not str(db_name).startswith("test_"):
+        # Never weaken the guard on a real database (dev/prod): it once hit a dev DB (hrms_u17).
+        yield
+        return
     with django_db_blocker.unblock(), connection.cursor() as cursor:
         cursor.execute("SET hrms.allow_truncate = 'on'")  # this session
-        name = connection.ops.quote_name(connection.settings_dict["NAME"])
+        name = connection.ops.quote_name(db_name)
         cursor.execute(f"ALTER DATABASE {name} SET hrms.allow_truncate = 'on'")  # later sessions
     yield
 
