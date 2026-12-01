@@ -202,8 +202,10 @@ def test_entrypoint_does_not_migrate():
 def test_deploy_sh_steps_in_order():
     text = (ROOT / "deploy.sh").read_text(encoding="utf-8")
     order = [
-        "==> Backing up",
+        "==> Preflight",
         '"${COMPOSE[@]}" build',
+        '"${COMPOSE[@]}" up -d --wait db redis',
+        "==> Backing up the database before migrating",
         '"${COMPOSE[@]}" run --rm migrate',
         "run_manage createcachetable",
         "run_manage sync_beat_schedules",
@@ -215,6 +217,107 @@ def test_deploy_sh_steps_in_order():
     positions = [text.index(item) for item in order]
     assert positions == sorted(positions)
     assert "TRUSTED_PROXY_COUNT" in text and "8000" in text
+
+
+def test_deploy_sh_rollback_uses_existing_images_or_the_matching_checkout():
+    text = (ROOT / "deploy.sh").read_text(encoding="utf-8")
+    header = text[: text.index("set -euo pipefail")]
+    assert "ROLL BACK" in header and "no build" in header and "never names other code" in header
+    assert 'image_exists "hrms-server:$TAG" && image_exists "hrms-client:$TAG"' in text
+    assert "BUILD=0" in text and "git checkout $TAG" in text
+    # a ref that is not the checked-out commit is refused, never built from the wrong code
+    assert 'die "no images for' in text and 'ref_sha" != "$head_sha"' in text
+
+
+def test_deploy_sh_backs_up_before_migrating_and_refuses_to_migrate_on_failure():
+    text = (ROOT / "deploy.sh").read_text(encoding="utf-8")
+    backup = text.index("worker python manage.py backup_now")
+    migrate = text.index('"${COMPOSE[@]}" run --rm migrate')
+    assert backup < migrate
+    assert "pre-migration backup failed; nothing was migrated" in text
+    assert "core_jobrun" in text  # skipped only when the database holds no data yet
+
+
+def test_images_are_pinned_by_digest_and_fonts_by_exact_version():
+    digest = re.compile(r"@sha256:[0-9a-f]{64}")
+    for rel in ("docker/Dockerfile.server", "docker/Dockerfile.client"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if line.startswith("FROM ") and not re.match(r"FROM (base|builder) ", line):
+                assert digest.search(line), f"{rel}: {line}"
+    for path in (PROD, DEV):
+        for name, service in load(path)["services"].items():
+            image = service.get("image", "")
+            if name in ("db", "redis"):
+                assert digest.search(image), f"{path.name}: {name} {image}"
+    server = (ROOT / "docker" / "Dockerfile.server").read_text(encoding="utf-8")
+    assert "@fontsource/inter@5.3.0" in server and "@fontsource/cormorant-garamond@5.3.0" in server
+    assert "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8" in server  # PGDG key fingerprint check
+
+
+def test_beat_and_migrate_do_not_inherit_the_http_healthcheck():
+    for path in (PROD, DEV):
+        services = load(path)["services"]
+        assert services["beat"]["healthcheck"] == {"disable": True}
+        if "migrate" in services:
+            assert services["migrate"]["healthcheck"] == {"disable": True}
+    assert load(PROD)["services"]["worker"]["healthcheck"]["test"][1].startswith("celery")
+
+
+def test_prod_services_are_hardened_with_documented_exceptions():
+    services = load(PROD)["services"]
+    for name, service in services.items():
+        assert service["security_opt"] == ["no-new-privileges:true"], name
+        assert service["cap_drop"] == ["ALL"], name
+        assert service["logging"]["options"]["max-size"] == "20m", name  # incl. redis
+    assert set(services["db"]["cap_add"]) == {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}
+    assert set(services["web"]["cap_add"]) == {"CHOWN", "SETGID", "SETUID", "NET_BIND_SERVICE"}
+    for name in ("api", "worker", "beat", "migrate", "redis"):
+        assert "cap_add" not in services[name], name
+    assert "Exceptions" in PROD.read_text(encoding="utf-8")
+
+
+def test_backups_volume_only_in_worker_and_read_only_in_api():
+    services = load(PROD)["services"]
+    mounts = {n: [v for v in s.get("volumes", []) if ":/backups" in v] for n, s in services.items()}
+    assert [v.endswith(":/backups") for v in mounts["worker"]] == [True]
+    assert [v.endswith(":/backups:ro") for v in mounts["api"]] == [True]
+    for name in ("beat", "migrate", "web", "db", "redis"):
+        assert mounts[name] == [], name
+
+
+def test_nginx_tls_hardening():
+    conf = (ROOT / "docker" / "nginx.conf").read_text(encoding="utf-8")
+    assert "ssl_reject_handshake on" in conf
+    catch_all = conf[conf.index("server_name _;") : conf.index("server_name hrms.vdtc.co.in;", conf.index("server_name _;"))]
+    assert "ssl_certificate" not in catch_all and "return 444" not in catch_all
+    assert "ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256" in conf
+    assert "ECDHE-RSA-CHACHA20-POLY1305" in conf and "ssl_prefer_server_ciphers off" in conf
+    assert "ssl_stapling on" in conf and "ssl_stapling_verify on" in conf
+    api_block = conf[conf.index("location /api/ {") : conf.index("location = /healthz")]
+    assert "gzip off" in api_block
+    assert re.search(r"CBC|RC4|3DES|MD5", conf.split("ssl_ciphers", 1)[1].split(";", 1)[0]) is None
+
+
+def test_dockerignore_keeps_every_env_file_out_but_the_examples():
+    lines = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "**/.env*" in lines and "!.env.example" in lines and "!.env.prod.example" in lines
+
+
+def test_env_example_tells_operators_to_single_quote_secrets():
+    text = (ROOT / ".env.prod.example").read_text(encoding="utf-8")
+    assert "SINGLE quotes" in text and "KEY='value'" in text
+
+
+def test_backup_staleness_threshold_is_the_same_in_code_and_adr():
+    import datetime as dt
+
+    from apps.ops import selectors
+
+    assert selectors.BACKUP_STALE_AFTER == dt.timedelta(hours=26)
+    adr = (ROOT.parents[1] / "hrms-docs" / "adr" / "ADR-U10-01-backup-via-celery.md")
+    if adr.exists():  # the ADR lives outside the repository (ROOT\hrms-docs in the full checkout)
+        assert "26 hours" in adr.read_text(encoding="utf-8")
 
 
 def _bash() -> str | None:

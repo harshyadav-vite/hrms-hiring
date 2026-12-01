@@ -1,15 +1,27 @@
 #!/usr/bin/env bash
 # The one command: ./deploy.sh [tag]
-# backup -> build -> migrate -> createcachetable -> sync_beat_schedules -> seed -> bootstrap admin
-# -> up -> wait for /readyz.  Rollback = ./deploy.sh <previous-tag> (it does NOT undo migrations:
-# write migrations that the previous release can still run against).
+#
+#   preflight -> build -> start db+redis -> backup -> migrate -> createcachetable
+#   -> sync_beat_schedules -> seed -> bootstrap admin -> up -> wait for /readyz
+#
+# Which code is deployed (the tag):
+#   * no argument      builds the CURRENT checkout and tags the images with its short commit id;
+#   * <tag> with images `hrms-server:<tag>` and `hrms-client:<tag>` already on this host
+#                      deploys those images as they are, no build (this is how you ROLL BACK:
+#                      `./deploy.sh <previous-sha>`; the images of earlier releases are kept);
+#   * <tag> without images, and <tag> is a git ref (commit, tag, branch)
+#                      only builds when the checkout is AT that ref, otherwise it refuses and
+#                      tells you to `git checkout <tag>` first, so a tag never names other code;
+#   * <tag> that is not a git ref   a new label for a build of the current checkout.
+# A rollback does NOT undo migrations: write migrations the previous release can still run against.
+#
+# Backup: whenever the database already holds data, a backup is taken BEFORE the migration with
+# the new image (`manage.py backup_now`, the same code as the nightly job). If it fails, nothing
+# is migrated and the script stops. Only a true first deploy (no data yet) skips it.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 COMPOSE=(docker compose -f docker-compose.prod.yml)
-TAG="${1:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
-export TAG
-
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 # Read KEY from .env without sourcing it (values may contain characters bash would interpret).
@@ -18,8 +30,12 @@ env_value() {
   line="$(grep -E "^$1=" .env | tail -n1 || true)"
   line="${line#*=}"
   line="${line%%[[:space:]]#*}"              # strip an inline comment
-  echo "${line%"${line##*[![:space:]]}"}"    # trim trailing spaces
+  line="${line%"${line##*[![:space:]]}"}"    # trim trailing spaces
+  if [[ "$line" =~ ^\'(.*)\'$ || "$line" =~ ^\"(.*)\"$ ]]; then line="${BASH_REMATCH[1]}"; fi
+  echo "$line"
 }
+
+image_exists() { docker image inspect "$1" >/dev/null 2>&1; }
 
 echo "==> Preflight"
 [[ -f .env ]] || die "No .env: copy .env.prod.example to .env and fill it in."
@@ -44,21 +60,56 @@ mkdir -p "$backup_host"
 if grep -Eq '^\s*-\s*"?(0\.0\.0\.0:)?8000:8000' docker-compose.prod.yml; then
   die "docker-compose.prod.yml publishes port 8000; it must stay unexposed"
 fi
+
+# --- which tag, and do we build? ---
+head_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+if [[ $# -ge 1 ]]; then
+  TAG="$1"
+else
+  TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)"
+fi
+[[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$ ]] || die "tag '$TAG' is not a valid image tag"
+export TAG
+
+BUILD=1
+if image_exists "hrms-server:$TAG" && image_exists "hrms-client:$TAG" && [[ $# -ge 1 ]]; then
+  BUILD=0
+  echo "    images hrms-server:$TAG and hrms-client:$TAG exist: deploying them without a build"
+elif [[ $# -ge 1 ]]; then
+  ref_sha="$(git rev-parse --verify -q "$TAG^{commit}" 2>/dev/null || true)"
+  if [[ -n "$ref_sha" && "$ref_sha" != "$head_sha" ]]; then
+    die "no images for '$TAG' on this host and the checkout is at $(git rev-parse --short HEAD), not $TAG. Run: git checkout $TAG && ./deploy.sh $TAG"
+  fi
+fi
+if [[ $BUILD -eq 1 && -n "$(git status --porcelain 2>/dev/null)" ]]; then
+  echo "WARNING: the checkout has uncommitted changes; the image tagged '$TAG' will contain them."
+fi
 "${COMPOSE[@]}" config -q || die "docker-compose.prod.yml does not validate"
 
-echo "==> Backing up database (skipped on a first deploy)"
-if [[ -n "$("${COMPOSE[@]}" ps -q --status running db 2>/dev/null)" ]] \
-   && [[ -n "$("${COMPOSE[@]}" ps -q --status running worker 2>/dev/null)" ]]; then
-  ./scripts/backup.sh || die "pre-deploy backup failed; not deploying"
-else
-  echo "    no running database/worker yet: nothing to back up"
+if [[ $BUILD -eq 1 ]]; then
+  echo "==> Building images ($TAG)"
+  "${COMPOSE[@]}" build
 fi
-
-echo "==> Building images ($TAG)"
-"${COMPOSE[@]}" build
 
 echo "==> Starting database and broker"
 "${COMPOSE[@]}" up -d --wait db redis
+
+# Is there data to protect? (the jobs table exists once the first migration has run)
+db_has_data() {
+  local out
+  out="$("${COMPOSE[@]}" exec -T db sh -c \
+    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT to_regclass('"'"'public.core_jobrun'"'"') IS NOT NULL"' \
+    2>/dev/null | tr -d '[:space:]')" || out=""
+  [[ "$out" == "t" ]]
+}
+
+echo "==> Backing up the database before migrating"
+if db_has_data; then
+  "${COMPOSE[@]}" run --rm --no-deps worker python manage.py backup_now \
+    || die "pre-migration backup failed; nothing was migrated. Fix the backup first (see the error above)."
+else
+  echo "    first deploy (no data yet): nothing to back up"
+fi
 
 echo "==> Migrating"
 "${COMPOSE[@]}" run --rm migrate
