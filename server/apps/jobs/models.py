@@ -54,8 +54,13 @@ class JobPost(BaseModel, ActivationMixin, CompanyOwned):
         ("internal", "Internal"),
     ]
 
+    # Unset only on a draft: a cloned post (F08) waits for the user to pick an approved requisition.
     requisition = models.ForeignKey(
-        "requisitions.Requisition", on_delete=models.RESTRICT, related_name="job_posts"
+        "requisitions.Requisition",
+        null=True,
+        blank=True,
+        on_delete=models.RESTRICT,
+        related_name="job_posts",
     )
     title = models.CharField(max_length=200)
     slug = models.SlugField(max_length=120)
@@ -147,6 +152,11 @@ class JobPost(BaseModel, ActivationMixin, CompanyOwned):
             models.CheckConstraint(
                 condition=Q(visibility__in=JOB_VISIBILITIES),
                 name="jobpost_visibility_valid",
+            ),
+            models.CheckConstraint(  # only a draft (a fresh clone) may lack a requisition
+                condition=~Q(state__in=["in_review", "approved", "published", "paused"])
+                | Q(requisition__isnull=False),
+                name="jobpost_live_has_requisition",
             ),
             models.CheckConstraint(  # a live post has been published at least once
                 condition=~Q(state__in=["published", "paused"]) | Q(published_at__isnull=False),
