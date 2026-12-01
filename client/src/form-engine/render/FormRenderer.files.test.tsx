@@ -26,7 +26,7 @@ function deferred<T>() {
 
 const okUploader = () =>
   vi.fn<(file: File, q: Question) => Promise<FileRef>>(async (file) => ({
-    uploadId: `up-${file.name}`,
+    uploadId: `up-${file.name.replace(/[^A-Za-z0-9]/g, "-")}`,
     filename: file.name,
     sizeBytes: file.size,
   }));
@@ -41,7 +41,7 @@ describe("FormRenderer: file questions", () => {
     expect(uploader.mock.calls[0]?.[1].id).toBe("qresume");
     await waitFor(() =>
       expect(harness.last.qresume).toEqual([
-        { uploadId: "up-cv.pdf", filename: "cv.pdf", sizeBytes: 4 },
+        { uploadId: "up-cv-pdf", filename: "cv.pdf", sizeBytes: 4 },
       ]),
     );
     const list = await screen.findByRole("list", { name: /Files for Resume/ });

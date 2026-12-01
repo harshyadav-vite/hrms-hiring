@@ -110,3 +110,45 @@ def test_validate_schema_returns_path_code_and_message():
 def test_validate_schema_survives_garbage():
     for junk in (None, 5, "x", [], {}, {"sections": 5}):
         assert validate_schema(junk, kind="application")
+
+
+def _vector_patterns() -> set[str]:
+    patterns: set[str] = set()
+    for name in json.loads((VECTORS / "index.json").read_text(encoding="utf-8"))["files"]:
+        for case in json.loads((VECTORS / name).read_text(encoding="utf-8")):
+            sections = case["schema"].get("sections", []) if isinstance(case["schema"], dict) else []
+            for s in sections:
+                for q in s.get("items", []) if isinstance(s, dict) else []:
+                    p = (q.get("validation") or {}).get("pattern") if isinstance(q, dict) else None
+                    if isinstance(p, str):
+                        patterns.add(p)
+    return patterns
+
+
+def test_every_vector_pattern_is_fast_on_hostile_input():
+    import time
+
+    from apps.forms.engine.pattern import compile_pattern, pattern_search
+
+    hostile = ["a" * 499 + "!", "a" * 250 + "b" * 249 + "!", ("ab" * 250)[:499] + "!", " " * 499 + "x"]
+    accepted = [p for p in _vector_patterns() if compile_pattern(p) is not None]
+    assert len(accepted) >= 10
+    for pattern in accepted:
+        for text in hostile:
+            start = time.perf_counter()
+            pattern_search(pattern, text)
+            assert time.perf_counter() - start < 0.05, pattern
+
+
+def test_known_redos_patterns_are_refused():
+    from apps.forms.engine.pattern import pattern_problem
+
+    for p in ("^((a+))+$", "^(a|a)*$", "^(a+)+$", "^(a*)*$", "(a|aa)+b", "^a*a*a*b$", "^(a?){30}a{30}$"):
+        assert pattern_problem(p), p
+
+
+def test_pattern_hostile_length_is_not_scanned():
+    from apps.forms.engine.pattern import pattern_search
+
+    assert pattern_search("^a*$", "a" * 500) is True
+    assert pattern_search("^a*$", "a" * 501) is False

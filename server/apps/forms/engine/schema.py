@@ -9,6 +9,14 @@ from __future__ import annotations
 from typing import Any
 
 from .constants import (
+    MAX_CONDITIONS,
+    MAX_HELP,
+    MAX_IN_VALUES,
+    MAX_LABEL,
+    MAX_OPTIONS,
+    MAX_QUESTIONS,
+    MAX_SECTIONS,
+    TEXT_HARD_MAX,
     CHECKLIST_TYPES,
     CHOICE_TYPES,
     CONDITION_OPS,
@@ -25,7 +33,8 @@ from .constants import (
     SYSTEM_FIELDS,
 )
 from .messages import SCHEMA_MESSAGES
-from .values import is_int, is_iso_date, is_number, pattern_problem, strip_text
+from .pattern import pattern_problem
+from .values import is_int, is_iso_date, is_number, strip_text, text_len
 
 _ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 
@@ -172,14 +181,23 @@ def _value_ok(op: str, value: Any) -> bool:
     return is_number(value) or is_iso_date(value)  # gt, gte, lt, lte
 
 
+def _too_many_values(op: str, value: Any) -> bool:
+    return op in ("in", "not_in") and isinstance(value, list) and len(value) > MAX_IN_VALUES
+
+
 def _check_condition_group(group: Any, seen: set[str], path: str, errs: _Errors) -> None:
     if not group:
+        return
+    if len(group["all"]) > MAX_CONDITIONS:
+        errs.add(path, "schema_too_large")
         return
     for i, c in enumerate(group["all"]):
         cp = f"{path}.all[{i}]"
         if c["questionId"] not in seen:
             errs.add(cp, "condition_ref")
-        if not _value_ok(c["op"], c.get("value")):
+        if _too_many_values(c["op"], c.get("value")):
+            errs.add(cp, "schema_too_large")
+        elif not _value_ok(c["op"], c.get("value")):
             errs.add(cp, "condition_value")
 
 
@@ -192,6 +210,9 @@ def _check_validation(q: dict[str, Any], path: str, errs: _Errors) -> None:
     vp = f"{path}.validation"
     for key in ("minLength", "maxLength", "minSelected", "maxSelected", "minRows", "decimals"):
         if key in v and not _int_ge0(v[key]):
+            errs.add(f"{vp}.{key}", "validation_invalid")
+    for key in ("minLength", "maxLength"):
+        if key in v and _int_ge0(v[key]) and v[key] > TEXT_HARD_MAX:
             errs.add(f"{vp}.{key}", "validation_invalid")
     for lo, hi in (("minLength", "maxLength"), ("minSelected", "maxSelected"), ("min", "max")):
         if lo in v and hi in v and is_number(v[lo]) and is_number(v[hi]) and v[lo] > v[hi]:
@@ -291,6 +312,8 @@ def _check_rules(schema: dict[str, Any], errs: _Errors) -> None:
             errs.add(f"{sp}.id", "duplicate_id")
         seen_ids.add(s["id"])
         _check_condition_group(s.get("conditions"), seen_questions, f"{sp}.conditions", errs)
+        if text_len(s["title"]) > MAX_LABEL or text_len(s.get("description") or "") > MAX_HELP:
+            errs.add(sp, "text_too_long")
         in_default = is_app and s["id"] == DEFAULT_SECTION_ID
         for qi, q in enumerate(s["items"]):
             qp = f"{sp}.items[{qi}]"
@@ -300,6 +323,8 @@ def _check_rules(schema: dict[str, Any], errs: _Errors) -> None:
                 errs.add(f"{qp}.id", "duplicate_id")
             seen_ids.add(q["id"])
             qtype = q["type"]
+            if text_len(q["label"]) > MAX_LABEL or text_len(q.get("help") or "") > MAX_HELP:
+                errs.add(qp, "text_too_long")
             # system questions
             if q.get("system") is not None:
                 allowed = in_default and qi < 5 and q["id"] == DEFAULT_BLOCK[qi][0]
@@ -313,6 +338,11 @@ def _check_rules(schema: dict[str, Any], errs: _Errors) -> None:
                 errs.add(f"{qp}.pii", "compensation_pii")
             # options
             options = q.get("options") or []
+            if len(options) > MAX_OPTIONS:
+                errs.add(f"{qp}.options", "schema_too_large")
+                options = options[:MAX_OPTIONS]
+            if any(text_len(o["label"]) > MAX_LABEL for o in options):
+                errs.add(f"{qp}.options", "text_too_long")
             if qtype in CHOICE_TYPES and len(options) == 0:
                 errs.add(f"{qp}.options", "options_required")
             option_ids: set[str] = set()
@@ -326,7 +356,9 @@ def _check_rules(schema: dict[str, Any], errs: _Errors) -> None:
             _check_condition_group(q.get("conditions"), seen_questions, f"{qp}.conditions", errs)
             # knockout
             ko = q.get("knockout")
-            if ko is not None and (
+            if ko is not None and _too_many_values(ko["op"], ko.get("value")):
+                errs.add(f"{qp}.knockout", "schema_too_large")
+            elif ko is not None and (
                 not is_app
                 or qtype in NO_KNOCKOUT_TYPES
                 or _blank(ko.get("label"))
@@ -337,8 +369,27 @@ def _check_rules(schema: dict[str, Any], errs: _Errors) -> None:
             seen_questions.add(q["id"])
 
 
+def _too_large(schema: Any, errs: _Errors) -> bool:
+    """Cheap size caps on the outline, before anything is walked in depth."""
+    if not isinstance(schema, dict) or not isinstance(schema.get("sections"), list):
+        return False
+    sections = schema["sections"]
+    if len(sections) > MAX_SECTIONS:
+        errs.add("sections", "schema_too_large")
+        return True
+    total = sum(
+        len(s["items"]) for s in sections if isinstance(s, dict) and isinstance(s.get("items"), list)
+    )
+    if total > MAX_QUESTIONS:
+        errs.add("sections", "schema_too_large")
+        return True
+    return False
+
+
 def validate_schema(schema: Any, *, kind: str) -> list[dict[str, str]]:
     errs = _Errors()
+    if _too_large(schema, errs):
+        return errs.items
     _structure(schema, kind, errs)
     if errs.items:
         return errs.items

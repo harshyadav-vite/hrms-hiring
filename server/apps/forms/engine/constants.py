@@ -72,6 +72,23 @@ YEAR_MIN, YEAR_MAX = 1900, 2100
 COMPENSATION_MAX = 10_000_000_000
 MB = 1024 * 1024
 
+# Hard size caps (M2): nothing a person sends is scanned or stored beyond these.
+TEXT_HARD_MAX = 10_000  # any text answer, whatever maxLength says
+LINK_MAX = 2000
+FILENAME_MAX = 255
+ID_TOKEN_MAX = 64  # uploadId / documentId: letters, digits, "_" and "-"
+LIST_MAX = 100  # any list answer
+PHONE_INPUT_MAX = 40
+
+# Schema size caps (M5), checked by validate_schema.
+MAX_SECTIONS = 50
+MAX_QUESTIONS = 200
+MAX_OPTIONS = 100
+MAX_CONDITIONS = 20
+MAX_IN_VALUES = 50
+MAX_LABEL = 500
+MAX_HELP = 2000
+
 # Error codes of answers (CONTRACTS section 7).
 ANSWER_CODES = (
     "required",
@@ -118,4 +135,6 @@ SCHEMA_CODES = (
     "options_required",
     "validation_invalid",
     "invalid_pattern",
+    "schema_too_large",
+    "text_too_long",
 )

@@ -1,6 +1,11 @@
 import type { Question, Validation } from "../schema";
 import {
   COMPENSATION_MAX,
+  FILENAME_MAX,
+  LINK_MAX,
+  LIST_MAX,
+  PHONE_INPUT_MAX,
+  TEXT_HARD_MAX,
   FILE_EXTENSIONS,
   FILE_KINDS,
   FILE_MAX_FILES_DEFAULT,
@@ -16,6 +21,7 @@ import {
   YEAR_MAX,
   YEAR_MIN,
 } from "./constants";
+import { patternSearch } from "./pattern";
 import { normalizePhone } from "./phone";
 import {
   asciiLower,
@@ -27,9 +33,9 @@ import {
   isIsoDate,
   isNumberText,
   isRec,
+  isToken,
   isUrl,
   normText,
-  patternSearch,
   stripText,
   textLen,
   urlHost,
@@ -95,19 +101,22 @@ function text(q: Question, v: Validation, raw: unknown, defaultMax: number | nul
   const codes: string[] = [];
   const n = textLen(s);
   if (v.minLength !== undefined && n < v.minLength) codes.push("min_length");
-  const maxLen = v.maxLength ?? defaultMax;
-  if (maxLen !== null && n > maxLen) codes.push("max_length");
-  if (v.pattern !== undefined && !patternSearch(v.pattern, s)) codes.push("pattern");
-  const fmt = q.system === "email" ? "email" : v.format;
-  if (fmt === "email" && !isEmail(s)) codes.push("email");
-  else if (fmt === "url" && !isUrl(s)) codes.push("url");
-  else if (fmt === "number" && !isNumberText(s)) codes.push("number");
+  const maxLen = Math.min(v.maxLength ?? defaultMax ?? TEXT_HARD_MAX, TEXT_HARD_MAX);
+  if (n > maxLen) codes.push("max_length");
+  else {
+    // pattern and format only ever run on answers inside the length limit
+    if (v.pattern !== undefined && !patternSearch(v.pattern, s)) codes.push("pattern");
+    const fmt = q.system === "email" ? "email" : v.format;
+    if (fmt === "email" && !isEmail(s)) codes.push("email");
+    else if (fmt === "url" && !isUrl(s)) codes.push("url");
+    else if (fmt === "number" && !isNumberText(s)) codes.push("number");
+  }
   if (q.system === "email") s = asciiLower(s);
   return out(codes, s);
 }
 
 function phone(raw: unknown): Processed {
-  if (typeof raw !== "string") return out(["invalid"], raw);
+  if (typeof raw !== "string" || raw.length > PHONE_INPUT_MAX) return out(["invalid"], raw);
   const e164 = normalizePhone(raw);
   if (e164 === null) return out(["invalid"], stripText(raw));
   return out([], e164);
@@ -116,6 +125,7 @@ function phone(raw: unknown): Processed {
 function link(v: Validation, raw: unknown): Processed {
   if (typeof raw !== "string") return out(["invalid"], raw);
   const s = normText(raw);
+  if (textLen(s) > LINK_MAX) return out(["max_length"], s);
   if (!isUrl(s)) return out(["url"], s);
   if (v.domainHint && !hostMatches(urlHost(s), v.domainHint)) return out(["pattern"], s);
   return out([], s);
@@ -187,6 +197,9 @@ function checkboxes(q: Question, v: Validation, raw: unknown): Processed {
     return out(["invalid"], raw);
   }
   const items = raw as string[];
+  if (items.length > (q.options ?? []).length || items.length > LIST_MAX) {
+    return out(["invalid"], raw);
+  }
   const codes: string[] = [];
   if (new Set(items).size !== items.length) codes.push("invalid");
   const ids = optionIds(q);
@@ -213,21 +226,29 @@ function fileRef(item: unknown): Rec | null {
   if (!isRec(item)) return null;
   const name = item.filename;
   const size = item.sizeBytes;
-  if (typeof name !== "string" || name === "" || !isInt(size) || size < 0) return null;
+  if (
+    typeof name !== "string" ||
+    name === "" ||
+    textLen(name) > FILENAME_MAX ||
+    !isInt(size) ||
+    size < 0
+  ) {
+    return null;
+  }
   const ref: Rec = { filename: name, sizeBytes: size };
   let hasId = false;
   for (const key of ["uploadId", "documentId"]) {
     const value = item[key];
-    if (typeof value === "string" && value !== "") {
-      ref[key] = value;
-      hasId = true;
-    }
+    if (value === null || value === undefined) continue;
+    if (!isToken(value)) return null; // a present but malformed id makes the whole entry invalid
+    ref[key] = value;
+    hasId = true;
   }
   return hasId ? ref : null;
 }
 
 function file(v: Validation, raw: unknown): Processed {
-  if (!Array.isArray(raw)) return out(["invalid"], raw);
+  if (!Array.isArray(raw) || raw.length > LIST_MAX) return out(["invalid"], raw);
   const refs = raw.map(fileRef);
   const codes: string[] = [];
   const anyBad = refs.some((r) => r === null);
@@ -339,6 +360,14 @@ function compensation(v: Validation, raw: unknown): Processed {
 export function processAnswer(q: Question, raw: unknown): Processed {
   const v: Validation = q.validation ?? {};
   if (isEmptyAnswer(q.type, raw)) return out(q.required ? ["required"] : [], EMPTY);
+  if (typeof raw === "string" && raw.length > TEXT_HARD_MAX) {
+    // never scan or echo a huge string (length in UTF-16 units is >= code points, so this is conservative
+    // only for strings that are clearly over the cap; exact code point limits are enforced per type)
+    if (textLen(raw) > TEXT_HARD_MAX) {
+      const text = q.type === "short_text" || q.type === "paragraph" || q.type === "link";
+      return out([text ? "max_length" : "invalid"], "");
+    }
+  }
   let result: Processed;
   if (q.system === "phone") result = phone(raw);
   else {

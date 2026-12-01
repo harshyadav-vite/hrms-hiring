@@ -44,6 +44,8 @@ SCHEMA_MESSAGES = {
     "options_required": "Add at least one option.",
     "validation_invalid": "A validation setting is not valid.",
     "invalid_pattern": "The pattern is not allowed.",
+    "schema_too_large": "The form is too large (50 sections, 200 questions, 100 options per question).",
+    "text_too_long": "A label, title or help text is too long.",
 }
 
 

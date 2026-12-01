@@ -78,6 +78,22 @@ export const YEAR_MAX = 2100;
 export const COMPENSATION_MAX = 10_000_000_000;
 export const MB = 1024 * 1024;
 
+// Hard size caps (nothing a person sends is scanned or stored beyond these).
+export const TEXT_HARD_MAX = 10_000;
+export const LINK_MAX = 2000;
+export const FILENAME_MAX = 255;
+export const LIST_MAX = 100;
+export const PHONE_INPUT_MAX = 40;
+
+// Schema size caps, checked by validateSchema.
+export const MAX_SECTIONS = 50;
+export const MAX_QUESTIONS = 200;
+export const MAX_OPTIONS = 100;
+export const MAX_CONDITIONS = 20;
+export const MAX_IN_VALUES = 50;
+export const MAX_LABEL = 500;
+export const MAX_HELP = 2000;
+
 /** Error codes of answers (CONTRACTS section 7). */
 export const ANSWER_CODES = [
   "required",
@@ -130,5 +146,7 @@ export const SCHEMA_CODES = [
   "options_required",
   "validation_invalid",
   "invalid_pattern",
+  "schema_too_large",
+  "text_too_long",
 ] as const;
 export type SchemaCode = (typeof SCHEMA_CODES)[number];

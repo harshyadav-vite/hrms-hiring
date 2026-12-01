@@ -1,5 +1,5 @@
 import { Button, Checkbox, FormControlLabel, FormLabel, OutlinedInput } from "@mui/material";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ROWS_MAX } from "../../engine/constants";
 import { processAnswer } from "../../engine/rules";
 import type { Question } from "../../schema";
@@ -77,6 +77,8 @@ function TextBox({
 
 interface RowsProps extends ControlProps {
   noun: string;
+  /** Id suffix of the first field of a row (focus goes there after Add). */
+  firstField: string;
   blank: () => Row;
   renderRow: (args: {
     row: Row;
@@ -87,13 +89,35 @@ interface RowsProps extends ControlProps {
   }) => ReactNode;
 }
 
-function Rows({ q, a11y, value, update, disabled, readOnly, noun, blank, renderRow }: RowsProps) {
+function Rows({
+  q,
+  a11y,
+  value,
+  update,
+  disabled,
+  readOnly,
+  noun,
+  firstField,
+  blank,
+  renderRow,
+}: RowsProps) {
   const stored = Array.isArray(value) ? (value as Row[]) : [];
   const needsRow = q.required || (q.validation?.minRows ?? 0) > 0;
   // A required group shows one empty entry from the start; it is stored on the first keystroke.
   const rows = stored.length === 0 && needsRow ? [blank()] : stored;
   const frozen = disabled || readOnly;
   const groupInvalid = a11y["aria-invalid"];
+
+  // Keyboard users: after Add the focus moves to the new entry; after Remove it returns to Add.
+  const pendingFocus = useRef<string | null>(null);
+  const rowCount = stored.length;
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target) {
+      pendingFocus.current = null;
+      document.getElementById(target)?.focus();
+    }
+  }, [rowCount]);
 
   const write = (next: Row[]) => update(() => (next.length === 0 ? undefined : next));
   const set = (index: number, patch: Row) =>
@@ -133,7 +157,10 @@ function Rows({ q, a11y, value, update, disabled, readOnly, noun, blank, renderR
                 variant="text"
                 color="error"
                 size="small"
-                onClick={() => write(stored.filter((_, j) => j !== i))}
+                onClick={() => {
+                  pendingFocus.current = `${a11y.id}-add`;
+                  write(stored.filter((_, j) => j !== i));
+                }}
                 aria-label={`Remove ${noun.toLowerCase()} ${i + 1}`}
                 sx={{ alignSelf: "flex-start", minHeight: 44 }}
               >
@@ -148,7 +175,12 @@ function Rows({ q, a11y, value, update, disabled, readOnly, noun, blank, renderR
           type="button"
           variant="outlined"
           disabled={rows.length >= ROWS_MAX}
-          onClick={() => write([...(stored.length === 0 && needsRow ? rows : stored), blank()])}
+          id={`${a11y.id}-add`}
+          onClick={() => {
+            const base = stored.length === 0 && needsRow ? rows : stored;
+            pendingFocus.current = `${a11y.id}-r${base.length + 1}-${firstField}`;
+            write([...base, blank()]);
+          }}
           sx={{ alignSelf: "flex-start", minHeight: 44 }}
         >
           Add {noun.toLowerCase()}
@@ -164,6 +196,7 @@ export function EducationControl(props: ControlProps) {
     <Rows
       {...props}
       noun="Education"
+      firstField="degree"
       blank={() => ({ degree: "", institute: "", year: null, score: "" })}
       renderRow={({ row, idBase, invalid, set }) => (
         <>
@@ -226,6 +259,7 @@ export function ExperienceControl(props: ControlProps) {
     <Rows
       {...props}
       noun="Experience"
+      firstField="company"
       blank={() => ({ company: "", role: "", from: "", to: null, current: false })}
       renderRow={({ row, idBase, invalid, set }) => (
         <>

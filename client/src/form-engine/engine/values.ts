@@ -118,37 +118,9 @@ export function hostMatches(host: string, hint: string): boolean {
   return host === h || host.endsWith(`.${h}`);
 }
 
-// ---- author-supplied regular expressions ----
+const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 
-const PATTERN_MAX = 200;
-const PATTERN_GROUP = /(?<!\\)\((?!\?[:=!])\?/;
-const PATTERN_NESTED = /(?<!\\)\([^()]*[+*][^()]*\)[+*{]/;
-const PATTERN_POSSESSIVE = /(?<!\\)[*+?}]\+/;
-const PATTERN_ESCAPE = /\\[AZzGpPkK]/;
-
-/** True when the pattern is outside the subset both engines accept. */
-export function patternProblem(p: string): boolean {
-  if (textLen(p) > PATTERN_MAX) return true;
-  if (
-    PATTERN_GROUP.test(p) ||
-    PATTERN_NESTED.test(p) ||
-    PATTERN_POSSESSIVE.test(p) ||
-    PATTERN_ESCAPE.test(p)
-  ) {
-    return true;
-  }
-  try {
-    new RegExp(p);
-  } catch {
-    return true;
-  }
-  return false;
-}
-
-export function patternSearch(p: string, s: string): boolean {
-  try {
-    return new RegExp(p).test(s);
-  } catch {
-    return false;
-  }
+/** A stored file id: 1 to 64 characters of letters, digits, "_" and "-". */
+export function isToken(value: unknown): value is string {
+  return typeof value === "string" && TOKEN.test(value);
 }

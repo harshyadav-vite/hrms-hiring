@@ -11,6 +11,11 @@ from __future__ import annotations
 from typing import Any
 
 from .constants import (
+    FILENAME_MAX,
+    LINK_MAX,
+    LIST_MAX,
+    PHONE_INPUT_MAX,
+    TEXT_HARD_MAX,
     COMPENSATION_MAX,
     FILE_EXTENSIONS,
     FILE_KINDS,
@@ -27,12 +32,14 @@ from .constants import (
     YEAR_MAX,
     YEAR_MIN,
 )
+from .pattern import pattern_search
 from .phone import normalize_phone
 from .values import (
     ascii_lower,
     coerce_number,
     decimals_of,
     host_matches,
+    is_token,
     is_email,
     is_int,
     is_iso_date,
@@ -40,7 +47,6 @@ from .values import (
     is_number_text,
     is_url,
     norm_text,
-    pattern_search,
     strip_text,
     text_len,
     to_int,
@@ -100,27 +106,28 @@ def _text(
     n = text_len(s)
     if "minLength" in v and n < v["minLength"]:
         codes.append("min_length")
-    max_len = v.get("maxLength", default_max)
-    if max_len is not None and n > max_len:
+    max_len = min(v.get("maxLength", default_max or TEXT_HARD_MAX), TEXT_HARD_MAX)
+    if n > max_len:
         codes.append("max_length")
-    if "pattern" in v and not pattern_search(v["pattern"], s):
-        codes.append("pattern")
-    fmt = v.get("format")
-    if q.get("system") == "email":
-        fmt = "email"
-    if fmt == "email" and not is_email(s):
-        codes.append("email")
-    elif fmt == "url" and not is_url(s):
-        codes.append("url")
-    elif fmt == "number" and not is_number_text(s):
-        codes.append("number")
+    else:  # pattern and format only ever run on answers inside the length limit
+        if "pattern" in v and not pattern_search(v["pattern"], s):
+            codes.append("pattern")
+        fmt = v.get("format")
+        if q.get("system") == "email":
+            fmt = "email"
+        if fmt == "email" and not is_email(s):
+            codes.append("email")
+        elif fmt == "url" and not is_url(s):
+            codes.append("url")
+        elif fmt == "number" and not is_number_text(s):
+            codes.append("number")
     if q.get("system") == "email":
         s = ascii_lower(s)
     return codes, s
 
 
 def _phone(raw: Any) -> tuple[list[str], Any]:
-    if not isinstance(raw, str):
+    if not isinstance(raw, str) or len(raw) > PHONE_INPUT_MAX:
         return ["invalid"], raw
     e164 = normalize_phone(raw)
     if e164 is None:
@@ -132,6 +139,8 @@ def _link(v: dict[str, Any], raw: Any) -> tuple[list[str], Any]:
     if not isinstance(raw, str):
         return ["invalid"], raw
     s = norm_text(raw)
+    if text_len(s) > LINK_MAX:
+        return ["max_length"], s
     if not is_url(s):
         return ["url"], s
     hint = v.get("domainHint")
@@ -228,6 +237,8 @@ def _dropdown(q: dict[str, Any], raw: Any) -> tuple[list[str], Any]:
 def _checkboxes(q: dict[str, Any], v: dict[str, Any], raw: Any) -> tuple[list[str], Any]:
     if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
         return ["invalid"], raw
+    if len(raw) > len(q.get("options") or []) or len(raw) > LIST_MAX:
+        return ["invalid"], raw  # more picks than options: duplicates or unknown ids
     codes: list[str] = []
     if len(set(raw)) != len(raw):
         codes.append("invalid")
@@ -261,20 +272,29 @@ def _file_ref(item: Any) -> dict[str, Any] | None:
     if not isinstance(item, dict):
         return None
     name, size = item.get("filename"), item.get("sizeBytes")
-    if not isinstance(name, str) or name == "" or not is_int(size) or size < 0:
+    if (
+        not isinstance(name, str)
+        or name == ""
+        or text_len(name) > FILENAME_MAX
+        or not is_int(size)
+        or size < 0
+    ):
         return None
     ref: dict[str, Any] = {"filename": name, "sizeBytes": to_int(size)}
     has_id = False
     for key in ("uploadId", "documentId"):
         value = item.get(key)
-        if isinstance(value, str) and value != "":
-            ref[key] = value
-            has_id = True
+        if value is None:
+            continue
+        if not is_token(value):  # a present but malformed id makes the whole entry invalid
+            return None
+        ref[key] = value
+        has_id = True
     return ref if has_id else None
 
 
 def _file(v: dict[str, Any], raw: Any) -> tuple[list[str], Any]:
-    if not isinstance(raw, list):
+    if not isinstance(raw, list) or len(raw) > LIST_MAX:
         return ["invalid"], raw
     refs = [_file_ref(i) for i in raw]
     codes: list[str] = []
@@ -430,6 +450,8 @@ def process(q: dict[str, Any], raw: Any) -> tuple[list[str], Any]:
     v = q.get("validation") or {}
     if is_empty(qtype, raw):
         return (["required"] if q["required"] else []), EMPTY
+    if isinstance(raw, str) and len(raw) > TEXT_HARD_MAX:  # never scan or echo a huge string
+        return [("max_length" if qtype in ("short_text", "paragraph", "link") else "invalid")], ""
     system = q.get("system")
     if system == "phone":
         codes, cleaned = _phone(raw)

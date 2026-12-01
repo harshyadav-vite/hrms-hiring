@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from .rules import is_empty
-from .values import coerce_number, is_iso_date, is_number, norm_text
+from .values import coerce_number, is_iso_date, is_number, norm_text, strip_text
 
 
 def _scalar_eq(a: Any, b: Any) -> bool:
@@ -34,7 +34,7 @@ def comparable(q: dict[str, Any], raw: Any) -> Any:
         return None
     if qtype == "multiple_choice":
         return (
-            raw.get("optionId").strip()
+            strip_text(raw["optionId"])
             if isinstance(raw, dict) and isinstance(raw.get("optionId"), str)
             else None
         )

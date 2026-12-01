@@ -8,24 +8,24 @@ import {
   FILE_MAX_FILES_LIMIT,
   FILE_MAX_MB_LIMIT,
   FORMATS,
+  MAX_CONDITIONS,
+  MAX_HELP,
+  MAX_IN_VALUES,
+  MAX_LABEL,
+  MAX_OPTIONS,
+  MAX_QUESTIONS,
+  MAX_SECTIONS,
   LAYOUTS,
   NO_KNOCKOUT_TYPES,
   PII_CLASSES,
   QUESTION_TYPES,
   SYSTEM_FIELDS,
+  TEXT_HARD_MAX,
   type SchemaCode,
 } from "./constants";
 import { SCHEMA_MESSAGES } from "./messages";
-import {
-  has,
-  isInt,
-  isIsoDate,
-  isNumber,
-  isRec,
-  patternProblem,
-  stripText,
-  type Rec,
-} from "./values";
+import { patternProblem } from "./pattern";
+import { has, isInt, isIsoDate, isNumber, isRec, stripText, textLen, type Rec } from "./values";
 import type { FormSchema } from "../schema";
 
 /**
@@ -169,12 +169,22 @@ function valueOk(op: string, value: unknown): boolean {
   return isNumber(value) || isIsoDate(value);
 }
 
+function tooManyValues(op: string, value: unknown): boolean {
+  return (op === "in" || op === "not_in") && Array.isArray(value) && value.length > MAX_IN_VALUES;
+}
+
 function checkConditionGroup(group: unknown, seen: Set<string>, path: string, errs: Errors): void {
   if (!isRec(group)) return;
-  (group.all as Rec[]).forEach((c, i) => {
+  const all = group.all as Rec[];
+  if (all.length > MAX_CONDITIONS) {
+    errs.add(path, "schema_too_large");
+    return;
+  }
+  all.forEach((c, i) => {
     const cp = `${path}.all[${i}]`;
     if (!seen.has(c.questionId as string)) errs.add(cp, "condition_ref");
-    if (!valueOk(c.op as string, c.value)) errs.add(cp, "condition_value");
+    if (tooManyValues(c.op as string, c.value)) errs.add(cp, "schema_too_large");
+    else if (!valueOk(c.op as string, c.value)) errs.add(cp, "condition_value");
   });
 }
 
@@ -192,6 +202,11 @@ function checkValidation(q: Rec, path: string, errs: Errors): void {
     "decimals",
   ]) {
     if (has(v, key) && !intGe0(v[key])) errs.add(`${vp}.${key}`, "validation_invalid");
+  }
+  for (const key of ["minLength", "maxLength"]) {
+    if (has(v, key) && intGe0(v[key]) && (v[key] as number) > TEXT_HARD_MAX) {
+      errs.add(`${vp}.${key}`, "validation_invalid");
+    }
   }
   for (const [lo, hi] of [
     ["minLength", "maxLength"],
@@ -310,11 +325,20 @@ function checkRules(schema: Rec, errs: Errors): void {
     if (seenIds.has(sid)) errs.add(`${sp}.id`, "duplicate_id");
     seenIds.add(sid);
     checkConditionGroup(s.conditions, seenQuestions, `${sp}.conditions`, errs);
+    if (
+      textLen(s.title as string) > MAX_LABEL ||
+      textLen((s.description as string) ?? "") > MAX_HELP
+    ) {
+      errs.add(sp, "text_too_long");
+    }
     const inDefault = isApp && sid === DEFAULT_SECTION_ID;
     (s.items as Rec[]).forEach((q, qi) => {
       const qp = `${sp}.items[${qi}]`;
       const qid = q.id as string;
       const qtype = q.type as string;
+      if (textLen(q.label as string) > MAX_LABEL || textLen((q.help as string) ?? "") > MAX_HELP) {
+        errs.add(qp, "text_too_long");
+      }
       if (!goodId(qid, "q")) errs.add(`${qp}.id`, "bad_id");
       if (seenIds.has(qid)) errs.add(`${qp}.id`, "duplicate_id");
       seenIds.add(qid);
@@ -326,7 +350,14 @@ function checkRules(schema: Rec, errs: Errors): void {
       if (!isApp && !inList(CHECKLIST_TYPES, qtype)) errs.add(`${qp}.type`, "forbidden_type");
       if (qtype === "compensation" && q.pii !== "sensitive_pii")
         errs.add(`${qp}.pii`, "compensation_pii");
-      const options = (Array.isArray(q.options) ? q.options : []) as Rec[];
+      let options = (Array.isArray(q.options) ? q.options : []) as Rec[];
+      if (options.length > MAX_OPTIONS) {
+        errs.add(`${qp}.options`, "schema_too_large");
+        options = options.slice(0, MAX_OPTIONS);
+      }
+      if (options.some((o) => textLen(o.label as string) > MAX_LABEL)) {
+        errs.add(`${qp}.options`, "text_too_long");
+      }
       if (inList(CHOICE_TYPES, qtype) && options.length === 0)
         errs.add(`${qp}.options`, "options_required");
       const optionIds = new Set<string>();
@@ -340,7 +371,9 @@ function checkRules(schema: Rec, errs: Errors): void {
       const ko = q.knockout;
       if (ko !== null && ko !== undefined) {
         const rule = ko as Rec;
-        if (
+        if (tooManyValues(rule.op as string, rule.value)) {
+          errs.add(`${qp}.knockout`, "schema_too_large");
+        } else if (
           !isApp ||
           inList(NO_KNOCKOUT_TYPES, qtype) ||
           blank(rule.label) ||
@@ -355,11 +388,29 @@ function checkRules(schema: Rec, errs: Errors): void {
   });
 }
 
+/** Cheap size caps on the outline, before anything is walked in depth. */
+function tooLarge(schema: unknown, errs: Errors): boolean {
+  if (!isRec(schema) || !Array.isArray(schema.sections)) return false;
+  const sections = schema.sections as unknown[];
+  if (sections.length > MAX_SECTIONS) {
+    errs.add("sections", "schema_too_large");
+    return true;
+  }
+  let total = 0;
+  for (const s of sections) if (isRec(s) && Array.isArray(s.items)) total += s.items.length;
+  if (total > MAX_QUESTIONS) {
+    errs.add("sections", "schema_too_large");
+    return true;
+  }
+  return false;
+}
+
 export function validateSchemaAs(
   schema: unknown,
   kind: "application" | "checklist",
 ): SchemaError[] {
   const errs = new Errors();
+  if (tooLarge(schema, errs)) return errs.items;
   structure(schema, kind, errs);
   if (errs.items.length > 0) return errs.items;
   checkRules(schema as Rec, errs);

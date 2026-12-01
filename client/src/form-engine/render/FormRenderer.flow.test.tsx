@@ -152,7 +152,7 @@ describe("FormRenderer: checklist", () => {
     ],
   };
   const ref = (name: string): FileRef[] => [
-    { documentId: `d-${name}`, filename: name, sizeBytes: 100 },
+    { documentId: `d-${name.replace(/[^A-Za-z0-9]/g, "-")}`, filename: name, sizeBytes: 100 },
   ];
 
   function renderChecklist(extra: Partial<FormRendererProps> = {}, value: AnswerMap = {}) {
@@ -224,7 +224,7 @@ describe("FormRenderer: checklist", () => {
   it("uploads a document and asks for the missing ones on validate()", async () => {
     const u = user();
     const uploader = vi.fn(async (f: File): Promise<FileRef> => ({
-      uploadId: "u-" + f.name,
+      uploadId: "u-" + f.name.replace(/[^A-Za-z0-9]/g, "-"),
       filename: f.name,
       sizeBytes: f.size,
     }));
@@ -316,5 +316,93 @@ describe("FormRenderer: keyboard only", () => {
     act(() => {
       expect(handle.current?.validate()).toBe(true);
     });
+  });
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Press Tab until the focused element is named like `matcher` (aria-label, label, wrapped label, text). */
+async function reach(u: User, matcher: RegExp, max = 60): Promise<HTMLElement> {
+  for (let i = 0; i < max; i += 1) {
+    await u.tab();
+    const el = document.activeElement as HTMLElement;
+    const label = el.id ? (document.querySelector(`label[for="${el.id}"]`)?.textContent ?? "") : "";
+    const names = [
+      el.getAttribute("aria-label") ?? "",
+      label,
+      el.closest("label")?.textContent ?? "",
+      el.tagName === "BUTTON" ? (el.textContent ?? "") : "",
+    ];
+    if (names.some((n) => matcher.test(n))) return el;
+  }
+  throw new Error(`could not reach ${String(matcher)} by keyboard`);
+}
+
+describe("FormRenderer: keyboard only, other widgets", () => {
+  it("repeatable rows: add, fill and remove an entry without a mouse", async () => {
+    const u = user();
+    const schema = schemaWith([
+      q({ id: "qeduc0001", type: "education", label: "Education", required: true }),
+    ]);
+    setup({ schema, initial: { ...STEP1, qdeclaration: true } });
+    await reach(u, /^Degree or course/);
+    await u.keyboard("BCom");
+    await u.tab();
+    await u.keyboard("Delhi University");
+    await u.tab();
+    await u.keyboard("2018");
+    await u.tab();
+    await u.keyboard("75%");
+    await reach(u, /^Add education/);
+    await u.keyboard("{Enter}");
+    expect(await screen.findByRole("group", { name: "Education 2" })).toBeInTheDocument();
+    // focus moved to the first field of the new entry
+    expect((document.activeElement as HTMLElement).id).toMatch(/-r2-degree$/);
+    await u.keyboard("MCom");
+    expect(harness.last.qeduc0001).toEqual([
+      { degree: "BCom", institute: "Delhi University", year: 2018, score: "75%" },
+      { degree: "MCom", institute: "", year: null, score: "" },
+    ]);
+    await reach(u, /^Remove education 2/);
+    await u.keyboard("{Enter}");
+    expect(harness.last.qeduc0001).toHaveLength(1);
+    // after Remove the focus returns to the Add button, not to the page top
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add education" })),
+    );
+  });
+
+  it("stepper: Next and Back are reachable and work from the keyboard", async () => {
+    const u = user();
+    const onSubmitStep = vi.fn();
+    setup({ schema: stepperSchema(), initial: STEP1, onSubmitStep });
+    await reach(u, /^Next$/);
+    await u.keyboard("{Enter}");
+    expect(onSubmitStep).toHaveBeenCalledWith(0);
+    const heading = await screen.findByRole("heading", { name: "More about you" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    await reach(u, /^Back$/);
+    await u.keyboard(" ");
+    expect(await screen.findByLabelText(/^Full name/)).toHaveValue("Asha Rao");
+  });
+
+  it("file: the Choose button opens the picker from the keyboard and Remove works with Enter", async () => {
+    const u = userEvent.setup({ delay: null, applyAccept: false });
+    const uploader = vi.fn(async (file: File): Promise<FileRef> => ({
+      uploadId: "up1",
+      filename: file.name,
+      sizeBytes: file.size,
+    }));
+    setup({ schema: schemaWith([]), uploader });
+    const input = screen.getByTestId("file-input-qresume");
+    const opened = vi.spyOn(input as HTMLInputElement, "click");
+    await reach(u, /^Choose file for Resume/);
+    await u.keyboard("{Enter}");
+    expect(opened).toHaveBeenCalledTimes(1);
+    await u.upload(input, new File(["%PDF"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByRole("button", { name: "Remove cv.pdf" });
+    await reach(u, /^Remove cv.pdf/);
+    await u.keyboard("{Enter}");
+    expect("qresume" in harness.last).toBe(false);
   });
 });

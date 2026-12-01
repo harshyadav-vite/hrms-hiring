@@ -122,35 +122,9 @@ def host_matches(host: str, hint: str) -> bool:
     return host == h or host.endswith("." + h)
 
 
-# ---- author-supplied regular expressions -----------------------------------------------------
-
-PATTERN_MAX = 200
-_PATTERN_GROUP = re.compile(r"(?<!\\)\((?!\?[:=!])\?")  # (?P<..>, (?i), (?<=..), (?>..)
-_PATTERN_NESTED = re.compile(r"(?<!\\)\([^()]*[+*][^()]*\)[+*{]")
-_PATTERN_POSSESSIVE = re.compile(r"(?<!\\)[*+?}]\+")
-_PATTERN_ESCAPE = re.compile(r"\\[AZzGpPkK]")
+_TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
 
 
-def pattern_problem(p: str) -> bool:
-    """True when the pattern is outside the subset both engines accept."""
-    if len(p) > PATTERN_MAX:
-        return True
-    if (
-        _PATTERN_GROUP.search(p)
-        or _PATTERN_NESTED.search(p)
-        or _PATTERN_POSSESSIVE.search(p)
-        or _PATTERN_ESCAPE.search(p)
-    ):
-        return True
-    try:
-        re.compile(p, re.ASCII)
-    except re.error:
-        return True
-    return False
-
-
-def pattern_search(p: str, s: str) -> bool:
-    try:
-        return re.search(p, s, re.ASCII) is not None
-    except re.error:
-        return False
+def is_token(value: Any) -> bool:
+    """A stored file id: 1 to 64 characters of letters, digits, '_' and '-'."""
+    return isinstance(value, str) and 1 <= len(value) <= 64 and all(c in _TOKEN_CHARS for c in value)

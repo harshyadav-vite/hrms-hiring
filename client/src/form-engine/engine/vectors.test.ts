@@ -6,6 +6,7 @@ import { knockoutFlags } from "./logic";
 import { buildZodSchema } from "./zod";
 import { validateSchemaAs } from "./validateSchema";
 import { ANSWER_CODES } from "./constants";
+import { patternProblem, patternSearch } from "./pattern";
 import { ANSWER_MESSAGES } from "./messages";
 
 /**
@@ -147,5 +148,55 @@ describe("engine extras", () => {
     for (const junk of [null, 5, "x", [], {}, { sections: 5 }]) {
       expect(validateSchemaAs(junk, "application").length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("pattern safety", () => {
+  const hostile = [
+    "a".repeat(499) + "!",
+    "a".repeat(250) + "b".repeat(249) + "!",
+    "ab".repeat(250).slice(0, 499) + "!",
+    " ".repeat(499) + "x",
+  ];
+
+  it("every pattern used by a vector runs fast on hostile input", () => {
+    const patterns = new Set<string>();
+    for (const f of files) {
+      for (const c of vectors(f)) {
+        for (const s of Array.isArray(c.schema.sections) ? c.schema.sections : []) {
+          for (const q of Array.isArray(s?.items) ? s.items : []) {
+            const p = q?.validation?.pattern;
+            if (typeof p === "string" && !patternProblem(p)) patterns.add(p);
+          }
+        }
+      }
+    }
+    expect(patterns.size).toBeGreaterThanOrEqual(10);
+    for (const p of patterns) {
+      for (const text of hostile) {
+        const start = performance.now();
+        patternSearch(p, text);
+        expect(performance.now() - start, p).toBeLessThan(50);
+      }
+    }
+  });
+
+  it("known catastrophic patterns are refused", () => {
+    for (const p of [
+      "^((a+))+$",
+      "^(a|a)*$",
+      "^(a+)+$",
+      "^(a*)*$",
+      "(a|aa)+b",
+      "^a*a*a*b$",
+      "^(a?){30}a{30}$",
+    ]) {
+      expect(patternProblem(p), p).toBe(true);
+    }
+  });
+
+  it("answers over 500 characters are never scanned", () => {
+    expect(patternSearch("^a*$", "a".repeat(500))).toBe(true);
+    expect(patternSearch("^a*$", "a".repeat(501))).toBe(false);
   });
 });
