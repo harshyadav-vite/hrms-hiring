@@ -47,14 +47,18 @@ export function Outline({ check }: { check: CheckResult }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  // Always read the schema at the moment of the announcement (a drop changes it before we speak).
   const nameOf = (id: string): string => {
-    const section = findSection(schema, id);
+    const current = store.getState().schema;
+    const section = findSection(current, id);
     if (section) return `section ${section.index + 1}, ${section.section.title.trim() || "untitled"}`;
-    const q = findQuestion(schema, id);
+    const q = findQuestion(current, id);
     return q ? `question ${q.question.label.trim() || "untitled"}` : "item";
   };
-  const where = (id: string): string =>
-    findSection(schema, id) ? describeSectionPosition(schema, id) : describeQuestionPosition(schema, id);
+  const where = (id: string): string => {
+    const current = store.getState().schema;
+    return findSection(current, id) ? describeSectionPosition(current, id) : describeQuestionPosition(current, id);
+  };
 
   const announcements: Announcements = {
     onDragStart: ({ active }) => `Picked up ${nameOf(String(active.id))}, ${where(String(active.id))}.`,

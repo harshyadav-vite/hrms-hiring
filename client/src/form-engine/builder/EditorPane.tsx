@@ -41,6 +41,7 @@ export function EditorPane({ check }: { check: CheckResult }) {
           <Button
             variant="outlined"
             size="small"
+            data-add-section
             startIcon={<Icon name="Plus" decorative size={14} />}
             onClick={() => {
               const res = store.getState().addSection();
@@ -139,6 +140,7 @@ function SectionCard({ section, index, check }: { section: Section; index: numbe
           <Button
             size="small"
             variant="outlined"
+            data-add-question={section.id}
             startIcon={<Icon name="Plus" decorative size={14} />}
             onClick={() => {
               store.getState().addQuestion(section.id, isChecklist ? "file" : "short_text");

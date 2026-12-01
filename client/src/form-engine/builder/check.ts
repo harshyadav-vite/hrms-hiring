@@ -1,7 +1,7 @@
 // Minimal structural checks run live in the builder (empty labels, broken references, impossible limits).
 // Full schema validation is U07's `validateSchema`; the host (U13) runs it before publishing.
 import type { Condition, ConditionGroup, FormSchema, Question } from "../schema";
-import { opIsValidFor, OPTION_TYPES, valueKind } from "./rules";
+import { LIMITS, opIsValidFor, OPTION_TYPES, valueKind } from "./rules";
 
 export interface Issue {
   severity: "error" | "warning";
@@ -38,6 +38,17 @@ function valueMissing(c: { op: Condition["op"]; value?: Condition["value"] }, re
   if (Array.isArray(v)) return v.length === 0;
   if (typeof v === "number") return Number.isNaN(v);
   return false;
+}
+
+/** An option-valued rule whose option no longer exists on the question ("other" counts while Other is on). */
+function optionGone(rule: { op: Condition["op"]; value?: Condition["value"] }, q: Question): boolean {
+  const kind = valueKind(q.type, rule.op);
+  if (kind !== "option" && kind !== "options") return false;
+  const ids = new Set((q.options ?? []).map((o) => o.id));
+  if (q.type === "multiple_choice" && q.allowOther) ids.add("other");
+  const v = rule.value;
+  const values = typeof v === "string" ? [v] : Array.isArray(v) ? v : [];
+  return values.some((x) => !ids.has(x));
 }
 
 export function checkSchema(schema: FormSchema): CheckResult {
@@ -88,6 +99,12 @@ export function checkSchema(schema: FormSchema): CheckResult {
         });
       } else if (valueMissing(c, ref)) {
         add(ownerId, { severity: "error", code: "condition_value", message: "A show-only-if condition has no value." });
+      } else if (optionGone(c, ref)) {
+        add(ownerId, {
+          severity: "error",
+          code: "condition_option",
+          message: `A show-only-if condition uses an option of ${labelOf(ref)} that no longer exists. Choose the option again.`,
+        });
       }
     }
   };
@@ -133,6 +150,9 @@ export function checkSchema(schema: FormSchema): CheckResult {
       if (v.minDate && v.maxDate && v.minDate > v.maxDate) {
         add(q.id, { severity: "error", code: "range", message: "Earliest date is after latest date." });
       }
+      if (q.type === "paragraph" && v.maxLength !== undefined && v.maxLength > LIMITS.paragraphMaxLength) {
+        add(q.id, { severity: "error", code: "range", message: `Maximum length cannot be above ${LIMITS.paragraphMaxLength} characters.` });
+      }
       if (v.pattern && regexError(v.pattern)) {
         add(q.id, { severity: "error", code: "pattern", message: "The pattern is not a valid regular expression." });
       }
@@ -151,6 +171,8 @@ export function checkSchema(schema: FormSchema): CheckResult {
           add(q.id, { severity: "warning", code: "knockout_op", message: "The knockout rule no longer fits this question's type." });
         } else if (valueMissing(q.knockout, q)) {
           add(q.id, { severity: "error", code: "knockout_value", message: "The knockout rule has no value." });
+        } else if (optionGone(q.knockout, q)) {
+          add(q.id, { severity: "error", code: "knockout_option", message: "The knockout rule uses an option that no longer exists. Choose the option again." });
         }
       }
     }

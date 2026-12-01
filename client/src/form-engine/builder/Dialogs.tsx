@@ -84,9 +84,17 @@ export function TemplatePickerDialog({ open, onClose, templates }: { open: boole
         });
         if (!ok) return;
       }
-      store.getState().replaceSchema(tpl);
-      announce("Template loaded.");
-      toast.success("Template loaded");
+      const res = store.getState().replaceSchema(tpl);
+      if (!res.ok) {
+        setError(res.reason);
+        return;
+      }
+      const note =
+        res.skipped + res.trimmed > 0
+          ? ` ${res.skipped > 0 ? `${res.skipped} unsupported ${res.skipped === 1 ? "question was" : "questions were"} left out. ` : ""}${res.trimmed > 0 ? "Some values were shortened to fit the limits." : ""}`.trimEnd()
+          : "";
+      announce(`Template loaded.${note}`);
+      toast.success(`Template loaded.${note}`);
       onClose();
     } catch (e: unknown) {
       setError(messageOf(e, "Could not load that template."));
@@ -218,7 +226,8 @@ export function ImportQuestionsDialog({
       }
       const text =
         `Added ${res.added} ${res.added === 1 ? "question" : "questions"} in ${sections.length} ${sections.length === 1 ? "section" : "sections"}.` +
-        (res.skipped > 0 ? ` ${res.skipped} skipped because that type is not available here.` : "");
+        (res.skipped > 0 ? ` ${res.skipped} skipped because that type is not available here or the form is full.` : "") +
+        (res.trimmed > 0 ? " Some values were shortened to fit the limits." : "");
       setDone(text);
       announce(text);
       toast.success(text);

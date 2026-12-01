@@ -41,8 +41,9 @@ export interface BuilderActions {
   removeOption(questionId: string, optionId: string): Result;
   moveOption(questionId: string, from: number, to: number): Result;
   setLayout(layout: FormSchema["settings"]["layout"]): void;
-  replaceSchema(schema: FormSchema): void;
-  appendSections(sections: Section[]): Result<{ added: number; skipped: number }>;
+  /** Start from a template: rebuilt and sanitised, the locked default block is kept. */
+  replaceSchema(template: unknown): Result<{ skipped: number; trimmed: number }>;
+  appendSections(sections: unknown): Result<{ added: number; skipped: number; trimmed: number }>;
   restoreDeleted(record: DeletedRecord): Result;
   undo(): boolean;
   redo(): boolean;
@@ -50,6 +51,8 @@ export interface BuilderActions {
   load(value: FormSchema): void;
   /** Send a pending change to `onChange` now. */
   flush(): void;
+  /** True while an edit has not been sent to `onChange` yet. */
+  hasPending(): boolean;
   dispose(): void;
   setOnChange(fn: ((next: FormSchema) => void) | undefined): void;
 }
@@ -214,13 +217,12 @@ export function createBuilderStore(options: CreateBuilderStoreOptions): BuilderS
       setLayout: (layout) => {
         apply({ ok: true, schema: ops.setLayout(get().schema, layout) });
       },
-      replaceSchema: (schema) => {
-        apply({ ok: true, schema: normalizeSchema(schema, get().kind) }, { select: null });
-      },
+      replaceSchema: (template) => apply(ops.replaceWithTemplate(get().schema, template), { select: null }),
       appendSections: (sections) => apply(ops.appendSections(get().schema, sections)),
       restoreDeleted: (record) =>
         apply(ops.restoreDeleted(get().schema, record), {
           select: { type: record.kind, id: record.kind === "section" ? record.section.id : record.question.id },
+          ...(record.kind === "question" ? { focus: record.question.id } : {}),
         }),
 
       undo: () => travel("past"),
@@ -234,6 +236,7 @@ export function createBuilderStore(options: CreateBuilderStoreOptions): BuilderS
         const schema = normalizeSchema(value, get().kind);
         set({ schema, past: [], future: [], selection: cleanSelection(schema, get().selection) });
       },
+      hasPending: () => pending,
       flush: () => {
         if (timer !== undefined) clearTimeout(timer);
         emit();

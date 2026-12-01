@@ -11,8 +11,9 @@ import type {
   Section,
 } from "../schema";
 import { DEFAULT_SECTION_ID, makeQuestion, makeSection } from "./defaults";
-import { isValidId, newId } from "./ids";
-import { convertQuestion, typesFor, type FormKind } from "./rules";
+import { newId } from "./ids";
+import { convertQuestion, LIMITS, opIsValidFor, typesFor, valueKind, type FormKind } from "./rules";
+import { sanitizeSections, sanitizeTemplate } from "./sanitize";
 
 export type Result<T extends object = object> =
   | ({ ok: true; schema: FormSchema } & T)
@@ -394,7 +395,36 @@ export function changeQuestionType(schema: FormSchema, id: string, type: Questio
   if (OPTION_TYPES_NEEDING_SEED.has(type) && (!question.options || question.options.length === 0)) {
     question.options = [{ id: newId("o", taken), label: "" }];
   }
-  return { ok: true, schema: mapQuestion(schema, id, () => question), lost };
+  const next = mapQuestion(schema, id, () => question);
+  return { ok: true, schema: dropStaleValues(next, id, found.question.type, type), lost };
+}
+
+/**
+ * After a type change, rules on OTHER questions/sections that test this question keep their operator
+ * (the check flags it when it no longer fits) but lose a value whose meaning changed, e.g. an option id
+ * now that the question is free text. The check then reports "has no value" instead of a silent mismatch.
+ */
+function dropStaleValues(schema: FormSchema, id: string, from: QuestionType, to: QuestionType): FormSchema {
+  const fix = (group: ConditionGroup | null | undefined): ConditionGroup | null | undefined => {
+    if (!group || !group.all.some((c) => c.questionId === id)) return group;
+    return {
+      all: group.all.map((c) => {
+        if (c.questionId !== id || c.value === undefined) return c;
+        if (!opIsValidFor(to, c.op) || valueKind(from, c.op) === valueKind(to, c.op)) return c;
+        const { value: _old, ...rest } = c;
+        void _old;
+        return rest;
+      }),
+    };
+  };
+  return {
+    ...schema,
+    sections: schema.sections.map((s) => ({
+      ...s,
+      ...(s.conditions !== undefined ? { conditions: fix(s.conditions) ?? null } : {}),
+      items: s.items.map((q) => (q.conditions ? { ...q, conditions: fix(q.conditions) ?? null } : q)),
+    })),
+  };
 }
 
 const OPTION_TYPES_NEEDING_SEED: ReadonlySet<QuestionType> = new Set(["multiple_choice", "checkboxes", "dropdown"]);
@@ -444,58 +474,35 @@ export function setLayout(schema: FormSchema, layout: FormSchema["settings"]["la
 }
 
 /**
- * Re-id any imported section/question/option whose id is malformed or already used, re-pointing the
- * conditions that referred to them. Imported sections therefore always join the form safely.
+ * Add imported sections (Excel import) to the end of the form. They are rebuilt by `sanitizeSections`:
+ * safe ids with conditions and knockout values re-pointed, forbidden types dropped, limits applied.
  */
-export function adoptSections(
+export function appendSections(
   schema: FormSchema,
-  incoming: Section[],
-): { sections: Section[]; skipped: number } {
-  const taken = allIds(schema);
-  const allowed = new Set(typesFor(schema.kind));
-  const map = new Map<string, string>();
-  let skipped = 0;
-  const claim = (id: string, prefix: "s" | "q" | "o"): string => {
-    const fresh = isValidId(id) && id.startsWith(prefix) && !taken.has(id) ? id : newId(prefix, taken);
-    taken.add(fresh);
-    if (fresh !== id) map.set(id, fresh);
-    return fresh;
-  };
-  const sections: Section[] = [];
-  for (const s of incoming) {
-    const sectionId = claim(s.id, "s");
-    const items: Question[] = [];
-    for (const q of s.items) {
-      if (!allowed.has(q.type)) {
-        skipped++;
-        continue;
-      }
-      const id = claim(q.id, "q");
-      const copy: Question = { ...q, id };
-      delete copy.system;
-      delete copy.locked;
-      if (copy.type === "compensation") copy.pii = "sensitive_pii";
-      if (q.options) copy.options = q.options.map((o) => ({ ...o, id: claim(o.id, "o") }));
-      items.push(copy);
-    }
-    sections.push({ ...s, id: sectionId, items });
-  }
-  const remap = (g: ConditionGroup | null | undefined): ConditionGroup | null | undefined =>
-    g ? { all: g.all.map((c: Condition) => ({ ...c, questionId: map.get(c.questionId) ?? c.questionId })) } : g;
+  incoming: unknown,
+): Result<{ added: number; skipped: number; trimmed: number }> {
+  const room = Math.max(0, LIMITS.questionsTotal - flatQuestions(schema).length);
+  const free = Math.max(0, LIMITS.sections - schema.sections.length);
+  const rebuilt = sanitizeSections(Array.isArray(incoming) ? incoming.slice(0, free) : [], schema.kind, allIds(schema), room);
+  const added = rebuilt.sections.reduce((n, s) => n + s.items.length, 0);
   return {
-    skipped,
-    sections: sections.map((s) => ({
-      ...s,
-      ...(s.conditions !== undefined ? { conditions: remap(s.conditions) ?? null } : {}),
-      items: s.items.map((q) => (q.conditions !== undefined ? { ...q, conditions: remap(q.conditions) ?? null } : q)),
-    })),
+    ok: true,
+    schema: { ...schema, sections: [...schema.sections, ...rebuilt.sections] },
+    added,
+    skipped: rebuilt.skipped,
+    trimmed: rebuilt.trimmed,
   };
 }
 
-export function appendSections(schema: FormSchema, incoming: Section[]): Result<{ added: number; skipped: number }> {
-  const { sections, skipped } = adoptSections(schema, incoming);
-  const added = sections.reduce((n, s) => n + s.items.length, 0);
-  return { ok: true, schema: { ...schema, sections: [...schema.sections, ...sections] }, added, skipped };
+/** Start from a template: same rebuild as an import, and the locked default block is kept as it is. */
+export function replaceWithTemplate(
+  schema: FormSchema,
+  template: unknown,
+): Result<{ skipped: number; trimmed: number }> {
+  const t = template as { kind?: unknown } | null;
+  if (!t || t.kind !== schema.kind) return refuse("That template is for a different kind of form.");
+  const { schema: next, skipped, trimmed } = sanitizeTemplate(template, schema);
+  return { ok: true, schema: next, skipped, trimmed };
 }
 
 export type { FormKind };

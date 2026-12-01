@@ -7,6 +7,28 @@ import { describeQuestionPosition, describeSectionPosition, questionStep, sectio
 import { findQuestion, findSection, type DeletedRecord } from "./ops";
 import { useBuilderStoreApi } from "./store";
 
+/** Focus the first of these that exists and is enabled, after React has painted the change. */
+export function focusFirst(selectors: string[]): void {
+  setTimeout(() => {
+    for (const sel of selectors) {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (el && !(el as HTMLButtonElement).disabled) {
+        el.focus();
+        return;
+      }
+    }
+  }, 0);
+}
+
+/** After undo/redo: if the focused control vanished or became disabled, land on something usable. */
+function rescueFocus(): void {
+  setTimeout(() => {
+    const ae = document.activeElement as HTMLElement | null;
+    if (ae && ae !== document.body && ae.isConnected && !(ae as HTMLButtonElement).disabled) return;
+    focusFirst(["[data-builder-undo]", "[data-builder-redo]", "[data-add-section]"]);
+  }, 0);
+}
+
 function deletedName(record: DeletedRecord): string {
   if (record.kind === "section") return record.section.title.trim() || "Untitled section";
   return record.question.label.trim() || "Untitled question";
@@ -29,7 +51,12 @@ export function useBuilderActions() {
           label: "Undo",
           onClick: () => {
             const res = s().restoreDeleted(record);
-            if (res.ok) announce(`${what} ${name} restored.`);
+            if (res.ok) {
+              announce(`${what} ${name} restored.`);
+              // the toast button is gone: put focus on what came back
+              // (a restored question opens its editor and takes focus itself)
+              if (record.kind === "section") focusFirst([`[data-section-title="${record.section.id}"]`, "[data-add-section]"]);
+            }
           },
         },
       });
@@ -38,15 +65,25 @@ export function useBuilderActions() {
     return {
       deleteQuestion(id: string) {
         if (readOnly) return;
+        const found = findQuestion(s().schema, id);
+        const neighbour = found ? (found.section.items[found.index + 1] ?? found.section.items[found.index - 1]) : undefined;
         const res = s().deleteQuestion(id);
-        if (res.ok) afterDelete(res.deleted);
-        else announce(res.reason);
+        if (res.ok) {
+          afterDelete(res.deleted);
+          // collapse the editor, then focus the neighbouring question, else the section's Add button
+          s().select({ type: "section", id: res.deleted.sectionId });
+          focusFirst([...(neighbour ? [`[data-row-id="${neighbour.id}"]`] : []), `[data-add-question="${res.deleted.sectionId}"]`, "[data-add-section]"]);
+        } else announce(res.reason);
       },
       deleteSection(id: string) {
         if (readOnly) return;
+        const found = findSection(s().schema, id);
+        const neighbour = found ? (s().schema.sections[found.index + 1] ?? s().schema.sections[found.index - 1]) : undefined;
         const res = s().deleteSection(id);
-        if (res.ok) afterDelete(res.deleted);
-        else announce(res.reason);
+        if (res.ok) {
+          afterDelete(res.deleted);
+          focusFirst([...(neighbour ? [`[data-section-title="${neighbour.id}"]`] : []), "[data-add-section]"]);
+        } else announce(res.reason);
       },
       duplicateQuestion(id: string) {
         if (readOnly) return;
@@ -83,10 +120,12 @@ export function useBuilderActions() {
       undo() {
         if (readOnly) return;
         announce(s().undo() ? "Undone." : "Nothing to undo.");
+        rescueFocus();
       },
       redo() {
         if (readOnly) return;
         announce(s().redo() ? "Redone." : "Nothing to redo.");
+        rescueFocus();
       },
     };
   }, [store, announce, readOnly]);

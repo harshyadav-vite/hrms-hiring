@@ -64,7 +64,7 @@ export function LogicSection(props: Props) {
           const name = `Condition ${i + 1}`;
           const pickerQuestions = ref && !candidates.some((q) => q.id === ref.id) ? [...candidates, ref] : candidates;
           return (
-            <li key={`${c.questionId}-${i}`} className="grid grid-cols-1 items-start gap-2 rounded-ui bg-surface-2 p-2 md:grid-cols-[1fr_11rem_1fr_auto]">
+            <li key={i} className="grid grid-cols-1 items-start gap-2 rounded-ui bg-surface-2 p-2 md:grid-cols-[1fr_11rem_1fr_auto]">
               <SelectInput
                 label={`${name} question`}
                 value={ref ? c.questionId : ""}

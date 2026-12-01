@@ -3,7 +3,7 @@ import { Checkbox, FormControlLabel } from "@mui/material";
 import type { FileKind, Question, Validation } from "../schema";
 import { regexError } from "./check";
 import { DateInput, Fieldset, NumberInput, SelectInput, TextInput } from "./inputs";
-import { DEFAULT_FILE_MAX_MB, DEFAULT_MAX_FILES, FILE_KINDS, FILE_KIND_LABEL, MAX_FILE_MB } from "./rules";
+import { DEFAULT_FILE_MAX_MB, DEFAULT_MAX_FILES, FILE_KINDS, FILE_KIND_LABEL, LIMITS, MAX_FILE_MB } from "./rules";
 
 interface Props {
   question: Question;
@@ -38,7 +38,7 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
             ]}
           />
           <NumberInput label="Minimum length" value={v.minLength} min={0} disabled={disabled} onChange={(n) => set("minLength", n)} />
-          <NumberInput label="Maximum length" value={v.maxLength} min={1} disabled={disabled} onChange={(n) => set("maxLength", n)} />
+          <NumberInput label="Maximum length" value={v.maxLength} min={1} max={LIMITS.shortTextMaxLength} disabled={disabled} onChange={(n) => set("maxLength", n === undefined ? undefined : Math.min(LIMITS.shortTextMaxLength, Math.max(1, n)))} />
           <TextInput
             label="Pattern (regular expression)"
             value={v.pattern ?? ""}
@@ -63,8 +63,9 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
             value={v.maxLength}
             min={1}
             disabled={disabled}
-            onChange={(n) => set("maxLength", n)}
-            hint="Default 2,000 characters"
+            max={LIMITS.paragraphMaxLength}
+            onChange={(n) => set("maxLength", n === undefined ? undefined : Math.min(LIMITS.paragraphMaxLength, Math.max(1, n)))}
+            hint="Default 2,000 characters, at most 10,000"
           />
         </Section>
       );

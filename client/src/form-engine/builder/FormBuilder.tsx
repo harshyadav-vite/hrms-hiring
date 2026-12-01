@@ -2,7 +2,7 @@
 // Controlled: it renders `value`, calls `onChange` (debounced 300 ms) after edits, and never talks to
 // an API. Templates, Excel import and the live preview come in through props.
 import { Button } from "@mui/material";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/shared/components/feedback/Icon";
 import type { FormSchema } from "../schema";
 import { useBuilderActions } from "./actions";
@@ -11,6 +11,7 @@ import { BuilderUiContext, type BuilderUi } from "./context";
 import { ImportQuestionsDialog, SaveTemplateDialog, TemplatePickerDialog } from "./Dialogs";
 import { EditorPane } from "./EditorPane";
 import { SelectInput } from "./inputs";
+import { stableJson } from "./stable";
 import { Outline } from "./Outline";
 import type { FormKind } from "./rules";
 import { BuilderStoreContext, createBuilderStore, useBuilderStore, useBuilderStoreApi, type BuilderStore } from "./store";
@@ -41,39 +42,45 @@ function FormBuilderInner(props: FormBuilderProps) {
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
-  const lastEmitted = useRef<FormSchema | null>(null);
+  // Content (stable JSON) of what we last sent and of the value the host gave us: a later `value` with
+  // the same content is an echo (autosave round trip, cloned or re-fetched copy), never a reload.
+  const known = useRef<string[]>([stableJson(value)]);
+  const remember = (schema: FormSchema) => {
+    known.current = [...known.current.slice(-29), stableJson(schema)];
+  };
+  const emit = (next: FormSchema) => {
+    remember(next);
+    onChangeRef.current(next);
+  };
   const [store] = useState<BuilderStore>(() =>
-    createBuilderStore({
-      value,
-      kind,
-      emitRepair: !readOnly,
-      onChange: (next) => {
-        lastEmitted.current = next;
-        onChangeRef.current(next);
-      },
-    }),
+    createBuilderStore({ value, kind, emitRepair: !readOnly, onChange: emit }),
   );
 
   // Hand the emitter to the store while mounted; flush pending edits when leaving.
   useEffect(() => {
-    store.getState().setOnChange((next) => {
-      lastEmitted.current = next;
-      onChangeRef.current(next);
-    });
+    store.getState().setOnChange(emit);
     return () => {
       store.getState().flush();
       store.getState().setOnChange(undefined);
     };
+    // `emit` only reads refs; the store is created once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
-  // The host replaced the value (reload, version switch): follow it, unless it is our own echo.
+  // The host replaced the value (reload, version switch): follow it, unless it is an echo of something
+  // we know or we hold edits that have not been sent yet (those reach the host on the next emit).
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    if (value !== lastEmitted.current && value !== store.getState().schema) store.getState().load(value);
+    const json = stableJson(value);
+    if (known.current.includes(json)) return;
+    const state = store.getState();
+    if (json === stableJson(state.schema) || state.hasPending()) return;
+    known.current = [...known.current.slice(-29), json];
+    state.load(value);
   }, [value, store]);
 
   return (
@@ -122,6 +129,7 @@ function ShellBody(
   const { kind, readOnly, renderPreview, templates, importQuestions, check, message, showPreview, setShowPreview, schema, store } = props;
   const [dialog, setDialog] = useState<"template" | "save" | "import" | null>(null);
   const actions = useBuilderActions();
+  const previewId = useId();
   const canUndo = useBuilderStore((s) => s.past.length > 0);
   const canRedo = useBuilderStore((s) => s.future.length > 0);
   const layout = useBuilderStore((s) => s.schema.settings.layout);
@@ -154,10 +162,10 @@ function ShellBody(
           </span>
         ) : (
           <>
-            <Button size="small" variant="outlined" disabled={!canUndo} onClick={actions.undo} startIcon={<Icon name="History" decorative size={14} />}>
+            <Button size="small" variant="outlined" data-builder-undo disabled={!canUndo} onClick={actions.undo} startIcon={<Icon name="History" decorative size={14} />}>
               Undo
             </Button>
-            <Button size="small" variant="outlined" disabled={!canRedo} onClick={actions.redo}>
+            <Button size="small" variant="outlined" data-builder-redo disabled={!canRedo} onClick={actions.redo}>
               Redo
             </Button>
             {kind === "application" ? (
@@ -200,7 +208,7 @@ function ShellBody(
             variant="outlined"
             className="lg:hidden"
             aria-expanded={showPreview}
-            aria-controls="u08-preview"
+            aria-controls={previewId}
             onClick={() => setShowPreview(!showPreview)}
             startIcon={<Icon name="Eye" decorative size={14} />}
           >
@@ -218,7 +226,7 @@ function ShellBody(
         </div>
         {renderPreview ? (
           <aside
-            id="u08-preview"
+            id={previewId}
             aria-label="Live preview"
             className={`${showPreview ? "block" : "hidden"} max-h-[75vh] overflow-auto rounded-ui border border-line bg-surface p-3 lg:block`}
           >

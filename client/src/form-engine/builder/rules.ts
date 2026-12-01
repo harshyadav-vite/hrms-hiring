@@ -230,3 +230,29 @@ export function convertQuestion(q: Question, to: QuestionType): Conversion {
 
   return { question: next, lost };
 }
+
+// ---- size and value limits -------------------------------------------------------------------------
+// Applied to everything that enters the builder from outside (templates, Excel import) and in the editors.
+// Round 2 will read U07's exported limits instead where they overlap.
+export const LIMITS = {
+  sections: 50,
+  questionsPerSection: 100,
+  questionsTotal: 300,
+  options: 100,
+  conditions: 10,
+  title: 200,
+  description: 2000,
+  label: 500,
+  help: 1000,
+  optionLabel: 200,
+  shortText: 120,
+  pattern: 300,
+  paragraphMaxLength: 10000,
+  shortTextMaxLength: 1000,
+  maxFiles: 10,
+  maxRows: 20,
+  selected: 100,
+  decimals: 6,
+  numberAbs: 1e12,
+  decimalsMax: 6,
+} as const;
