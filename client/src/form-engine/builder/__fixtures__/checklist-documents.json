@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "kind": "checklist",
+  "settings": {
+    "layout": "single"
+  },
+  "sections": [
+    {
+      "id": "sg1dnhinas",
+      "title": "Educational certificates",
+      "items": [
+        {
+          "id": "qs1tzcfstd",
+          "type": "file",
+          "label": "Class 12 marksheet",
+          "required": true,
+          "pii": "none",
+          "validation": {
+            "accept": [
+              "pdf",
+              "jpg"
+            ],
+            "maxSizeMb": 5,
+            "maxFiles": 1
+          }
+        },
+        {
+          "id": "qr5da0asux",
+          "type": "file",
+          "label": "Semester marksheets",
+          "required": true,
+          "pii": "none",
+          "validation": {
+            "accept": [
+              "pdf"
+            ],
+            "maxSizeMb": 10,
+            "maxFiles": 4
+          }
+        }
+      ],
+      "description": "Upload clear scans."
+    },
+    {
+      "id": "s0dne9nyav",
+      "title": "Previous employment",
+      "items": [
+        {
+          "id": "qgmwnbi2t8",
+          "type": "file",
+          "label": "Relieving letter",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "accept": [
+              "pdf",
+              "docx"
+            ],
+            "maxSizeMb": 5,
+            "maxFiles": 1
+          }
+        },
+        {
+          "id": "qzfghakof8",
+          "type": "date",
+          "label": "Date of relieving",
+          "required": true,
+          "pii": "none"
+        },
+        {
+          "id": "qie4e5pknu",
+          "type": "short_text",
+          "label": "Employee ID at last company",
+          "required": false,
+          "pii": "none"
+        },
+        {
+          "id": "quj2d4dhys",
+          "type": "yes_no",
+          "label": "Is the PF account transferable?",
+          "required": false,
+          "pii": "none"
+        }
+      ]
+    }
+  ]
+}

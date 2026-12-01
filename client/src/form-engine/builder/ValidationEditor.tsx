@@ -140,9 +140,9 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
             label="Maximum files"
             value={v.maxFiles}
             min={1}
-            max={20}
+            max={10}
             disabled={disabled}
-            onChange={(n) => set("maxFiles", n === undefined ? undefined : Math.min(20, Math.max(1, n)))}
+            onChange={(n) => set("maxFiles", n === undefined ? undefined : Math.min(10, Math.max(1, n)))}
             hint={`Default ${DEFAULT_MAX_FILES}`}
           />
         </Section>
@@ -158,7 +158,7 @@ export function ValidationEditor({ question, disabled, onChange }: Props) {
     case "experience":
       return (
         <Section title="Answer rules">
-          <NumberInput label="At least this many rows" value={v.minRows} min={0} max={20} disabled={disabled} onChange={(n) => set("minRows", n)} />
+          <NumberInput label="At least this many rows" value={v.minRows} min={0} max={10} disabled={disabled} onChange={(n) => set("minRows", n)} />
         </Section>
       );
     default:

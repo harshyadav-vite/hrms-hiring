@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "kind": "application",
+  "settings": {
+    "layout": "single"
+  },
+  "sections": [
+    {
+      "id": "sdefault",
+      "title": "Your details",
+      "items": [
+        {
+          "id": "qfullname",
+          "type": "short_text",
+          "label": "Full name",
+          "required": true,
+          "system": "full_name",
+          "locked": true,
+          "pii": "pii"
+        },
+        {
+          "id": "qemail",
+          "type": "short_text",
+          "label": "Email",
+          "required": true,
+          "system": "email",
+          "locked": true,
+          "validation": {
+            "format": "email"
+          },
+          "pii": "pii"
+        },
+        {
+          "id": "qphone",
+          "type": "short_text",
+          "label": "Phone",
+          "required": true,
+          "system": "phone",
+          "locked": true,
+          "pii": "pii"
+        },
+        {
+          "id": "qresume",
+          "type": "file",
+          "label": "Resume",
+          "required": true,
+          "system": "resume",
+          "locked": true,
+          "validation": {
+            "accept": [
+              "pdf"
+            ],
+            "maxSizeMb": 5,
+            "maxFiles": 1
+          },
+          "pii": "pii"
+        },
+        {
+          "id": "qdeclaration",
+          "type": "yes_no",
+          "label": "The information I have given is true and complete to the best of my knowledge.",
+          "required": true,
+          "system": "declaration",
+          "locked": true,
+          "validation": {
+            "mustBeTrue": true
+          },
+          "pii": "none"
+        }
+      ]
+    },
+    {
+      "id": "smf33d63p7",
+      "title": "Eligibility",
+      "items": [
+        {
+          "id": "qyo9ll09hj",
+          "type": "multiple_choice",
+          "label": "Are you a Chartered Accountant?",
+          "required": true,
+          "pii": "none",
+          "options": [
+            {
+              "id": "omlajxpixj",
+              "label": "Yes"
+            },
+            {
+              "id": "ou2j6ra1qh",
+              "label": "No"
+            },
+            {
+              "id": "offhuin44w",
+              "label": "Pursuing"
+            }
+          ]
+        },
+        {
+          "id": "qe38y40wls",
+          "type": "number",
+          "label": "Years of post-qualification experience",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "min": 0,
+            "max": 40,
+            "decimals": 1
+          },
+          "knockout": {
+            "op": "lt",
+            "value": 2,
+            "label": "Under 2 years"
+          }
+        },
+        {
+          "id": "q84ehr28g5",
+          "type": "short_text",
+          "label": "Membership number",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "pattern": "^[0-9]{6}$",
+            "patternMessage": "Six digits"
+          },
+          "conditions": {
+            "all": [
+              {
+                "questionId": "qyo9ll09hj",
+                "op": "equals",
+                "value": "omlajxpixj"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "s4n676dpgq",
+      "title": "Articleship",
+      "items": [
+        {
+          "id": "qo95cjxs01",
+          "type": "date",
+          "label": "Articleship start date",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "minDate": "2015-01-01",
+            "maxDate": "2026-12-31"
+          }
+        }
+      ],
+      "conditions": {
+        "all": [
+          {
+            "questionId": "qyo9ll09hj",
+            "op": "in",
+            "value": [
+              "offhuin44w"
+            ]
+          },
+          {
+            "questionId": "qe38y40wls",
+            "op": "lte",
+            "value": 1
+          }
+        ]
+      }
+    }
+  ]
+}

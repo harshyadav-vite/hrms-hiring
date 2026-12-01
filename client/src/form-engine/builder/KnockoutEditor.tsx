@@ -1,7 +1,7 @@
 // "Flag the application if the answer ..." (F11): a flag only. The wording never suggests the
 // application is rejected or moved; recruiters filter on the flag.
 import { FormControlLabel, Switch } from "@mui/material";
-import type { KnockoutRule, Question } from "../schema";
+import type { ConditionOp, KnockoutRule, Question } from "../schema";
 import { Fieldset, SelectInput, TextInput } from "./inputs";
 import { canKnockout, OP_LABEL, opsFor } from "./rules";
 import { useBuilderStoreApi } from "./store";
@@ -11,7 +11,8 @@ export function KnockoutEditor({ question, disabled }: { question: Question; dis
   const store = useBuilderStoreApi();
   if (!canKnockout(question.type)) return null;
   const rule = question.knockout ?? null;
-  const ops = opsFor(question.type);
+  // `is_empty` never flags (an unanswered question is not flagged: AS-105), so it is not offered.
+  const ops: ConditionOp[] = opsFor(question.type).filter((op) => op !== "is_empty");
   const save = (next: KnockoutRule | null) => store.getState().updateQuestion(question.id, { knockout: next });
 
   return (

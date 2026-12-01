@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "kind": "application",
+  "settings": {
+    "layout": "single"
+  },
+  "sections": [
+    {
+      "id": "sdefault",
+      "title": "Your details",
+      "items": [
+        {
+          "id": "qfullname",
+          "type": "short_text",
+          "label": "Full name",
+          "required": true,
+          "system": "full_name",
+          "locked": true,
+          "pii": "pii"
+        },
+        {
+          "id": "qemail",
+          "type": "short_text",
+          "label": "Email",
+          "required": true,
+          "system": "email",
+          "locked": true,
+          "validation": {
+            "format": "email"
+          },
+          "pii": "pii"
+        },
+        {
+          "id": "qphone",
+          "type": "short_text",
+          "label": "Phone",
+          "required": true,
+          "system": "phone",
+          "locked": true,
+          "pii": "pii"
+        },
+        {
+          "id": "qresume",
+          "type": "file",
+          "label": "Resume",
+          "required": true,
+          "system": "resume",
+          "locked": true,
+          "validation": {
+            "accept": [
+              "pdf"
+            ],
+            "maxSizeMb": 5,
+            "maxFiles": 1
+          },
+          "pii": "pii"
+        },
+        {
+          "id": "qdeclaration",
+          "type": "yes_no",
+          "label": "The information I have given is true and complete to the best of my knowledge.",
+          "required": true,
+          "system": "declaration",
+          "locked": true,
+          "validation": {
+            "mustBeTrue": true
+          },
+          "pii": "none"
+        }
+      ]
+    },
+    {
+      "id": "swv4bgwrgs",
+      "title": "Background",
+      "items": [
+        {
+          "id": "qd55ju7n2y",
+          "type": "education",
+          "label": "Education",
+          "required": true,
+          "pii": "none",
+          "validation": {
+            "minRows": 1
+          }
+        },
+        {
+          "id": "qp7tihv89y",
+          "type": "experience",
+          "label": "Work experience",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "minRows": 0
+          }
+        },
+        {
+          "id": "qu7yobed4a",
+          "type": "multiple_choice",
+          "label": "Notice period",
+          "required": true,
+          "pii": "none",
+          "options": [
+            {
+              "id": "ompz4tur7c",
+              "label": "Immediate"
+            },
+            {
+              "id": "ohr5b6amre",
+              "label": "15 days"
+            },
+            {
+              "id": "ofrjp1cihl",
+              "label": "30 days"
+            },
+            {
+              "id": "o6wvta6yju",
+              "label": "60 days or more"
+            }
+          ],
+          "allowOther": true
+        }
+      ],
+      "description": "Tell us about your studies and work."
+    },
+    {
+      "id": "sp3ubxlbtw",
+      "title": "About you",
+      "items": [
+        {
+          "id": "qwp94fpvfk",
+          "type": "checkboxes",
+          "label": "Which tools do you use?",
+          "required": false,
+          "pii": "none",
+          "options": [
+            {
+              "id": "o0nwriv2vu",
+              "label": "Tally"
+            },
+            {
+              "id": "o8g9t18vph",
+              "label": "Excel"
+            },
+            {
+              "id": "oova4d86mg",
+              "label": "SAP"
+            },
+            {
+              "id": "opykh9u13d",
+              "label": "Zoho Books"
+            }
+          ],
+          "validation": {
+            "minSelected": 1,
+            "maxSelected": 3
+          }
+        },
+        {
+          "id": "q3knt9sepn",
+          "type": "linear_scale",
+          "label": "Rate your Excel skills",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "scaleMax": 10,
+            "minLabel": "Beginner",
+            "maxLabel": "Expert"
+          }
+        },
+        {
+          "id": "qve963dmm2",
+          "type": "paragraph",
+          "label": "Why do you want to join us?",
+          "required": false,
+          "pii": "none",
+          "validation": {
+            "maxLength": 2000
+          },
+          "help": "A few lines are enough."
+        }
+      ]
+    }
+  ]
+}
