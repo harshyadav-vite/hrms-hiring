@@ -26,6 +26,17 @@ def restore_uuid7_clock():
     ids._last_ms, ids._counter = saved
 
 
+@pytest.fixture(autouse=True)
+def fresh_cors_cache():
+    """The union of allowed origins is cached for 30 s in the process-wide cache; a test must not
+    see the companies of the test before it."""
+    from core.middleware import clear_public_origins_cache
+
+    clear_public_origins_cache()
+    yield
+    clear_public_origins_cache()
+
+
 @pytest.fixture
 def job(company):
     """A published, public job of ``company`` with a form version."""

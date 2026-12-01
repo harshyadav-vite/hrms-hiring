@@ -13,10 +13,13 @@ from apps.candidates.access import ProblemExtrasMixin
 from apps.candidates.kernel import application_for_status_token
 from apps.candidates.serializers import OtpSendInputSerializer, OtpVerifyInputSerializer
 from apps.candidates.services import otp
-from core.errors import NotFound
+from core.auth import optional_staff_user
+from core.errors import Forbidden, NotFound
 from core.masking import mask_email
+from core.middleware import origin_of, staff_origins
 from core.normalize import email_hash
 from core.ratelimit import client_ip
+from core.tenancy import get_active_company
 from core.views import PublicAPIView
 
 
@@ -115,3 +118,68 @@ class OtpVerifyView(ProblemExtrasMixin, PublicAPIView):
         response = Response(body)
         access.set_device_cookie(response, result.device_token)
         return response
+
+
+# --- careers API --------------------------------------------------------------------------------
+
+
+def _enforce_company_origin(request, company) -> None:
+    """The per-company CORS allow-list (C09).
+
+    The CORS middleware answers with the union of every company's origins; here a browser request
+    from an origin that this company has not allowed (and is not the app's own) is refused, so one
+    company's site cannot read another company's jobs. Requests without an ``Origin`` header
+    (servers, curl, same-origin page loads) are not browsers crossing sites and pass.
+    """
+    header = request.headers.get("Origin")
+    if header is None:
+        return
+    origin = origin_of(header)
+    allowed = {o for o in map(origin_of, company.allowed_origins or []) if o} | staff_origins()
+    if not origin or origin not in allowed:
+        raise Forbidden(
+            "This website is not allowed to show these jobs.", code="ORIGIN_NOT_ALLOWED"
+        )
+
+
+class _CompanyPublicView(ProblemExtrasMixin, PublicAPIView):
+    def company_for(self, request, slug: str):
+        company = get_active_company(slug)  # unknown or inactive: 404
+        _enforce_company_origin(request, company)
+        return company
+
+
+class PublicCompanyView(_CompanyPublicView):
+    """``GET /api/v1/public/companies/<company>``: name, slug and branding for a careers header."""
+
+    def get(self, request, company):
+        return Response(selectors.public_company_payload(self.company_for(request, company)))
+
+
+class PublicJobListView(_CompanyPublicView):
+    """``GET /api/v1/public/companies/<company>/jobs`` with ``search``, ``department``,
+    ``location`` and ``employmentType``.
+
+    Published jobs of visibility ``public``; ``link_only`` is never listed; ``internal`` is listed
+    only when the request carries a valid staff bearer token of this company (F05).
+    """
+
+    def get(self, request, company):
+        co = self.company_for(request, company)
+        internal = selectors.staff_sees_internal(optional_staff_user(request), co)
+        self.headers["Vary"] = "Origin, Authorization"
+        return Response(
+            selectors.list_public_jobs(co, request.query_params, include_internal=internal)
+        )
+
+
+class PublicJobDetailView(_CompanyPublicView):
+    """``GET /api/v1/public/companies/<company>/jobs/<slug>``: reachable by link whatever the
+    visibility; paused or closed posts answer with ``acceptingApplications: false`` (F07)."""
+
+    def get(self, request, company, slug):
+        co = self.company_for(request, company)
+        job = selectors.reachable_job_by_slug(co, slug)
+        if job is None:
+            raise NotFound("We could not find that job.")
+        return Response(selectors.public_job_payload(job))
