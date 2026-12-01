@@ -1,0 +1,478 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import type { JobBuilderSection } from "@/app/registry-types";
+import type { JobDetail } from "@/api/hooks/jobs";
+import { axeViolations } from "@/test/axe";
+import { makeCompany, makeMe } from "@/test/fixtures";
+import { problem } from "@/test/handlers";
+import { server } from "@/test/msw";
+import { renderWithProviders } from "@/test/render";
+import { JobBuilder } from "./builder/JobBuilder";
+import { jobBuilderSections } from "./jobBuilderSections";
+import JobsPage from "./pages/JobsPage";
+
+const BASE = "*/api/v1/c/vdtc";
+
+export function makeJob(over: Partial<JobDetail> = {}): JobDetail {
+  return {
+    id: "j1",
+    companySlug: "vdtc",
+    title: "Senior Auditor",
+    slug: "senior-auditor",
+    state: "draft",
+    requisition: { id: "r1", number: "REQ-VDTC-2026-0001", roleTitle: "Auditor", openings: 3 },
+    department: { id: "d1", name: "Audit" },
+    locations: [{ id: "l1", name: "Delhi" }],
+    employmentType: { id: "e1", name: "Full-time" },
+    expMin: { years: 2, months: 6 },
+    expMax: { years: 5, months: 0 },
+    openings: 2,
+    hiredCount: 0,
+    salaryMin: 600000,
+    salaryMax: 900000,
+    showSalary: false,
+    description: "Lead audits.",
+    responsibilities: "",
+    requirements: "",
+    skills: ["Audit"],
+    hiringManager: null,
+    recruiters: [],
+    panel: [
+      { id: "u1", fullName: "Asha Rao" },
+      { id: "u2", fullName: "Vik Mehta" },
+    ],
+    scoreMax: 10,
+    rounds: [{ no: 1, name: "Interview" }],
+    defaultSenderId: null,
+    stageTemplateId: null,
+    visibility: "public",
+    oneApplicationPerEmail: true,
+    confirmationMessage: "",
+    closingAt: null,
+    closingDate: null,
+    publishedAt: null,
+    publicUrl: "http://localhost:5173/careers/vdtc/jobs/senior-auditor",
+    createdBy: { id: "u9", fullName: "Author" },
+    createdAt: "2026-11-30T09:00:00Z",
+    updatedAt: "2026-11-30T09:00:00Z",
+    lastReview: null,
+    readiness: { ready: true, missing: [], details: [] },
+    actions: ["submit_review", "archive", "clone"],
+    actionNotes: {},
+    editable: true,
+    readOnlyReason: "",
+    panelOnly: false,
+    ...over,
+  };
+}
+
+const PERMS = ["jobs.view", "jobs.create", "jobs.submit_review", "jobs.approve", "jobs.publish"];
+
+function mockJob(job: JobDetail) {
+  server.use(http.get(`${BASE}/jobs/${job.id}`, () => HttpResponse.json(job)));
+}
+
+function mockLookups() {
+  const empty = { results: [], nextCursor: null, prevCursor: null, count: 0 };
+  server.use(
+    http.get(`${BASE}/masters/:kind`, () => HttpResponse.json(empty)),
+    http.get(`${BASE}/jobs/people`, () => HttpResponse.json({ results: [] })),
+    http.get(`${BASE}/jobs/eligible-requisitions`, () => HttpResponse.json({ results: [] })),
+    http.get(`${BASE}/senders/options`, () => HttpResponse.json({ results: [] })),
+  );
+}
+
+function renderBuilder(sections: JobBuilderSection[], permissions = PERMISSIONS_ALL, route = "/c/vdtc/jobs/j1/build") {
+  const me = makeMe({ companies: [makeCompany({ permissions })] });
+  return renderWithProviders(<JobBuilder company="vdtc" jobId="j1" sections={sections} />, {
+    me,
+    route,
+    path: "/c/:company/jobs/:id/build",
+  });
+}
+const PERMISSIONS_ALL = PERMS;
+
+const fake = (over: Partial<JobBuilderSection> & { id: string; tab: JobBuilderSection["tab"] }): JobBuilderSection => ({
+  order: 10,
+  title: over.id,
+  Component: () => <p>{`component of ${over.id}`}</p>,
+  ...over,
+});
+
+beforeEach(() => window.localStorage.clear());
+
+describe("job builder shell", () => {
+  it("shows the six tabs in order and fills the active tab from the registry", async () => {
+    mockJob(makeJob());
+    renderBuilder([
+      fake({ id: "alpha", tab: "details", order: 20 }),
+      fake({ id: "beta", tab: "details", order: 10, title: "Beta section" }),
+      fake({ id: "form", tab: "form", title: "Application form" }),
+    ]);
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "1 · Job detailsPublic",
+      "2 · Application formPublic",
+      "3 · Test setTeam only",
+      "4 · Panel and scoringTeam only",
+      "5 · DocumentsTeam only",
+      "6 · Offer and settingsTeam only",
+    ]);
+    const panel = screen.getByRole("tabpanel");
+    const headings = within(panel).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Beta section", "alpha"]);
+    expect(within(panel).queryByText("component of form")).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("tab", { name: /Application form/ }));
+    expect(await screen.findByText("component of form")).toBeInTheDocument();
+  });
+
+  it("says so when a tab has no section, and hides a section the viewer may not use", async () => {
+    mockJob(makeJob());
+    renderBuilder(
+      [fake({ id: "secret", tab: "details", permission: "forms.edit" })],
+      PERMS,
+    );
+    expect(await screen.findByText("Nothing to set up on this tab yet.")).toBeInTheDocument();
+    expect(screen.queryByText("component of secret")).not.toBeInTheDocument();
+  });
+
+  it("renders every registered Preview in the preview pane, below the job details", async () => {
+    mockJob(makeJob({ showSalary: true }));
+    renderBuilder([
+      fake({ id: "form", tab: "form", title: "Application form", Preview: () => <p>form preview here</p> }),
+    ]);
+    const aside = await screen.findByRole("complementary", { name: "Candidate preview" });
+    expect(within(aside).getByText("form preview here")).toBeInTheDocument();
+    expect(within(aside).getByText("Senior Auditor")).toBeInTheDocument();
+    expect(within(aside).getByText("₹ 6,00,000 to ₹ 9,00,000 per year")).toBeInTheDocument();
+  });
+
+  it("does not show the salary in the preview while 'show salary' is off", async () => {
+    mockJob(makeJob({ showSalary: false }));
+    renderBuilder([]);
+    const aside = await screen.findByRole("complementary", { name: "Candidate preview" });
+    expect(within(aside).queryByText(/per year/)).not.toBeInTheDocument();
+  });
+
+  it("shows the autosave indicator as Saved with the time of the last save", async () => {
+    mockJob(makeJob({ updatedAt: "2026-11-30T09:00:00Z" }));
+    renderBuilder([]);
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved 02:30 PM");
+  });
+
+  it("passes readOnly to sections and explains why when the post cannot be edited", async () => {
+    mockJob(makeJob({ state: "in_review", editable: false, readOnlyReason: "This post is in review.", actions: ["clone"] }));
+    renderBuilder([
+      fake({ id: "probe", tab: "details", Component: (p) => <p>{p.readOnly ? "read only" : "editable"}</p> }),
+    ]);
+    expect(await screen.findByText("read only")).toBeInTheDocument();
+    expect(screen.getByText("This post is in review.")).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations", async () => {
+    mockJob(makeJob());
+    const { container } = renderBuilder([fake({ id: "alpha", tab: "details" })]);
+    await screen.findByRole("tabpanel");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe("review bar", () => {
+  const actionNames = () =>
+    within(screen.getByRole("group", { name: "Post actions" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+
+  it("offers only the actions the server allows for this viewer", async () => {
+    mockJob(makeJob({ state: "published", actions: ["pause", "close", "clone"] }));
+    renderBuilder([]);
+    await screen.findByRole("group", { name: "Post actions" });
+    expect(actionNames()).toEqual(["Pause", "Close", "Clone"]);
+  });
+
+  it("hides every state action when the viewer holds none", async () => {
+    mockJob(makeJob({ state: "published", actions: [], editable: false }));
+    renderBuilder([]);
+    await screen.findByRole("group", { name: "Post actions" });
+    expect(actionNames()).toEqual([]);
+  });
+
+  it("lists what is missing instead of submitting a post that is not ready", async () => {
+    mockJob(
+      makeJob({
+        readiness: { ready: false, missing: ["PANEL_MISSING", "OFFER_TEMPLATE_MISSING"], details: ["description"] },
+      }),
+    );
+    let posted = false;
+    server.use(http.post(`${BASE}/jobs/j1/submit-review`, () => ((posted = true), HttpResponse.json({}))));
+    renderBuilder([]);
+    const user = userEvent.setup();
+    const before = await screen.findByText("Before you can submit it for review");
+    const list = before.parentElement as HTMLElement;
+    expect(within(list).getByText("A panel of at least two people")).toBeInTheDocument();
+    expect(within(list).getByText("An offer letter template")).toBeInTheDocument();
+    expect(within(list).getByText("A job description")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Submit for review" }));
+    const dialog = await screen.findByRole("dialog", { name: "This post is not ready for review" });
+    expect(within(dialog).getByText("A panel of at least two people")).toBeInTheDocument();
+    expect(posted).toBe(false);
+  });
+
+  it("shows the server's missing items when a stale page submits and gets JOB_NOT_READY", async () => {
+    mockJob(makeJob());
+    server.use(
+      http.post(`${BASE}/jobs/j1/submit-review`, () =>
+        problem(409, "JOB_NOT_READY", "Not ready", {
+          fieldErrors: { missing: ["CHECKLIST_MISSING"], details: [] },
+        }),
+      ),
+    );
+    renderBuilder([]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Submit for review" }));
+    await user.click(await screen.findByRole("button", { name: "Submit for review", hidden: false }));
+    const dialog = await screen.findByRole("dialog", { name: "This post is not ready for review" });
+    expect(within(dialog).getByText("A document checklist")).toBeInTheDocument();
+  });
+
+  it("asks for confirmation naming the post before publishing, and does nothing on cancel", async () => {
+    mockJob(makeJob({ state: "approved", actions: ["publish", "clone"] }));
+    let posted = 0;
+    server.use(
+      http.post(`${BASE}/jobs/j1/publish`, () => {
+        posted += 1;
+        return HttpResponse.json(makeJob({ state: "published", actions: ["pause", "close", "clone"] }));
+      }),
+    );
+    renderBuilder([]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("dialog", { name: 'Publish "Senior Auditor"?' });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(posted).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await user.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(posted).toBe(1));
+    expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("requires a comment to send a post back", async () => {
+    mockJob(makeJob({ state: "in_review", actions: ["approve", "send_back", "clone"], editable: false }));
+    let body: unknown;
+    server.use(
+      http.post(`${BASE}/jobs/j1/send-back`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(makeJob());
+      }),
+    );
+    renderBuilder([]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Send back" }));
+    const dialog = await screen.findByRole("dialog", { name: 'Send "Senior Auditor" back to its author?' });
+    const confirmButton = within(dialog).getByRole("button", { name: "Send back" });
+    await user.click(confirmButton);
+    expect(body).toBeUndefined(); // the reason is required
+    await user.type(within(dialog).getByRole("textbox"), "Add a salary band.");
+    await user.click(confirmButton);
+    await waitFor(() => expect(body).toMatchObject({ comment: "Add a salary band." }));
+  });
+
+  it("shows the approver why they cannot approve their own post", async () => {
+    mockJob(
+      makeJob({
+        state: "in_review",
+        actions: ["send_back", "clone"],
+        actionNotes: { approve: "You wrote this post, so another person has to approve it." },
+        editable: false,
+      }),
+    );
+    renderBuilder([]);
+    expect(await screen.findByText(/another person has to approve it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+});
+
+describe("real sections", () => {
+  it("autosaves a draft's details after typing and shows Saved", async () => {
+    mockJob(makeJob());
+    mockLookups();
+    const patches: unknown[] = [];
+    server.use(
+      http.patch(`${BASE}/jobs/j1`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patches.push(body);
+        return HttpResponse.json(makeJob({ title: String(body.title ?? "Senior Auditor"), updatedAt: "2026-11-30T10:00:00Z" }));
+      }),
+    );
+    renderBuilder(jobBuilderSections);
+    const user = userEvent.setup();
+    const title = await screen.findByRole("textbox", { name: /Job title/ });
+    await user.clear(title);
+    await user.type(title, "Audit Manager");
+    await waitFor(() => expect(patches.length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(patches.at(-1)).toMatchObject({ title: "Audit Manager", expectedUpdatedAt: "2026-11-30T09:00:00Z" });
+    // the preview followed the typing
+    const aside = screen.getByRole("complementary", { name: "Candidate preview" });
+    expect(within(aside).getByText("Audit Manager")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/Saved/));
+  });
+
+  it("does not autosave a title change on a published post: it waits for an explicit, confirmed save", async () => {
+    mockJob(makeJob({ state: "published", actions: ["pause", "close", "clone"], publishedAt: "2026-11-30T09:00:00Z" }));
+    mockLookups();
+    const patches: unknown[] = [];
+    server.use(
+      http.patch(`${BASE}/jobs/j1`, async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json({ ...makeJob({ state: "in_review", actions: ["clone"], editable: false }), sentBackToReview: true });
+      }),
+    );
+    renderBuilder(jobBuilderSections);
+    const user = userEvent.setup();
+    const title = await screen.findByRole("textbox", { name: /Job title/ });
+    await user.type(title, " II");
+    const notice = await screen.findByText(/sends this post back to review. Nothing is saved until you confirm/);
+    expect(notice).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(patches).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Save and send back to review" }));
+    const dialog = await screen.findByRole("dialog", { name: 'Save changes to "Senior Auditor"?' });
+    await user.click(within(dialog).getByRole("button", { name: "Save and send back to review" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ title: "Senior Auditor II" });
+  });
+
+  it("autosaves the panel only once it has two people", async () => {
+    mockJob(makeJob());
+    mockLookups();
+    const puts: unknown[] = [];
+    server.use(
+      http.put(`${BASE}/jobs/j1/panel`, async ({ request }) => {
+        puts.push(await request.json());
+        return HttpResponse.json(makeJob());
+      }),
+    );
+    renderBuilder(jobBuilderSections, PERMS, "/c/vdtc/jobs/j1/build?tab=panel");
+    const user = userEvent.setup();
+    const scale = await screen.findByRole("textbox", { name: /Score scale/ });
+    await user.clear(scale);
+    await user.type(scale, "5");
+    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 8000 });
+    expect(puts[0]).toMatchObject({ scoreMax: 5, panelIds: ["u1", "u2"], rounds: [{ no: 1, name: "Interview" }] });
+  });
+
+  it("shows server field errors from a failed settings save", async () => {
+    mockJob(makeJob());
+    mockLookups();
+    server.use(
+      http.patch(`${BASE}/jobs/j1/settings`, () =>
+        problem(400, "VALIDATION_ERROR", "", {
+          fieldErrors: { confirmationMessage: ["Keep the message under 2,000 characters."] },
+        }),
+      ),
+    );
+    renderBuilder(jobBuilderSections, PERMS, "/c/vdtc/jobs/j1/build?tab=offer-settings");
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: /Confirmation message/ }), "Thanks");
+    expect(await screen.findByText("Keep the message under 2,000 characters.", undefined, { timeout: 8000 })).toBeInTheDocument();
+  });
+});
+
+describe("jobs grid", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: "j1",
+    title: "Senior Auditor",
+    slug: "senior-auditor",
+    state: "published",
+    departmentName: "Audit",
+    locations: ["Delhi", "Pune"],
+    openings: 2,
+    hiredCount: 1,
+    hiringManagerName: "Asha Rao",
+    closingAt: "2026-12-31T18:29:00Z",
+    closingDate: "2026-12-31",
+    applicationsCount: 14,
+    updatedAt: "2026-11-30T09:00:00Z",
+    ...over,
+  });
+
+  function setup(permissions: string[], results = [row()]) {
+    server.use(
+      http.get(`${BASE}/jobs`, () =>
+        HttpResponse.json({ results, nextCursor: null, prevCursor: null, count: results.length }),
+      ),
+    );
+    const me = makeMe({ companies: [makeCompany({ permissions })] });
+    return renderWithProviders(<JobsPage />, { me, route: "/c/vdtc/jobs", path: "/c/:company/jobs" });
+  }
+
+  it("lists the columns of the brief with formatted values", async () => {
+    setup(PERMS);
+    expect(await screen.findByText("Senior Auditor")).toBeInTheDocument();
+    for (const header of ["Title", "State", "Department", "Locations", "Openings", "Hired", "Hiring manager", "Closing date", "Applications"]) {
+      expect(screen.getByRole("columnheader", { name: new RegExp(header) })).toBeInTheDocument();
+    }
+    expect(screen.getByText("Delhi, Pune")).toBeInTheDocument();
+    expect(screen.getByText("31-12-2026")).toBeInTheDocument();
+    expect(screen.getByText("14")).toBeInTheDocument();
+    expect(screen.getByText("Published")).toBeInTheDocument();
+  });
+
+  it("gates new, clone and bulk actions by permission", async () => {
+    const view = setup(["jobs.view"]);
+    await screen.findByText("Senior Auditor");
+    expect(screen.queryByRole("button", { name: "New job" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Clone/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Select job post/ })).not.toBeInTheDocument();
+    view.unmount();
+    setup(["jobs.view", "jobs.create"]);
+    expect(await screen.findByRole("button", { name: "New job" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clone Senior Auditor" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Select job post/ })).not.toBeInTheDocument();
+  });
+
+  it("offers bulk pause and close to someone who can publish", async () => {
+    setup(PERMS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select job post Senior Auditor" }));
+    expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
+  it("creates a draft from an approved requisition", async () => {
+    server.use(
+      http.get(`${BASE}/jobs/eligible-requisitions`, () =>
+        HttpResponse.json({
+          results: [
+            { id: "r1", number: "REQ-VDTC-2026-0001", roleTitle: "Auditor", departmentName: "Audit", openings: 3, remaining: 2 },
+          ],
+        }),
+      ),
+    );
+    let body: unknown;
+    server.use(
+      http.post(`${BASE}/jobs`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(makeJob(), { status: 201 });
+      }),
+      http.get(`${BASE}/jobs/j1`, () => HttpResponse.json(makeJob())),
+    );
+    setup(PERMS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New job" }));
+    const dialog = await screen.findByRole("dialog", { name: "New job post" });
+    await user.selectOptions(await within(dialog).findByRole("combobox", { name: /Requisition/ }), "r1");
+    expect(within(dialog).getByRole("textbox", { name: /Openings/ })).toHaveValue("2");
+    await user.click(within(dialog).getByRole("button", { name: "Create draft" }));
+    await waitFor(() => expect(body).toMatchObject({ requisitionId: "r1", title: "Auditor", openings: 2 }));
+  });
+
+  it("tells the user when no requisition has openings left", async () => {
+    server.use(http.get(`${BASE}/jobs/eligible-requisitions`, () => HttpResponse.json({ results: [] })));
+    setup(PERMS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New job" }));
+    expect(await screen.findByText(/No approved requisition has openings left/)).toBeInTheDocument();
+  });
+});

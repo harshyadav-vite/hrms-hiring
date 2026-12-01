@@ -539,5 +539,9 @@ def test_list_filters_sort_and_columns(company, department, hr_admin, api):
 
 def test_export_downloads_the_filtered_list(company, hr_admin, api):
     make_job(company, title="Alpha")
-    resp = api(hr_admin).get(f"{BASE}/export", {"format": "csv"})
+    resp = api(hr_admin).get(
+        f"{BASE}/export", {"format": "csv", "columns": "title,state,department,closing,hiredCount"}
+    )
     assert resp.status_code == 200 and b"Alpha" in resp.content
+    assert api(hr_admin).get(f"{BASE}/export", {"format": "csv"}).status_code == 200  # all columns
+    assert api(hr_admin).get(BASE, {"sort": "closing"}).status_code == 200

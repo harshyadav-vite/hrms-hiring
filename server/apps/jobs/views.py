@@ -301,16 +301,17 @@ class JobsExport(ListExportView):
     permission = "jobs.view"
     screen = "Jobs"
     filter_spec = selectors.list_filter_spec()
+    # Keys are the grid's column keys (the DataTable sends the visible ones as ``columns=``).
     columns = [
         ExportColumn("title", "Title"),
-        ExportColumn("department", "Department"),
-        ExportColumn("locations", "Locations"),
         ExportColumn("state", "State"),
+        ExportColumn("department", "Department"),
+        ExportColumn("location", "Locations"),
         ExportColumn("openings", "Openings", "number"),
-        ExportColumn("hired", "Hired", "number"),
+        ExportColumn("hiredCount", "Hired", "number"),
         ExportColumn("hiringManager", "Hiring manager"),
-        ExportColumn("closingAt", "Closing date", "date"),
-        ExportColumn("applications", "Applications", "number"),
+        ExportColumn("closing", "Closing date", "date"),
+        ExportColumn("applicationsCount", "Applications", "number"),
         ExportColumn("updatedAt", "Last updated", "datetime"),
     ]
 
@@ -321,13 +322,13 @@ class JobsExport(ListExportView):
         row = selectors.job_row(obj)
         return {
             "title": row["title"],
-            "department": row["department_name"],
-            "locations": ", ".join(row["locations"]),
             "state": obj.get_state_display(),
+            "department": row["department_name"],
+            "location": ", ".join(row["locations"]),
             "openings": row["openings"],
-            "hired": row["hired_count"],
+            "hiredCount": row["hired_count"],
             "hiringManager": row["hiring_manager_name"] or "",
-            "closingAt": row["closing_date"],
-            "applications": row["applications_count"],
+            "closing": row["closing_date"],
+            "applicationsCount": row["applications_count"],
             "updatedAt": row["updated_at"],
         }

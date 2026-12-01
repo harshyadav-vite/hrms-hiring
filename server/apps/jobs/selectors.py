@@ -180,6 +180,7 @@ def list_filter_spec() -> FilterSpec:
             "openings": "openings",
             "hiredCount": "hired_count",
             "closingAt": "closing_at",
+            "closing": "closing_at",
             "applicationsCount": "applications_count",
             "updatedAt": "updated_at",
             "createdAt": "created_at",
