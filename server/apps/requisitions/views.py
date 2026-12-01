@@ -1,17 +1,18 @@
-"""Requisitions API: one APIView per action (CONTRACTS section 3).
+"""Requisitions API: one APIView per action (CONTRACTS section 3). Keys in brackets.
 
-GET   requisitions                      list (search, filters, sort, cursor)         requisitions.view
-POST  requisitions                      raise a draft                                requisitions.create
-GET   requisitions/<id>                 one requisition                              requisitions.view
-PATCH requisitions/<id>                 edit a draft or returned one (expectedUpdatedAt) requisitions.create
-POST  requisitions/<id>/submit          draft or returned -> submitted               requisitions.create
-POST  requisitions/<id>/approve         {note?} submitted -> approved (locked)       requisitions.approve
-POST  requisitions/<id>/return          {comment} submitted -> returned              requisitions.approve
-POST  requisitions/<id>/close           {comment?} approved -> closed                requisitions.approve
-GET   requisitions/<id>/history         events with before/after                     requisitions.view
-GET   requisitions/export               xlsx or csv of the filtered list             requisitions.view
-POST  requisitions/bulk/approve         {ids|filter} -> BulkResult                   requisitions.approve
-POST  requisitions/bulk/return          {ids|filter, comment} -> BulkResult          requisitions.approve
+GET   requisitions                list: search, filters, sort, cursor        [requisitions.view]
+POST  requisitions                raise a draft                              [requisitions.create]
+GET   requisitions/<id>           one requisition                            [requisitions.view]
+PATCH requisitions/<id>           edit a draft or returned one               [requisitions.create]
+POST  requisitions/<id>/submit    draft or returned -> submitted             [requisitions.create]
+POST  requisitions/<id>/approve   {note?} submitted -> approved (locked)     [requisitions.approve]
+POST  requisitions/<id>/return    {comment} submitted -> returned            [requisitions.approve]
+POST  requisitions/<id>/close     {comment?} approved -> closed              [requisitions.approve]
+GET   requisitions/<id>/history   events with before/after                   [requisitions.view]
+GET   requisitions/export         xlsx or csv of the filtered list           [requisitions.view]
+POST  requisitions/bulk/approve   {ids|filter} -> BulkResult                 [requisitions.approve]
+POST  requisitions/bulk/return    {ids|filter, comment} -> BulkResult        [requisitions.approve]
+Edits take ``expectedUpdatedAt`` (409 STALE_WRITE); every write needs an Idempotency-Key.
 """
 
 from __future__ import annotations
