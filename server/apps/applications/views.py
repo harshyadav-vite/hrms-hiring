@@ -421,6 +421,23 @@ EXPORT_COLUMNS = [
 CONTACT_COLUMNS = {"email", "phone"}
 
 
+def export_phone(value: str) -> str:
+    """``+919876543210`` -> ``(+91) 9876543210``. The exporter defuses any text that starts with
+    ``+`` by prefixing an apostrophe, which Excel would show; a leading bracket is not a formula."""
+    if not value.startswith("+"):
+        return value
+    if " " in value:  # a masked value: "+91 ••••• 43210"
+        code, rest = value.split(" ", 1)
+        return f"({code}) {rest}"
+    import phonenumbers
+
+    try:
+        parsed = phonenumbers.parse(value, None)
+    except phonenumbers.NumberParseException:
+        return f"({value})"
+    return f"(+{parsed.country_code}) {parsed.national_number}"
+
+
 class ApplicationsExport(ListExportView):
     """Visible columns, masked for the viewer. Never compensation, never notes (D10, C12).
 
@@ -445,7 +462,7 @@ class ApplicationsExport(ListExportView):
             "number": row["number"],
             "candidateName": row["candidate_name"],
             "email": row["email"],
-            "phone": row["phone"],
+            "phone": export_phone(row["phone"]),
             "job": row["job_title"],
             "department": row["department_name"],
             "stage": row["stage_label"],
