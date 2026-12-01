@@ -19,3 +19,25 @@ class DomainsInputSerializer(serializers.Serializer):
 class OriginsInputSerializer(serializers.Serializer):
     origins = serializers.ListField(child=serializers.CharField(max_length=400), max_length=200)
     expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class SmtpBlockSerializer(serializers.Serializer):
+    host = serializers.CharField(max_length=253)
+    port = serializers.IntegerField(min_value=1, max_value=65535)
+    security = serializers.ChoiceField(choices=["starttls", "ssl"])
+    username = serializers.CharField(required=False, allow_blank=True, max_length=254, default="")
+    password = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=512, trim_whitespace=False
+    )
+
+
+class ImapBlockSerializer(SmtpBlockSerializer):
+    sent_folder = serializers.CharField(
+        required=False, allow_blank=True, max_length=100, default="Sent"
+    )
+
+
+class SmtpInputSerializer(serializers.Serializer):
+    smtp = SmtpBlockSerializer()
+    imap = ImapBlockSerializer()
+    expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)

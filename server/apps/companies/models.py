@@ -8,6 +8,7 @@ from django.db.models import Q
 from django.db.models.functions import Upper
 
 from core.base_models import ActivationMixin, BaseModel
+from core.crypto import EncryptedTextField
 
 DEFAULT_DECLARATION_TEXT = (
     "I declare that the information I have given in this application is true and complete "
@@ -61,3 +62,38 @@ class Company(BaseModel, ActivationMixin):
 
     def __str__(self) -> str:
         return self.name
+
+
+class SmtpConfig(BaseModel):
+    """One mail server per company: SMTP to send, IMAP to copy into the Sent folder.
+
+    Passwords are Fernet-encrypted at rest and write-only through the API (``passwordSet`` only).
+    ``last_test_*`` holds the outcome of the Test button; any change to a connection field clears
+    it, so a config that was edited after its last test is not "tested".
+    """
+
+    SECURITY_STARTTLS = "starttls"
+    SECURITY_SSL = "ssl"
+    SECURITY_CHOICES = [(SECURITY_STARTTLS, "STARTTLS"), (SECURITY_SSL, "SSL/TLS")]
+
+    company = models.OneToOneField(Company, on_delete=models.RESTRICT, related_name="smtp_config")
+    smtp_host = models.CharField(max_length=253)
+    smtp_port = models.PositiveIntegerField()
+    smtp_security = models.CharField(max_length=10, choices=SECURITY_CHOICES)
+    smtp_username = models.CharField(max_length=254, blank=True, default="")
+    smtp_password = EncryptedTextField(null=True, blank=True)
+    imap_host = models.CharField(max_length=253)
+    imap_port = models.PositiveIntegerField()
+    imap_security = models.CharField(max_length=10, choices=SECURITY_CHOICES)
+    imap_sent_folder = models.CharField(max_length=100, default="Sent")
+    imap_username = models.CharField(max_length=254, blank=True, default="")
+    imap_password = EncryptedTextField(null=True, blank=True)
+    last_test_ok = models.BooleanField(null=True, blank=True)
+    last_tested_at = models.DateTimeField(null=True, blank=True)
+    last_test_detail = models.TextField(blank=True, default="")
+    last_test_parts = models.JSONField(
+        default=dict, blank=True
+    )  # {"smtp": {ok, detail}, "imap": ...}
+
+    def __str__(self) -> str:
+        return f"SMTP settings of {self.company_id}"

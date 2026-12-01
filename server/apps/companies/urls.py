@@ -7,6 +7,8 @@ company_urlpatterns: list = [
     path("settings/logo", views.LogoView.as_view(), name="companies:logo"),
     path("allowed-domains", views.AllowedDomainsView.as_view(), name="companies:allowed-domains"),
     path("allowed-origins", views.AllowedOriginsView.as_view(), name="companies:allowed-origins"),
+    path("smtp", views.SmtpView.as_view(), name="companies:smtp"),
+    path("smtp/test", views.SmtpTestView.as_view(), name="companies:smtp-test"),
 ]  # mounted at /api/v1/c/<slug:company>/
 global_urlpatterns: list = []  # mounted at /api/v1/
 public_urlpatterns: list = [

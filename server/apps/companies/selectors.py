@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from django.conf import settings
 
-from apps.companies.models import Company
+from apps.companies.models import Company, SmtpConfig
 
 
 def logo_url(company: Company, *, versioned: bool = False) -> str | None:
@@ -46,3 +46,38 @@ def allowed_domains_payload(company: Company) -> dict:
 
 def allowed_origins_payload(company: Company) -> dict:
     return {"origins": list(company.allowed_origins), "updated_at": company.updated_at}
+
+
+def smtp_payload(company: Company) -> dict:
+    """Secrets are never returned: ``passwordSet`` says whether one is stored."""
+    config = SmtpConfig.objects.filter(company=company).first()
+    if config is None:
+        return {"configured": False, "smtp": None, "imap": None, "last_test": None,
+                "updated_at": None}  # fmt: skip
+    return {
+        "configured": True,
+        "smtp": {
+            "host": config.smtp_host,
+            "port": config.smtp_port,
+            "security": config.smtp_security,
+            "username": config.smtp_username,
+            "password_set": bool(config.smtp_password),
+        },
+        "imap": {
+            "host": config.imap_host,
+            "port": config.imap_port,
+            "security": config.imap_security,
+            "sent_folder": config.imap_sent_folder,
+            "username": config.imap_username,
+            "password_set": bool(config.imap_password),
+        },
+        "last_test": None
+        if config.last_test_ok is None
+        else {
+            "ok": config.last_test_ok,
+            "tested_at": config.last_tested_at,
+            "smtp": (config.last_test_parts or {}).get("smtp"),
+            "imap": (config.last_test_parts or {}).get("imap"),
+        },
+        "updated_at": config.updated_at,
+    }
