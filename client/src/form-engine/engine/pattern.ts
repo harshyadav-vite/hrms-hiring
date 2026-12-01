@@ -4,12 +4,15 @@ import { textLen } from "./values";
  * Author-supplied regular expressions: one dialect that Python `re` and JavaScript RegExp (`u` flag)
  * read the same and that cannot run away. Twin of `server/apps/forms/engine/pattern.py`; read the
  * header there for the rules (no quantified groups, at most 2 flexible quantifiers, whitelisted
- * escapes, `.` and `\s` rewritten to explicit sets, answers over 500 characters never scanned).
+ * escapes, `.` and `\s` rewritten to explicit sets, sequenced alternations capped at a product of 64
+ * branches, answers over 500 characters never scanned). The browser has no search timeout; the
+ * server adds one (the `regex` module, 50 ms) as defence in depth.
  */
 export const PATTERN_MAX = 200;
 export const PATTERN_FLEXIBLE_MAX = 2;
 export const PATTERN_INPUT_MAX = 500;
 const REPEAT_MAX = 1000;
+export const PATTERN_ALTERNATION_PRODUCT_MAX = 64;
 
 const SYNTAX = "^$\\.*+?()[]{}|/";
 const CLASS_SYNTAX = "^$\\.*+?()[]{}|/-";
@@ -63,6 +66,8 @@ function translate(p: string): string | null {
   let i = 0;
   let flexible = 0;
   let depth = 0;
+  const branches = [1]; // branch count of the open groups; [0] is the whole pattern
+  const alternating: number[] = []; // branch counts of every group that has a `|`
   let atom: "none" | "char" | "group" | "assert" | "quant" = "none";
   while (i < n) {
     const c = p.charAt(i);
@@ -92,10 +97,14 @@ function translate(p: string): string | null {
         i += 1;
       }
       depth += 1;
+      branches.push(1);
       atom = "none";
     } else if (c === ")") {
       if (depth === 0) return null;
       depth -= 1;
+      if ((branches[branches.length - 1] ?? 1) > 1)
+        alternating.push(branches[branches.length - 1] ?? 1);
+      branches.pop();
       out.push(")");
       i += 1;
       atom = "group";
@@ -137,6 +146,7 @@ function translate(p: string): string | null {
       i += 1;
       atom = "assert";
     } else if (c === "|") {
+      branches[branches.length - 1] = (branches[branches.length - 1] ?? 1) + 1;
       out.push("|");
       i += 1;
       atom = "none";
@@ -149,7 +159,15 @@ function translate(p: string): string | null {
       atom = "char";
     }
   }
+  if ((branches[0] ?? 1) > 1) alternating.push(branches[0] ?? 1);
   if (depth !== 0 || flexible > PATTERN_FLEXIBLE_MAX) return null;
+  // sequenced alternations multiply their branches: (a|a)(a|a)... is 2^k
+  if (
+    alternating.length > 1 &&
+    alternating.reduce((a, b) => a * b, 1) > PATTERN_ALTERNATION_PRODUCT_MAX
+  ) {
+    return null;
+  }
   return out.join("");
 }
 

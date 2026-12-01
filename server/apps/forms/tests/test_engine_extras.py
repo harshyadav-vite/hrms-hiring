@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from apps.forms.engine import (
     ANSWER_CODES,
     SCHEMA_CODES,
@@ -167,3 +169,90 @@ def test_pattern_hostile_length_is_not_scanned():
 
     assert pattern_search("^a*$", "a" * 500) is True
     assert pattern_search("^a*$", "a" * 501) is False
+
+
+def _catastrophic():
+    import regex
+
+    return regex.compile("^" + "(a|a)" * 30 + "b", regex.ASCII)
+
+
+def test_patterns_run_on_the_regex_module_with_a_timeout():
+    import regex
+
+    from apps.forms.engine.pattern import SEARCH_TIMEOUT, compile_pattern
+
+    compiled = compile_pattern("^[A-Z]{2}[0-9]{4}$")
+    assert isinstance(compiled, regex.Pattern)
+    assert SEARCH_TIMEOUT <= 0.05
+    # the library itself aborts a runaway search
+    with pytest.raises(TimeoutError):
+        _catastrophic().search("a" * 500, timeout=0.05)
+
+
+def test_a_search_timeout_is_a_pattern_failure_and_is_logged_without_the_answer(monkeypatch):
+    import time
+
+    from structlog.testing import capture_logs
+
+    from apps.forms.engine import pattern as pattern_module
+
+    monkeypatch.setattr(pattern_module, "compile_pattern", lambda p: _catastrophic())
+    start = time.perf_counter()
+    with capture_logs() as logs:
+        assert (
+            pattern_module.pattern_search("anything", "a" * 500, question_id="qslow0001") is False
+        )
+    assert time.perf_counter() - start < 0.5
+    (entry,) = [e for e in logs if e["event"] == "forms.pattern.timeout"]
+    assert entry["question_id"] == "qslow0001"
+    assert "a" * 20 not in json.dumps(entry, default=str)
+
+
+def test_validate_answers_reports_pattern_when_the_search_times_out(monkeypatch):
+    from apps.forms.engine import pattern as pattern_module
+
+    schema = default_application_schema(DECL)
+    schema["sections"].append(
+        {
+            "id": "sextra01",
+            "title": "More",
+            "items": [
+                {
+                    "id": "qcode00001",
+                    "type": "short_text",
+                    "label": "Code",
+                    "required": False,
+                    "pii": "none",
+                    "validation": {"pattern": "^a$"},
+                }
+            ],
+        }
+    )
+    assert validate_schema(schema, kind="application") == []
+    answers = {
+        "qfullname": "A",
+        "qemail": "a@b.co",
+        "qphone": "9876543210",
+        "qresume": [{"uploadId": "u1", "filename": "cv.pdf", "sizeBytes": 10}],
+        "qdeclaration": True,
+        "qcode00001": "a" * 500,
+    }
+    monkeypatch.setattr(pattern_module, "compile_pattern", lambda p: _catastrophic())
+    assert validate_answers(schema, answers) == {"qcode00001": ["pattern"]}
+
+
+def test_schema_time_probe_refuses_a_pattern_that_times_out(monkeypatch):
+    from apps.forms.engine import pattern as pattern_module
+
+    monkeypatch.setattr(pattern_module, "_translate", lambda p: "^" + "(a|a)" * 30 + "b")
+    assert pattern_module.pattern_problem("__probe_test_unique__") is True
+
+
+def test_alternation_product_cap():
+    from apps.forms.engine.pattern import pattern_problem
+
+    assert pattern_problem("^" + "(a|a)" * 39 + "b")
+    assert pattern_problem("^" + "(a|a)" * 7 + "b")
+    assert not pattern_problem("^" + "(a|a)" * 6 + "b")
+    assert not pattern_problem("^(?:a|b|c|d|e|f|g|h|i|j)$")

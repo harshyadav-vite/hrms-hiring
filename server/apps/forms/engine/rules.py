@@ -110,7 +110,7 @@ def _text(
     if n > max_len:
         codes.append("max_length")
     else:  # pattern and format only ever run on answers inside the length limit
-        if "pattern" in v and not pattern_search(v["pattern"], s):
+        if "pattern" in v and not pattern_search(v["pattern"], s, question_id=q.get("id")):
             codes.append("pattern")
         fmt = v.get("format")
         if q.get("system") == "email":
