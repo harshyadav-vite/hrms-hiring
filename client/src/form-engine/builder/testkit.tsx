@@ -48,7 +48,7 @@ export function mountBuilder(extra: Extra = {}): Harness {
     );
   }
   const result = render(<Host />);
-  return { latest: () => latest, user: userEvent.setup(), result };
+  return { latest: () => latest, user: userEvent.setup({ delay: null }), result };
 }
 
 export async function emitted(h: Harness): Promise<FormSchema> {

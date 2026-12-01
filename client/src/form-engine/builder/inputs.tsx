@@ -107,7 +107,7 @@ export function SelectInput<V extends string>(
       className={props.className}
       slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
     >
-      {props.placeholder !== undefined ? (
+      {props.placeholder !== undefined && props.value === "" ? (
         <option value="" disabled>
           {props.placeholder}
         </option>
