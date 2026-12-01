@@ -1,0 +1,98 @@
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import { useCallback, useId } from "react";
+import { writeSheet } from "@/shared/utils/sheet";
+import "../data-table/data-table.css";
+import type { BulkResult } from "./types";
+
+interface Props {
+  result: BulkResult;
+  /** Past-tense or noun label of the action, e.g. "Reject applications". */
+  actionLabel: string;
+  onClose(): void;
+  /** Optional: show a readable name for a row id (e.g. the application number). */
+  labelFor?(id: string): string | undefined;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Partial success is the normal case: always say how many worked and how many did not, and why
+ * (frontend guide "Bulk actions"). Receives focus on open so the outcome is announced.
+ */
+export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Props) {
+  const titleId = useId();
+  const descId = useId();
+  // Focus the heading as soon as it mounts so the outcome is announced (a11y guide 10).
+  const focusTitle = useCallback((el: HTMLHeadingElement | null) => el?.focus(), []);
+  const failures = result.results.filter((r) => !r.ok);
+
+  const summary =
+    result.jobRunId && result.succeeded === 0 && result.failed === 0
+      ? "Queued as a background job. You'll get a notification when it finishes."
+      : `${result.succeeded} succeeded, ${result.failed} failed.`;
+
+  const downloadFailures = () =>
+    writeSheet(
+      failures.map((f) => ({ id: f.id, name: labelFor?.(f.id) ?? "", code: f.code ?? "", detail: f.detail ?? "" })),
+      [
+        { key: "id", header: "Row id" },
+        { key: "name", header: "Row" },
+        { key: "code", header: "Code" },
+        { key: "detail", header: "Reason" },
+      ],
+      `${actionLabel.replace(/[^\w-]+/g, "_")}_failures.csv`,
+    );
+
+  return (
+    <Dialog open disableAutoFocus onClose={onClose} aria-labelledby={titleId} aria-describedby={descId} maxWidth="sm" fullWidth slotProps={{ paper: { className: "dt-theme" } }}>
+      <DialogTitle component="div" id={`${titleId}-wrap`} sx={{ fontSize: 16, pb: 0.5 }}>
+        <h2 id={titleId} ref={focusTitle} tabIndex={-1} style={{ margin: 0, fontSize: "inherit", outline: "none" }}>
+          {actionLabel}: {summary}
+        </h2>
+      </DialogTitle>
+      <DialogContent sx={{ fontSize: 14 }}>
+        <p id={descId} style={{ margin: "4px 0 8px" }}>
+          {result.failed === 0
+            ? `All ${plural(result.succeeded, "row was", "rows were")} processed.`
+            : `${plural(result.failed, "row was", "rows were")} not processed. Nothing was changed for those rows; fix the reason and try again.`}
+        </p>
+        {failures.length > 0 && (
+          <div className="dt-scroll" style={{ maxHeight: 280 }}>
+            <table className="dt-table">
+              <caption className="sr-only">Rows that failed</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Row</th>
+                  <th scope="col">Code</th>
+                  <th scope="col">Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {failures.map((f) => (
+                  <tr key={f.id}>
+                    <td>{labelFor?.(f.id) ?? f.id}</td>
+                    <td>{f.code ?? "—"}</td>
+                    <td style={{ whiteSpace: "normal" }}>{f.detail ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </DialogContent>
+      <DialogActions>
+        {failures.length > 0 && (
+          <button type="button" className="dt-btn" onClick={downloadFailures}>
+            Download failures as CSV
+          </button>
+        )}
+        <button type="button" className="dt-btn dt-btn--primary" onClick={onClose}>
+          Close
+        </button>
+      </DialogActions>
+    </Dialog>
+  );
+}
