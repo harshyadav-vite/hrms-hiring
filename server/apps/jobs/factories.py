@@ -31,9 +31,7 @@ class JobPostFactory(DjangoModelFactory):
         panel_size = 2
 
     company = factory.SubFactory(CompanyFactory)
-    requisition = factory.SubFactory(
-        RequisitionFactory, company=factory.SelfAttribute("..company")
-    )
+    requisition = factory.SubFactory(RequisitionFactory, company=factory.SelfAttribute("..company"))
     department = factory.SelfAttribute("requisition.department")
     employment_type = factory.SubFactory(
         EmploymentTypeFactory, company=factory.SelfAttribute("..company")

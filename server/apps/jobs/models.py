@@ -143,9 +143,7 @@ class JobPost(BaseModel, ActivationMixin, CompanyOwned):
                 | Q(salary_min__lte=F("salary_max")),
                 name="jobpost_salary_min_lte_max",
             ),
-            models.CheckConstraint(
-                condition=Q(state__in=JOB_STATES), name="jobpost_state_valid"
-            ),
+            models.CheckConstraint(condition=Q(state__in=JOB_STATES), name="jobpost_state_valid"),
             models.CheckConstraint(
                 condition=Q(visibility__in=JOB_VISIBILITIES),
                 name="jobpost_visibility_valid",
