@@ -159,6 +159,7 @@ class PrefixFilter(Filter):
 EVENT_SPEC = FilterSpec(
     fields={
         "company": RelationFilter("company_id"),
+        "companySlug": EnumFilter("company__slug"),
         "actor": RelationFilter("actor_id"),
         "eventType": PrefixFilter("event_type"),
         "subjectType": EnumFilter("subject_type"),

@@ -190,3 +190,10 @@ def test_export_validates_format_and_row_cap(api, tech_admin, monkeypatch):
     make_event()
     monkeypatch.setattr(views, "EXPORT_ROW_CAP", 1)
     assert_problem(client.get(f"{URL}/export"), 400, "TOO_MANY_ROWS")
+
+
+def test_company_slug_filter_for_the_screen(api, tech_admin, company, other_company):
+    a = make_event(company=company)
+    make_event(company=other_company)
+    body = api(tech_admin).get(f"{URL}?companySlug={company.slug}").json()
+    assert [r["id"] for r in body["results"]] == [str(a.id)]
