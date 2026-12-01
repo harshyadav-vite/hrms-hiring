@@ -9,6 +9,9 @@ select = ["E", "F", "I", "W", "B", "UP", "DJ"]
 # bookkeeping models have no human-readable name.
 ignore = ["DJ001", "DJ008"]
 
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["E501"]  # long fixture data and URLs read better on one line
+
 [tool.ruff.lint.isort]
 known-first-party = ["config", "core", "apps"]
 

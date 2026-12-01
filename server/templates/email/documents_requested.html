@@ -1,0 +1,1 @@
+<p>Dear {{ candidate_name }},</p><p>Please upload the following documents by {{ due_date_long }}:</p><ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul><p>Upload them here: <a href="{{ status_link }}">{{ status_link }}</a></p><p>Regards,<br>{{ sender_name|default:company_name }}</p>

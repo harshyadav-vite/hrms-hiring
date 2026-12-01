@@ -1,0 +1,1 @@
+<p>Dear {{ candidate_name }},</p><p>We could not accept the following documents:</p><ul>{% for item in items %}<li>{{ item.label }}: {{ item.reason }}</li>{% endfor %}</ul><p>Please upload them again: <a href="{{ status_link }}">{{ status_link }}</a></p><p>Regards,<br>{{ sender_name|default:company_name }}</p>

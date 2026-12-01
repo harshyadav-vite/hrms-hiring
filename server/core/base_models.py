@@ -130,7 +130,12 @@ def check_unchanged(instance: models.Model, expected_updated_at: Any) -> None:
     expected = expected_updated_at
     if isinstance(expected, str):
         expected = parse_datetime(expected)
-    if expected is None or instance.updated_at is None or expected != instance.updated_at:
+
+    # JSON encoders trim timestamps to milliseconds, so compare at that precision.
+    def _ms(value):
+        return value.replace(microsecond=value.microsecond // 1000 * 1000)
+
+    if expected is None or instance.updated_at is None or _ms(expected) != _ms(instance.updated_at):
         raise StaleWrite(
             "This record was changed by someone else while you were editing. "
             "Refresh to see the latest version, then try again."

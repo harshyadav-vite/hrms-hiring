@@ -31,3 +31,6 @@ def purge_idempotency() -> dict:
 def purge_ratecounters() -> dict:
     deleted, _ = RateCounter.objects.filter(expires_at__lt=timezone.now()).delete()
     return {"deleted": deleted}
+
+
+from core.messaging import tasks as _messaging_tasks  # noqa: E402,F401  (registers deliver and requeue)

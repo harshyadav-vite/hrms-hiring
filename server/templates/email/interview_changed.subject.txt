@@ -1,0 +1,1 @@
+Your interview has been {{ change_kind }}: {{ job_title }}
