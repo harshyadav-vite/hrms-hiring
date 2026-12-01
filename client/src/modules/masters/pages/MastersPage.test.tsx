@@ -46,6 +46,20 @@ function setup(permissions: string[], kind = "departments", ui: ReactElement = <
   });
 }
 
+/**
+ * The dialog is open AND its first field has taken focus. Focus arrives when the open transition
+ * ends (`onEntered`); typing before that lets it jump to the first field mid-sentence under load.
+ */
+async function settledDialog(name?: string) {
+  const dialog = await screen.findByRole("dialog", name ? { name } : undefined);
+  const first = dialog.querySelector<HTMLElement>(
+    'input:not([type="hidden"]), textarea:not([aria-hidden="true"])',
+  );
+  if (!first) throw new Error("The dialog has no field");
+  await waitFor(() => expect(first).toHaveFocus(), { timeout: 8000 });
+  return dialog;
+}
+
 // Dialog tests type into real inputs; the shared CI box is busy with other units.
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -64,7 +78,7 @@ describe("MastersPage", () => {
     setup(["masters.view", "masters.manage"]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "New department" }));
-    const dialog = await screen.findByRole("dialog", { name: "New department" });
+    const dialog = await settledDialog("New department");
     await user.type(within(dialog).getByLabelText(/^Name/), "Audit");
     await user.type(within(dialog).getByLabelText(/^Code/), "aud");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -86,7 +100,7 @@ describe("MastersPage", () => {
     setup(["masters.view", "masters.manage"]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "New department" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await settledDialog();
     await user.type(within(dialog).getByLabelText(/^Name/), "Audit");
     await user.type(within(dialog).getByLabelText(/^Code/), "A-B");
     await user.keyboard("{Control>}{Enter}{/Control}");
@@ -108,7 +122,7 @@ describe("MastersPage", () => {
     setup(["masters.view", "masters.manage"]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "New department" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await settledDialog();
     await user.type(within(dialog).getByLabelText(/^Name/), "  Audit ");
     await user.type(within(dialog).getByLabelText(/^Code/), "aud");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -154,7 +168,7 @@ describe("MastersPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("checkbox", { name: "Select department Audit" }));
     await user.click(screen.getByRole("button", { name: "Deactivate" }));
-    const dialog = await screen.findByRole("dialog", { name: "Deactivate" });
+    const dialog = await settledDialog("Deactivate");
     await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
     expect(await within(dialog).findByText(/at least 3 characters/)).toBeInTheDocument();
     expect(body).toEqual({});
@@ -193,7 +207,7 @@ describe("review fixes", () => {
     setup(["masters.view", "masters.manage"]);
     const user = userEvent.setup();
     await user.click(await screen.findByText("Audit"));
-    const dialog = await screen.findByRole("dialog", { name: "Edit department" });
+    const dialog = await settledDialog("Edit department");
     const code = within(dialog).getByLabelText(/^Code/);
     expect(code).toBeDisabled();
     expect(code).toHaveValue("AUD");
@@ -211,7 +225,7 @@ describe("review fixes", () => {
     setup(["masters.view", "masters.manage"], "employment-types");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "New employment type" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await settledDialog();
     expect(within(dialog).getByLabelText(/^Name/)).toHaveAttribute("maxlength", "80");
   });
 });
