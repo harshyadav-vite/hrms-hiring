@@ -220,3 +220,10 @@ class SenderActivateView(SendersManageView):
     def post(self, request, company, id):
         sender = sender_service.activate(ctx=request.ctx, sender_id=id, request=request)
         return Response(selectors.sender_payload(sender))
+
+
+class SetupStatusView(CompanyAPIView):
+    """The checklist behind the set-up banner. Any member may read it (booleans only)."""
+
+    def get(self, request, company):
+        return Response(selectors.setup_status(request.ctx.company))

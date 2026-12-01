@@ -7,6 +7,7 @@ company_urlpatterns: list = [
     path("settings/logo", views.LogoView.as_view(), name="companies:logo"),
     path("allowed-domains", views.AllowedDomainsView.as_view(), name="companies:allowed-domains"),
     path("allowed-origins", views.AllowedOriginsView.as_view(), name="companies:allowed-origins"),
+    path("setup-status", views.SetupStatusView.as_view(), name="companies:setup-status"),
     path("smtp", views.SmtpView.as_view(), name="companies:smtp"),
     path("smtp/test", views.SmtpTestView.as_view(), name="companies:smtp-test"),
     path("senders", views.SenderListView.as_view(), name="companies:senders"),

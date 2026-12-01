@@ -8,6 +8,8 @@ from __future__ import annotations
 from django.conf import settings
 
 from apps.companies.models import Company, SenderAddress, SmtpConfig
+from apps.companies.services.setup import compute_status as setup_status  # noqa: F401
+from apps.companies.services.setup import require_setup_complete  # noqa: F401
 
 
 def logo_url(company: Company, *, versioned: bool = False) -> str | None:
