@@ -1,8 +1,7 @@
 """Application permissions (matrix in CONTRACTS section 4.6, C12, AS-08, AS-09).
 
-``applications.read_panel`` is panel-only (a PANEL key). ``applications.notes`` and
-``applications.print`` are also held by a job's panel members on that job
-(``PANEL_SHARED_KEYS`` in ``apps.jobs.scoping``).
+``applications.read_panel`` is panel-only. ``applications.notes`` and ``applications.print`` are
+"panel-also" keys: held through the role bundles *and* by a job's panel members on that job.
 """
 
 PERMISSIONS: list[tuple[str, str]] = [
@@ -37,4 +36,5 @@ ROLE_GRANTS: dict[str, set[str]] = {
     "recruiter": {*_TEAM, "applications.move", "applications.reject"},
     "hiring_manager": set(_TEAM),
 }
-PANEL_GRANTS: set[str] = {"applications.read_panel"}
+PANEL_GRANTS: set[str] = {"applications.read_panel", "applications.notes", "applications.print"}
+PANEL_ALSO_GRANTS: set[str] = {"applications.notes", "applications.print"}

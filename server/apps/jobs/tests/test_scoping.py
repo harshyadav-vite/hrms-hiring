@@ -6,9 +6,10 @@ import pytest
 
 from apps.jobs.factories import JobPostFactory, build_scoping_world
 from apps.jobs.scoping import (
-    PANEL_SHARED_KEYS,
+    PANEL_BASE_KEYS,
     get_job_for,
     job_permissions,
+    panel_job_keys,
     visible_jobs,
 )
 from apps.requisitions.factories import add_member, member
@@ -92,45 +93,109 @@ def test_no_duplicates_when_several_rules_match(w):
 # --- job_permissions ---
 
 
-def test_panel_keys_are_exactly_the_matrix_p_keys():
+def test_panel_keys_are_the_matrix_p_keys_and_the_registry_is_the_single_source():
     assert registry.PANEL_KEYS == {
         "applications.read_panel",
-        "interviews.decide",
-        "salary.forward",
-    }
-    assert PANEL_SHARED_KEYS == {
-        "documents.view",
-        "assessments.view",
         "applications.notes",
         "applications.print",
+        "assessments.view",
+        "documents.view",
+        "interviews.decide",
+        "interviews.packet.view",
+        "salary.forward",
+    }
+    assert registry.PANEL_ALSO_KEYS == {
+        "applications.notes",
+        "applications.print",
+        "assessments.view",
+        "documents.view",
         "interviews.packet.view",
     }
-    assert PANEL_SHARED_KEYS <= registry.PERMISSION_KEYS
-    assert not PANEL_SHARED_KEYS & registry.PANEL_KEYS
+    assert PANEL_BASE_KEYS == {"interviews.view", "masters.view"}
+    assert panel_job_keys() == registry.PANEL_KEYS | PANEL_BASE_KEYS
+    panel_only = registry.PANEL_KEYS - registry.PANEL_ALSO_KEYS
+    assert panel_only == {"applications.read_panel", "interviews.decide", "salary.forward"}
 
 
 def test_job_permissions_add_panel_keys_only_on_the_jobs_panel(w):
     ctx = build_context(w.panel_user, w.company)
     on = job_permissions(ctx, w.jp)
     assert {"interviews.decide", "salary.forward", "applications.read_panel"} <= on
-    assert PANEL_SHARED_KEYS <= on
-    off = job_permissions(ctx, w.j2)
-    assert off == ctx.perms
-    assert not off & registry.PANEL_KEYS and not off & PANEL_SHARED_KEYS
-    assert "jobs.approve" not in on  # a panel seat grants no staff keys
+    assert registry.PANEL_KEYS <= on
+    assert on == panel_job_keys()  # panel keys + interviews.view / masters.view, nothing else
+    assert job_permissions(ctx, w.j2) == frozenset()  # not their job: nothing
+    assert "jobs.approve" not in on and "jobs.view" not in on
 
 
-def test_other_people_on_a_job_get_no_panel_keys(w):
+def test_other_people_on_a_job_get_no_panel_only_keys(w):
+    panel_only = registry.PANEL_KEYS - registry.PANEL_ALSO_KEYS
     for user in (w.hr, w.rec, w.hm):
         ctx = build_context(user, w.company)
-        assert not job_permissions(ctx, w.jp) & registry.PANEL_KEYS
+        assert not job_permissions(ctx, w.jp) & panel_only
 
 
 def test_hr_admin_never_holds_decide_or_forward_even_on_a_panel_they_are_not_on(w):
     ctx = build_context(w.hr, w.company)
     assert "interviews.decide" not in job_permissions(ctx, w.jp)
     w.jp.panel.add(w.hr)
-    assert "interviews.decide" in job_permissions(ctx, w.jp)
+    on = job_permissions(ctx, w.jp)
+    assert "interviews.decide" in on and ctx.perms <= on  # staff scope + panel = union
+
+
+def test_role_keys_do_not_leak_onto_a_job_seen_only_through_the_panel(w, company):
+    """HM of dept 1 on the panel of a dept 2 job (not the named HM): panel keys there only."""
+    w.jp.panel.add(w.hm)
+    ctx = build_context(w.hm, company)
+    on = job_permissions(ctx, w.jp)
+    assert on == panel_job_keys()
+    for key in (
+        "applications.read",
+        "jobs.create",
+        "jobs.view",
+        "offers.release",
+        "documents.request",
+        "applications.move",
+        "offers.view",
+    ):
+        assert key not in on, key
+    for key in (
+        "interviews.decide",
+        "salary.forward",
+        "applications.read_panel",
+        "documents.view",
+        "interviews.packet.view",
+        "applications.notes",
+    ):
+        assert key in on, key
+    own = job_permissions(ctx, w.j1)  # their own department keeps the role keys, no panel keys
+    assert own == ctx.perms and "interviews.decide" not in own
+
+
+@pytest.mark.parametrize(
+    "need",
+    ["applications.read", "jobs.create", "offers.release", "documents.request", "jobs.view"],
+)
+def test_hiring_manager_on_a_foreign_panel_is_forbidden_role_actions(w, company, need):
+    w.jp.panel.add(w.hm)
+    ctx = build_context(w.hm, company)
+    assert w.jp.pk in ids(visible_jobs(ctx))
+    with pytest.raises(Forbidden):
+        get_job_for(ctx, w.jp.pk, need=need)
+
+
+def test_hiring_manager_on_a_foreign_panel_may_do_the_panel_actions(w, company):
+    w.jp.panel.add(w.hm)
+    ctx = build_context(w.hm, company)
+    for key in (
+        "interviews.decide",
+        "salary.forward",
+        "assessments.view",
+        "documents.view",
+        "interviews.packet.view",
+        "applications.read_panel",
+        "interviews.view",
+    ):
+        assert get_job_for(ctx, w.jp.pk, need=key) == w.jp
 
 
 def test_technical_admin_holds_everything(w, tech_admin):

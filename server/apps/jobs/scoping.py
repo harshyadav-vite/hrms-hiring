@@ -10,8 +10,9 @@ Who sees which jobs (the union of everything that applies, E07):
   the named hiring manager;
 * anybody: jobs whose panel includes them (E08).
 
-Panel keys are held per job by that job's panel members only (AS-08): ``job_permissions`` adds
-them on top of ``ctx.perms`` for a job the user sits on.
+Keys are resolved per job (``job_permissions``): role keys on jobs in the user's staff scope,
+panel keys (``registry.PANEL_KEYS`` + interviews.view / masters.view) on jobs they sit on the
+panel of (AS-08), the union where both apply.
 """
 
 from __future__ import annotations
@@ -26,23 +27,14 @@ from core.permissions import registry
 # Roles that see every job of the company (E06). Technical admins are included.
 ALL_JOBS_ROLES = frozenset({"technical_admin", "hr_admin", "recruiter"})
 
-# CONTRACTS 4.6 gives these keys to the HR admin, recruiter and hiring manager *and* to a job's
-# panel. The registry refuses a key that is in both a role bundle and PANEL_GRANTS, so they are
-# listed here and added by ``job_permissions`` together with the registry's PANEL_KEYS.
-PANEL_SHARED_KEYS = frozenset(
-    {
-        "documents.view",
-        "assessments.view",
-        "applications.notes",
-        "applications.print",
-        "interviews.packet.view",
-    }
-)
+# What a panel member holds on a job they sit on, besides the registry's PANEL_KEYS: the two keys
+# of the ``panel_member`` role ("my interviews", masters lookups). Nothing else (AS-08).
+PANEL_BASE_KEYS = frozenset({"interviews.view", "masters.view"})
 
 
-def panel_keys() -> frozenset[str]:
-    """Every key a panel member holds on the jobs they sit on."""
-    return registry.PANEL_KEYS | PANEL_SHARED_KEYS
+def panel_job_keys() -> frozenset[str]:
+    """Every key a panel member holds on the jobs they sit on (and nothing more there)."""
+    return registry.PANEL_KEYS | PANEL_BASE_KEYS
 
 
 def _company_jobs(ctx) -> QuerySet[JobPost]:
@@ -79,11 +71,40 @@ def visible_jobs(ctx) -> QuerySet[JobPost]:
     return base.filter(scope)
 
 
+def in_staff_scope(ctx, job: JobPost) -> bool:
+    """Is ``job`` one of the jobs the user's *roles* give them (``staff_jobs``)?"""
+    if job.company_id != ctx.company.pk:
+        return False
+    if ctx.roles & ALL_JOBS_ROLES:
+        return True
+    if "hiring_manager" in ctx.roles:
+        return job.department_id in ctx.department_ids or (
+            ctx.user is not None and job.hiring_manager_id == ctx.user.pk
+        )
+    return False
+
+
 def job_permissions(ctx, job: JobPost) -> frozenset[str]:
-    """``ctx.perms`` plus the panel keys when the user is on this job's panel."""
-    if ctx.user is not None and job.panel.filter(pk=ctx.user.pk).exists():
-        return ctx.perms | panel_keys()
-    return ctx.perms
+    """The keys the user holds **on this job**.
+
+    * a job in the user's staff scope: all their role keys (``ctx.perms``);
+    * a job they sit on the panel of: the panel keys (``panel_job_keys``);
+    * both: the union; neither: nothing.
+
+    A role key never leaks onto a job the user sees only as a panel member: a hiring manager
+    on the panel of another department's job holds panel keys there, not ``applications.read``,
+    ``jobs.create``, ``offers.release`` or ``documents.request``.
+    """
+    keys: frozenset[str] = frozenset()
+    if in_staff_scope(ctx, job):
+        keys |= ctx.perms
+    if (
+        job.company_id == ctx.company.pk
+        and ctx.user is not None
+        and job.panel.filter(pk=ctx.user.pk).exists()
+    ):
+        keys |= panel_job_keys()
+    return keys
 
 
 def get_job_for(ctx, job_id, *, need: str) -> JobPost:

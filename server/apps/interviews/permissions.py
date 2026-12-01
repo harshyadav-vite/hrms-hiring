@@ -1,7 +1,7 @@
 """Interview permissions (matrix in CONTRACTS section 4.6, H09, H13, H14, AS-08).
 
-``interviews.decide`` and ``salary.forward`` are panel-only (PANEL keys). ``interviews.packet.view``
-is also held by a job's panel members on that job (``PANEL_SHARED_KEYS`` in ``apps.jobs.scoping``).
+``interviews.decide`` and ``salary.forward`` are panel-only. ``interviews.packet.view`` is a
+"panel-also" key: held through the role bundles *and* by a job's panel members on that job.
 The ``panel_member`` role itself only gets ``interviews.view`` (and ``masters.view``): "my
 interviews".
 """
@@ -32,4 +32,5 @@ ROLE_GRANTS: dict[str, set[str]] = {
     "hiring_manager": {"interviews.view", "interviews.attendance", "interviews.packet.view"},
     "panel_member": {"interviews.view"},
 }
-PANEL_GRANTS: set[str] = {"interviews.decide", "salary.forward"}
+PANEL_GRANTS: set[str] = {"interviews.decide", "salary.forward", "interviews.packet.view"}
+PANEL_ALSO_GRANTS: set[str] = {"interviews.packet.view"}

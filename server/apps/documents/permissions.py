@@ -1,7 +1,7 @@
 """Document permissions (matrix in CONTRACTS section 4.6, AS-09).
 
-``documents.view`` is also held by a job's panel members on that job: see ``PANEL_SHARED_KEYS`` in
-``apps.jobs.scoping`` (the registry does not allow a key in both a role bundle and PANEL_GRANTS).
+``documents.view`` is a "panel-also" key: held through the role bundles *and* by a job's panel
+members on that job.
 """
 
 PERMISSIONS: list[tuple[str, str]] = [
@@ -27,4 +27,5 @@ ROLE_GRANTS: dict[str, set[str]] = {
         "documents.verify",
     },
 }
-PANEL_GRANTS: set[str] = set()
+PANEL_GRANTS: set[str] = {"documents.view"}
+PANEL_ALSO_GRANTS: set[str] = {"documents.view"}

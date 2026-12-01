@@ -431,3 +431,25 @@ def test_clone_hooks_are_all_called(job_in, actx, clone_hooks):
     source, new = job_in("published"), job_in("draft")
     run_clone_hooks(source_job=source, new_job=new, ctx=actx)
     assert calls == [("forms", new.pk), ("offers", new.pk)]
+
+
+def test_publish_really_calls_require_setup_complete_once_the_companies_app_has_it(
+    job_in, actx, company
+):
+    """Fails loudly as soon as U05's ``require_setup_complete`` exists and publish ignores it."""
+    from importlib import import_module
+
+    try:
+        module = import_module("apps.companies.selectors")
+    except ModuleNotFoundError:
+        module = None
+    if module is None or not hasattr(module, "require_setup_complete"):
+        pytest.skip("U05 (apps.companies.selectors.require_setup_complete) is not merged yet")
+    company.setup_complete = False
+    company.save()
+    job = job_in("approved")
+    with pytest.raises(DomainError) as caught:
+        go(job, "published", actx)
+    assert caught.value.code == "COMPANY_SETUP_INCOMPLETE"
+    job.refresh_from_db()
+    assert job.state == "approved"

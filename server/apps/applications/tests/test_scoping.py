@@ -65,11 +65,18 @@ def test_cancelling_the_only_interview_hides_the_application_from_the_panel(w):
     assert ids(visible_applications(ctx, need="applications.read_panel")) == set()
 
 
-def test_panel_shared_keys_work_on_the_panel_jobs_applications(w):
+def test_panel_also_keys_work_on_the_panel_jobs_applications(w):
     ctx = build_context(w.panel_user, w.company)
-    for key in ("applications.notes", "applications.print", "interviews.packet.view"):
-        assert ids(visible_applications(ctx, need=key)) == pks(w.ap_live)
-    assert ids(visible_applications(ctx, need="interviews.decide")) == pks(w.ap_live)
+    for key in (
+        "applications.notes",
+        "applications.print",
+        "interviews.packet.view",
+        "assessments.view",
+        "documents.view",
+        "interviews.decide",
+        "interviews.view",
+    ):
+        assert ids(visible_applications(ctx, need=key)) == pks(w.ap_live), key
     assert ids(visible_applications(ctx, need="applications.move")) == set()  # not a panel key
 
 
@@ -83,8 +90,26 @@ def test_user_with_two_roles_sees_the_union(w, company):
     both = member(company, ["hiring_manager", "panel_member"], departments=[w.d1])
     w.jp.panel.add(both)
     ctx = build_context(both, company)
-    assert ids(visible_applications(ctx)) == pks(w.a1, w.ap_live)  # dept 1 + live panel job
+    # applications.read is a role key: only on the HM's staff-scope job. The panel job adds only
+    # panel keys, so read_panel is how the same person sees its live interviews.
+    assert ids(visible_applications(ctx)) == pks(w.a1)
     assert ids(visible_applications(ctx, need="applications.read_panel")) == pks(w.ap_live)
+
+
+def test_role_keys_do_not_leak_onto_applications_of_a_panel_only_job(w, company):
+    w.jp.panel.add(w.hm)  # HM of dept 1, panel member of the dept 2 job jp
+    ctx = build_context(w.hm, company)
+    jp_apps = pks(w.ap_live, w.ap_cancelled, w.ap_none)
+    assert jp_apps & ids(visible_applications(ctx)) == set()
+    assert ids(visible_applications(ctx, need="applications.read_panel")) == pks(w.ap_live)
+    for key in ("applications.read", "applications.move", "applications.export"):
+        with pytest.raises(Forbidden):  # visible through the panel, but not with a role key
+            get_application_for(ctx, w.ap_live.pk, need=key)
+        with pytest.raises(NotFound):  # no live interview: not theirs at all
+            get_application_for(ctx, w.ap_none.pk, need=key)
+    assert get_application_for(ctx, w.ap_live.pk, need="interviews.decide") == w.ap_live
+    with pytest.raises(NotFound):
+        get_application_for(ctx, w.ap_none.pk, need="interviews.decide")
 
 
 def test_hr_admin_on_a_panel_still_sees_all_applications_of_that_job(w):

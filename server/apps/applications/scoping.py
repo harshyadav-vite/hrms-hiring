@@ -17,7 +17,7 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from apps.applications.models import Application
 from apps.interviews.models import Interview
-from apps.jobs.scoping import panel_jobs, panel_keys, staff_jobs
+from apps.jobs.scoping import panel_job_keys, panel_jobs, staff_jobs
 from core.errors import Forbidden, NotFound
 
 
@@ -26,7 +26,7 @@ def _scoped(ctx, need: str | None) -> QuerySet[Application]:
     scope = Q(pk__in=[])
     if need is None or ctx.has(need):
         scope |= Q(job_post_id__in=staff_jobs(ctx).values("pk"))
-    if need is None or need in (ctx.perms | panel_keys()):
+    if need is None or need in panel_job_keys():
         live_interview = Exists(
             Interview.objects.filter(application_id=OuterRef("pk")).exclude(state="cancelled")
         )
@@ -37,9 +37,10 @@ def _scoped(ctx, need: str | None) -> QuerySet[Application]:
 def visible_applications(ctx, *, need: str = "applications.read") -> QuerySet[Application]:
     """Applications the user may see **with the key** ``need`` in the session company.
 
-    Staff (by role) see all applications of their jobs if they hold ``need``. On a job where the
-    user is only a panel member, applications with a live interview, if ``need`` is a key a panel
-    member holds (``applications.read_panel``, ``applications.notes`` ...) or a role key.
+    Staff (by role) see all applications of the jobs in their staff scope if they hold ``need``.
+    On a job they sit on the panel of they see the applications with a live interview if ``need``
+    is a panel key (``applications.read_panel``, ``applications.notes`` ...). Role keys never
+    apply on a job seen only through the panel.
     """
     return _scoped(ctx, need)
 

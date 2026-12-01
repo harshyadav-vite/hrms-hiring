@@ -1,7 +1,7 @@
 """Assessment (physical test) permissions (matrix in CONTRACTS section 4.6).
 
-``assessments.view`` is also held by a job's panel members on that job (``PANEL_SHARED_KEYS`` in
-``apps.jobs.scoping``).
+``assessments.view`` is a "panel-also" key: held through the role bundles *and* by a job's panel
+members on that job.
 """
 
 PERMISSIONS: list[tuple[str, str]] = [
@@ -21,4 +21,5 @@ ROLE_GRANTS: dict[str, set[str]] = {
     "recruiter": {"assessments.view"},
     "hiring_manager": set(_OWNERS),
 }
-PANEL_GRANTS: set[str] = set()
+PANEL_GRANTS: set[str] = {"assessments.view"}
+PANEL_ALSO_GRANTS: set[str] = {"assessments.view"}

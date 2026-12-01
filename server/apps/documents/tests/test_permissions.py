@@ -28,7 +28,8 @@ EXPECTED_KEYS = {
     "documents.verify",
     "documents.view",
 }
-EXPECTED_PANEL = set()
+EXPECTED_PANEL = {"documents.view"}
+EXPECTED_PANEL_ALSO = {"documents.view"}
 
 
 def test_role_grants_are_exactly_the_matrix():
@@ -39,6 +40,7 @@ def test_role_grants_are_exactly_the_matrix():
 def test_declared_keys_and_panel_grants():
     assert {key for key, _ in permissions.PERMISSIONS} == EXPECTED_KEYS
     assert set(permissions.PANEL_GRANTS) == EXPECTED_PANEL
+    assert set(permissions.PANEL_ALSO_GRANTS) == EXPECTED_PANEL_ALSO
     assert all(label.strip() for _, label in permissions.PERMISSIONS)
 
 
@@ -62,4 +64,4 @@ def test_technical_admin_holds_every_key_and_the_role_bundle_matches(
         assert keys <= ctx_for(user, company).perms
     for role in registry.ROLES:
         user = make_user(company=company, roles=[role])
-        assert not (EXPECTED_PANEL & ctx_for(user, company).perms), role  # panel keys per job only
+        assert not ((EXPECTED_PANEL - EXPECTED_PANEL_ALSO) & ctx_for(user, company).perms), role
