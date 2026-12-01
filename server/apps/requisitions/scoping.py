@@ -40,7 +40,8 @@ def visible_requisitions(ctx) -> QuerySet[Requisition]:
 def get_requisition_for(ctx, requisition_id, *, need: str = "requisitions.view") -> Requisition:
     """The requisition if it is visible (404 otherwise), then 403 if the key is missing."""
     try:
-        found = visible_requisitions(ctx).select_related("department").filter(pk=requisition_id)
+        found = visible_requisitions(ctx).select_related("department", "raised_by", "decided_by")
+        found = found.filter(pk=requisition_id)
         requisition = found.first()
     except (ValueError, TypeError):  # not a UUID
         requisition = None
