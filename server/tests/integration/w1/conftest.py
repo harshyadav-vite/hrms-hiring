@@ -86,3 +86,16 @@ def queued_work_runs_inline(monkeypatch):
     import core.jobs
 
     monkeypatch.setattr(core.jobs, "enqueue_on_commit", lambda task, **kwargs: task.delay(**kwargs))
+
+
+@pytest.fixture(autouse=True)
+def restore_uuid7_clock():
+    """Tests in this package travel in time (idle and absolute session limits, reset expiry).
+    ``core.ids`` keeps the last millisecond it minted, so a trip into the future would make ids
+    minted later in the same process carry future timestamps. Put the clock state back afterwards
+    (the same guard as apps/accounts/tests/conftest.py)."""
+    from core import ids
+
+    saved = (ids._last_ms, ids._counter)
+    yield
+    ids._last_ms, ids._counter = saved
