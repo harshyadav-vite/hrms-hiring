@@ -27,7 +27,7 @@ class BaseAPIView(APIView):
     idempotent: bool = True  # set False only on the documented exemptions (CONTRACTS section 4.9)
     permission_classes = [IsAuthenticated]
 
-    # --- context hooks -----------------------------------------------------------------------
+    # --- context hooks ---
 
     def perform_authentication(self, request) -> None:
         request.user  # noqa: B018 - evaluating it runs the authenticators
@@ -40,7 +40,7 @@ class BaseAPIView(APIView):
         user = request.user
         return str(user.pk) if getattr(user, "pk", None) else f"anon:{client_ip(request)}"
 
-    # --- request lifecycle ---------------------------------------------------------------------
+    # --- request lifecycle ---
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)  # auth, permissions, throttles

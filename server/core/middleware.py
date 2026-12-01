@@ -58,6 +58,8 @@ class AccessLogMiddleware:
             user_id=str(user.pk) if getattr(user, "pk", None) else None,
             company=company,
             ip=client_ip(request),
+            # names only: query values (notably ``search``) can hold phone numbers or emails
+            query_keys=sorted(request.GET.keys()),
         )
         return response
 

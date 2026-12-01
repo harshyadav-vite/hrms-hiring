@@ -200,7 +200,7 @@ def problem_exception_handler(exc: Exception, context: dict) -> Response:
     )
 
 
-# --- Django-level handlers for URLs that never reach DRF (unknown path, crash in middleware) ------
+# --- Django-level handlers for URLs that never reach DRF (unknown path, crash in middleware) ---
 
 
 def _json_problem(request: HttpRequest, status: int, code: str, title: str, detail: str):

@@ -82,7 +82,7 @@ urlpatterns = [
 pytestmark = [pytest.mark.urls(__name__), pytest.mark.django_db]
 
 
-# --- company resolution -------------------------------------------------------------------------
+# --- company resolution ---
 
 
 def test_member_gets_context_with_role_permissions(api, hr_admin, company):
@@ -161,7 +161,7 @@ def test_roles_union_for_several_roles(api, make_user, company, monkeypatch):
     assert set(ctx_perms) == {"masters.view", "users.manage"}
 
 
-# --- permission classes ------------------------------------------------------------------------
+# --- permission classes ---
 
 
 def test_permission_matrix_for_a_keyed_endpoint(
@@ -198,7 +198,7 @@ def test_global_view_requires_sign_in(anon_api):
     assert_problem(anon_api.get("/api/v1/global-only"), 401, "NOT_AUTHENTICATED")
 
 
-# --- public views ------------------------------------------------------------------------------
+# --- public views ---
 
 
 def test_public_view_has_no_context_and_is_not_cached(anon_api):
@@ -227,7 +227,7 @@ def test_public_view_is_rate_limited_per_ip(anon_api, monkeypatch):
     )  # other IP
 
 
-# --- registry ----------------------------------------------------------------------------------
+# --- registry ---
 
 
 def test_technical_admin_has_every_declared_key(tech_admin, company, other_company):

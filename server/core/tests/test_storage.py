@@ -194,7 +194,7 @@ def test_pdf_helpers():
     assert storage.is_valid_pdf(b"hello") is False
 
 
-# --- staff file endpoints ----------------------------------------------------------------------
+# --- staff file endpoints ---
 
 
 @pytest.fixture

@@ -161,7 +161,7 @@ def test_default_sort_is_newest_first(widgets):
     assert names(run(qd()))[0] == "Gamma bolt"
 
 
-# --- pagination ----------------------------------------------------------------------------------
+# --- pagination ---
 
 
 def to_payload(w):

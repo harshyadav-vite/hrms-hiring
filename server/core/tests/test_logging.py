@@ -138,7 +138,7 @@ def test_client_ip_takes_nth_from_right_with_trusted_proxy(settings):
     assert client_ip(_request("10.0.0.9", "not-an-ip")) == "10.0.0.9"
 
 
-# --- production settings guard (run in a subprocess so settings import is clean) ---------------
+# --- production settings guard (run in a subprocess so settings import is clean) ---
 
 _PROD_ENV = {
     "HRMS_ENV_FILE": str(SERVER_DIR / "does-not-exist.env"),
@@ -226,3 +226,65 @@ def test_camel_case_settings_contract(settings):
 
     for label in ("core", "accounts", "companies", "masters", "notifications"):
         assert apps.get_app_config(label).default_auto_field == "django.db.models.BigAutoField"
+
+
+# --- search text is never logged or stored (AS-42) ---------------------------------------------
+
+
+def test_search_is_a_redacted_key():
+    assert hlog.is_redacted_key("search")
+    assert hlog.redact({"filters": {"search": "9876543210", "status": "active"}}) == {
+        "filters": {"search": "[redacted]", "status": "active"}
+    }
+
+
+def test_access_log_never_contains_query_values(client):
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logs:
+        client.get("/api/v1/c/vdtc/nothing?search=ravi%40gmail.com&status=open")
+    line = next(r for r in logs if r["event"] == "http.request")
+    assert line["query_keys"] == ["search", "status"]
+    assert "ravi" not in repr(logs) and "gmail" not in repr(logs)
+
+
+def test_real_log_output_has_no_search_text(capsys, settings):
+    settings.LOG_FORMAT = "json"
+    settings.LOG_FILE_DIR = ""
+    hlog.configure_logging(force=True)
+    try:
+        client = __import__("django.test", fromlist=["Client"]).Client()
+        client.get("/api/v1/c/vdtc/nothing?search=9876543210")
+        structlog.get_logger("t").info("export.requested", search="9876543210")
+        out = capsys.readouterr().out
+    finally:
+        settings.LOG_FORMAT = "console"
+        hlog.configure_logging(force=True)
+    assert "9876543210" not in out and "http.request" in out
+
+
+@pytest.mark.django_db
+def test_event_payload_never_stores_search_text(company):
+    from core.events import record_event
+    from core.models import Event
+
+    record_event(
+        event_type="export.downloaded",
+        company=company,
+        payload={
+            "screen": "Applicants",
+            "filters": {"search": "ravi@gmail.com", "stage": "applied"},
+        },
+    )
+    stored = Event.objects.get(event_type="export.downloaded").payload
+    assert stored["filters"] == {"search": "[redacted]", "stage": "applied"}
+    assert "ravi" not in str(stored)
+
+
+@pytest.mark.django_db
+def test_safety_net_event_path_has_no_query(api, hr_admin, company):
+    from core.models import Event
+
+    api(hr_admin).post(f"/api/v1/c/{company.slug}/nothing?search=ravi%40gmail.com", {})
+    for event in Event.objects.filter(event_type="api.mutation"):
+        assert "ravi" not in str(event.payload) and "?" not in event.payload["path"]

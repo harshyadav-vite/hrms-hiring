@@ -41,6 +41,8 @@ REDACT_KEYS = frozenset(
         "pan",
         "aadhaar",
         "account_number",
+        # Grid search text often holds phone numbers or emails (AS-42): never log or store it.
+        "search",
     }
 )
 
@@ -268,4 +270,4 @@ def configure_logging(*, force: bool = False) -> None:
     root.setLevel(level)
     # Django's own request logger duplicates our access log; keep warnings only.
     logging.getLogger("django.request").setLevel(logging.ERROR)
-    logging.getLogger("django.server").setLevel(logging.WARNING)
+    logging.getLogger("django.server").setLevel(logging.CRITICAL)  # prints full URLs with queries

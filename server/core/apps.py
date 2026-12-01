@@ -14,3 +14,4 @@ class CoreConfig(AppConfig):
         from core.permissions import registry
 
         registry.reload()
+        import core.jobs  # noqa: F401  (connects the Celery signal handlers)

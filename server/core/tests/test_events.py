@@ -54,7 +54,7 @@ def only_event(**filters):
     return rows[0]
 
 
-# --- append-only trigger (A02) -------------------------------------------------------------------
+# --- append-only trigger (A02) ---
 
 
 def test_update_and_delete_are_refused_by_the_database(company):
@@ -81,7 +81,7 @@ def test_trigger_covers_every_partition(company):
         Event.objects.filter(pk=row.pk).update(event_type="changed")
 
 
-# --- record_event ---------------------------------------------------------------------------------
+# --- record_event ---
 
 
 def test_event_inside_a_rolled_back_transaction_disappears(company):
@@ -183,7 +183,7 @@ def test_technical_admin_events_are_privileged(api, tech_admin, company):
     assert only_event(event_type="tests.thing.created").is_privileged is True
 
 
-# --- history and describe -------------------------------------------------------------------------
+# --- history and describe ---
 
 
 def test_history_for_lists_newest_first_with_changes(company, hr_admin):
