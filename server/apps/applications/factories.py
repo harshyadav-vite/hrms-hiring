@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import factory
+import pytest
 from django.utils import timezone
 from factory.django import DjangoModelFactory
 
@@ -26,6 +27,21 @@ from apps.forms.factories import ensure_form_version
 from apps.jobs.factories import JobPostFactory
 from apps.requisitions.factories import CompanyFactory, UserFactory
 from core.crypto import new_token, token_hash
+
+
+@pytest.fixture
+def full_pipeline(db):
+    """``full_pipeline(stage="applied", *, company=None, job=None, panel_size=2)``: a company, a job
+    with form, test set, checklist, offer template and panel, and an application at ``stage`` with
+    the records that stage implies. ``full_pipeline.every_stage(company=None)`` builds one job with
+    an application at every stage. See ``apps.applications.pipeline.build_full_pipeline``."""
+    from apps.applications.pipeline import build_every_stage, build_full_pipeline
+
+    def build(*args, **kwargs):
+        return build_full_pipeline(*args, **kwargs)
+
+    build.every_stage = build_every_stage
+    return build
 
 
 class ApplicationFactory(DjangoModelFactory):
