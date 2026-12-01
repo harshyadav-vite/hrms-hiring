@@ -9,7 +9,16 @@ import { sessionHandlers } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
 
+vi.setConfig({ testTimeout: 15_000, hookTimeout: 60_000 });
+
 describe("accessibility (axe, WCAG 2.1 A/AA)", () => {
+  beforeAll(async () => {
+    await Promise.all([
+      import("@/modules/auth/pages/LoginPage"),
+      import("@/modules/account/pages/AccountPage"),
+    ]);
+  });
+
   it("login page has no violations", async () => {
     const { container } = renderApp(registry, { route: "/login" });
     await screen.findByRole("heading", { level: 1, name: "Sign in" });

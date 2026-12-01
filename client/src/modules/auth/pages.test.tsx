@@ -11,6 +11,19 @@ import { renderApp } from "@/test/render";
 
 const GOOD = "correct horse battery";
 
+// Deterministic under load: compile every lazily imported page once, up front, so no test waits on a
+// cold dynamic import; the longer per-file timeout is only a backstop.
+vi.setConfig({ testTimeout: 15_000, hookTimeout: 60_000 });
+beforeAll(async () => {
+  await Promise.all([
+    import("./pages/LoginPage"),
+    import("./pages/ChangePasswordPage"),
+    import("./pages/ForgotPasswordPage"),
+    import("./pages/ResetPasswordPage"),
+    import("@/modules/account/pages/AccountPage"),
+  ]);
+});
+
 async function signIn(
   user: ReturnType<typeof userEvent.setup>,
   email = "asha@vdtc.co.in",
