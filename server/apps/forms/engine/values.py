@@ -127,4 +127,6 @@ _TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01
 
 def is_token(value: Any) -> bool:
     """A stored file id: 1 to 64 characters of letters, digits, '_' and '-'."""
-    return isinstance(value, str) and 1 <= len(value) <= 64 and all(c in _TOKEN_CHARS for c in value)
+    return (
+        isinstance(value, str) and 1 <= len(value) <= 64 and all(c in _TOKEN_CHARS for c in value)
+    )

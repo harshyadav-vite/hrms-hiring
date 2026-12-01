@@ -1,13 +1,14 @@
-"""Author-supplied regular expressions: one dialect that Python `re` and JavaScript RegExp (`u` flag)
-read the same, and that cannot run away.
+"""Author-supplied regular expressions: one dialect that Python `re` and JavaScript RegExp
+(`u` flag) read the same, and that cannot run away.
 
 A pattern is accepted only if this scanner can rewrite it into a normalised form: `.` becomes
-`[^\\n]`, `\\s` becomes an explicit ASCII set, escapes are limited to a whitelist, and the pattern is
-refused when it
+`[^\\n]`, `\\s` becomes an explicit ASCII set, escapes are limited to a whitelist, and the
+pattern is refused when it
 - is longer than 200 characters,
 - puts any quantifier (`* + ? {n,m}`) on a group, a lookahead or an assertion (this removes nested
   quantifiers and quantified alternation, the sources of catastrophic backtracking),
-- has more than 2 flexible quantifiers (`*`, `+`, `?`, `{n,}`, `{n,m}` with m > n); fixed `{n}` is free,
+- has more than 2 flexible quantifiers (`*`, `+`, `?`, `{n,}`, `{n,m}` with m above n; fixed
+  `{n}` is free),
 - uses named or inline-flag groups, lookbehind, possessive quantifiers, back references, `{,n}`,
   literal braces or a nested class,
 - does not compile.

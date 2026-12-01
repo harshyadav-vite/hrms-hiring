@@ -116,7 +116,9 @@ def _vector_patterns() -> set[str]:
     patterns: set[str] = set()
     for name in json.loads((VECTORS / "index.json").read_text(encoding="utf-8"))["files"]:
         for case in json.loads((VECTORS / name).read_text(encoding="utf-8")):
-            sections = case["schema"].get("sections", []) if isinstance(case["schema"], dict) else []
+            sections = (
+                case["schema"].get("sections", []) if isinstance(case["schema"], dict) else []
+            )
             for s in sections:
                 for q in s.get("items", []) if isinstance(s, dict) else []:
                     p = (q.get("validation") or {}).get("pattern") if isinstance(q, dict) else None
@@ -130,7 +132,12 @@ def test_every_vector_pattern_is_fast_on_hostile_input():
 
     from apps.forms.engine.pattern import compile_pattern, pattern_search
 
-    hostile = ["a" * 499 + "!", "a" * 250 + "b" * 249 + "!", ("ab" * 250)[:499] + "!", " " * 499 + "x"]
+    hostile = [
+        "a" * 499 + "!",
+        "a" * 250 + "b" * 249 + "!",
+        ("ab" * 250)[:499] + "!",
+        " " * 499 + "x",
+    ]
     accepted = [p for p in _vector_patterns() if compile_pattern(p) is not None]
     assert len(accepted) >= 10
     for pattern in accepted:
@@ -143,7 +150,15 @@ def test_every_vector_pattern_is_fast_on_hostile_input():
 def test_known_redos_patterns_are_refused():
     from apps.forms.engine.pattern import pattern_problem
 
-    for p in ("^((a+))+$", "^(a|a)*$", "^(a+)+$", "^(a*)*$", "(a|aa)+b", "^a*a*a*b$", "^(a?){30}a{30}$"):
+    for p in (
+        "^((a+))+$",
+        "^(a|a)*$",
+        "^(a+)+$",
+        "^(a*)*$",
+        "(a|aa)+b",
+        "^a*a*a*b$",
+        "^(a?){30}a{30}$",
+    ):
         assert pattern_problem(p), p
 
 

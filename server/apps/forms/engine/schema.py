@@ -9,14 +9,6 @@ from __future__ import annotations
 from typing import Any
 
 from .constants import (
-    MAX_CONDITIONS,
-    MAX_HELP,
-    MAX_IN_VALUES,
-    MAX_LABEL,
-    MAX_OPTIONS,
-    MAX_QUESTIONS,
-    MAX_SECTIONS,
-    TEXT_HARD_MAX,
     CHECKLIST_TYPES,
     CHOICE_TYPES,
     CONDITION_OPS,
@@ -27,10 +19,18 @@ from .constants import (
     FILE_MAX_MB_LIMIT,
     FORMATS,
     LAYOUTS,
+    MAX_CONDITIONS,
+    MAX_HELP,
+    MAX_IN_VALUES,
+    MAX_LABEL,
+    MAX_OPTIONS,
+    MAX_QUESTIONS,
+    MAX_SECTIONS,
     NO_KNOCKOUT_TYPES,
     PII_CLASSES,
     QUESTION_TYPES,
     SYSTEM_FIELDS,
+    TEXT_HARD_MAX,
 )
 from .messages import SCHEMA_MESSAGES
 from .pattern import pattern_problem
@@ -378,7 +378,9 @@ def _too_large(schema: Any, errs: _Errors) -> bool:
         errs.add("sections", "schema_too_large")
         return True
     total = sum(
-        len(s["items"]) for s in sections if isinstance(s, dict) and isinstance(s.get("items"), list)
+        len(s["items"])
+        for s in sections
+        if isinstance(s, dict) and isinstance(s.get("items"), list)
     )
     if total > MAX_QUESTIONS:
         errs.add("sections", "schema_too_large")
