@@ -13,17 +13,25 @@ export interface ListResponse<Row> {
 /** "company" -> /c/<slug>/<endpoint>; "global" and "absolute" use the endpoint as given. */
 export type ListScope = "company" | "global" | "absolute";
 
-export function resolveListPath(endpoint: string, scope: ListScope, company: string | undefined): string {
+export function resolveListPath(
+  endpoint: string,
+  scope: ListScope,
+  company: string | undefined,
+): string {
   if (scope === "company") {
-    if (!company) throw new Error("A company-scoped list needs a :company route param or a company prop.");
+    if (!company)
+      throw new Error("A company-scoped list needs a :company route param or a company prop.");
     return cpath(company, endpoint);
   }
   return endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
 }
 
-export function cleanParams(params: Record<string, string | undefined | null>): Record<string, string> {
+export function cleanParams(
+  params: Record<string, string | undefined | null>,
+): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") out[k] = v;
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== null && v !== "") out[k] = v;
   return out;
 }
 
@@ -36,7 +44,10 @@ export function listDomain(endpoint: string): string {
  * Prefix that invalidates every list/relation query of a domain in a company:
  * `queryClient.invalidateQueries({ queryKey: listKeyPrefix("/applications", "vdtc") })`.
  */
-export function listKeyPrefix(endpoint: string, company: string | null | undefined): [string, string | null] {
+export function listKeyPrefix(
+  endpoint: string,
+  company: string | null | undefined,
+): [string, string | null] {
   return [listDomain(endpoint), company ?? null];
 }
 
@@ -62,10 +73,19 @@ export function useListQuery<Row>(
   const company = options.company ?? routeCompany;
   const clean = cleanParams(params);
   return useQuery<ListResponse<Row>>({
-    queryKey: [listDomain(endpoint), scope === "company" ? (company ?? null) : null, "list", endpoint, clean],
+    queryKey: [
+      listDomain(endpoint),
+      scope === "company" ? (company ?? null) : null,
+      "list",
+      endpoint,
+      clean,
+    ],
     queryFn: ({ signal }) =>
       api
-        .get<ListResponse<Row>>(resolveListPath(endpoint, scope, company), { params: clean, signal })
+        .get<ListResponse<Row>>(resolveListPath(endpoint, scope, company), {
+          params: clean,
+          signal,
+        })
         .then((r) => r.data),
     placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,

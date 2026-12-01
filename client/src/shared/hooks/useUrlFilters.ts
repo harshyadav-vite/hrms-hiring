@@ -74,7 +74,10 @@ export function useUrlFilters(id: string, options: UseUrlFiltersOptions = {}): U
   }, [raw, prefix]);
 
   const update = useCallback(
-    (mutate: (next: URLSearchParams) => void, opts: { replace?: boolean; keepCursor?: boolean } = {}) => {
+    (
+      mutate: (next: URLSearchParams) => void,
+      opts: { replace?: boolean; keepCursor?: boolean } = {},
+    ) => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);

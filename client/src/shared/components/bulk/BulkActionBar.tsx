@@ -24,7 +24,15 @@ interface Props<Row> {
 }
 
 /** "N selected", the permitted actions, and Clear. Every action confirms first and is sent once. */
-export function BulkActionBar<Row>({ selection, rows, actions, company, onClear, onResult, allMatching }: Props<Row>) {
+export function BulkActionBar<Row>({
+  selection,
+  rows,
+  actions,
+  company,
+  onClear,
+  onResult,
+  allMatching,
+}: Props<Row>) {
   const count = selectionCount(selection);
   const [confirming, setConfirming] = useState<BulkAction<Row> | null>(null);
   const [dialogFor, setDialogFor] = useState<BulkAction<Row> | null>(null);
@@ -50,7 +58,8 @@ export function BulkActionBar<Row>({ selection, rows, actions, company, onClear,
     if (!action?.run || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    if (keyRef.current?.actionId !== action.id) keyRef.current = { actionId: action.id, key: newIdempotencyKey() };
+    if (keyRef.current?.actionId !== action.id)
+      keyRef.current = { actionId: action.id, key: newIdempotencyKey() };
     try {
       const result = await action.run(selection, { idempotencyKey: keyRef.current.key });
       keyRef.current = null;
@@ -76,13 +85,26 @@ export function BulkActionBar<Row>({ selection, rows, actions, company, onClear,
         const reason = reasonFor(a);
         return (
           <span key={a.id} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
-            <Tooltip title={reason ?? ""} describeChild disableHoverListener={!reason} disableFocusListener={!reason}>
+            <Tooltip
+              title={reason ?? ""}
+              describeChild
+              disableHoverListener={!reason}
+              disableFocusListener={!reason}
+            >
               <button
                 type="button"
                 className="dt-btn"
                 aria-disabled={reason ? true : undefined}
                 data-reason={reason ?? undefined}
-                style={reason ? { cursor: "not-allowed", color: "var(--ink-3, #566074)", background: "var(--surface-2, #f3f5f9)" } : undefined}
+                style={
+                  reason
+                    ? {
+                        cursor: "not-allowed",
+                        color: "var(--ink-3, #566074)",
+                        background: "var(--surface-2, #f3f5f9)",
+                      }
+                    : undefined
+                }
                 onClick={() => start(a)}
               >
                 {a.label}
@@ -90,7 +112,11 @@ export function BulkActionBar<Row>({ selection, rows, actions, company, onClear,
               </button>
             </Tooltip>
             {a.sendsEmailType && company && singleIds && (
-              <SentHistoryIcon company={company} applicationIds={singleIds} emailType={a.sendsEmailType} />
+              <SentHistoryIcon
+                company={company}
+                applicationIds={singleIds}
+                emailType={a.sendsEmailType}
+              />
             )}
           </span>
         );

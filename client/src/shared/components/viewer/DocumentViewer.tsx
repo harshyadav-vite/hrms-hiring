@@ -54,7 +54,14 @@ function kindOf(contentType: string, filename: string): Kind {
  * Inline viewer: PDFs through PDF.js (worker bundled locally, no CDN), JPG/PNG as images, anything
  * else (DOCX, XLSX) is download-only. Keyboard: Left/Right pages, + and - zoom, 0 fit width.
  */
-export function DocumentViewer({ source, title, allowDownload = true, allowPrint, onPrint, download }: DocumentViewerProps) {
+export function DocumentViewer({
+  source,
+  title,
+  allowDownload = true,
+  allowPrint,
+  onPrint,
+  download,
+}: DocumentViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -135,7 +142,8 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
     };
   }, [doc, page]);
 
-  const fitScale = pageWidth > 0 && stageWidth > 0 ? Math.max(0.25, (stageWidth - STAGE_PADDING) / pageWidth) : 1;
+  const fitScale =
+    pageWidth > 0 && stageWidth > 0 ? Math.max(0.25, (stageWidth - STAGE_PADDING) / pageWidth) : 1;
   const scale = file?.kind === "pdf" && fit ? fitScale : manualScale;
 
   // ---- draw the current page ----
@@ -148,13 +156,18 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
   }, [doc, page, scale]);
 
   const pages = doc?.numPages ?? 1;
-  const go = useCallback((n: number) => setPage((p) => Math.min(Math.max(1, n), doc?.numPages ?? 1) || p), [doc]);
+  const go = useCallback(
+    (n: number) => setPage((p) => Math.min(Math.max(1, n), doc?.numPages ?? 1) || p),
+    [doc],
+  );
 
   const zoomBy = useCallback(
     (dir: 1 | -1) => {
       const current = file?.kind === "pdf" && fit ? fitScale : manualScale;
       const next =
-        dir > 0 ? (ZOOMS.find((z) => z > current + 0.01) ?? ZOOMS[ZOOMS.length - 1]) : ([...ZOOMS].reverse().find((z) => z < current - 0.01) ?? ZOOMS[0]);
+        dir > 0
+          ? (ZOOMS.find((z) => z > current + 0.01) ?? ZOOMS[ZOOMS.length - 1])
+          : ([...ZOOMS].reverse().find((z) => z < current - 0.01) ?? ZOOMS[0]);
       setManualScale(next ?? 1);
       setFit(false);
     },
@@ -205,7 +218,8 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
   };
 
   const showDownload = allowDownload && Boolean(download);
-  const showPrint = allowPrint !== false && Boolean(onPrint) && phase === "ready" && file?.kind !== "other";
+  const showPrint =
+    allowPrint !== false && Boolean(onPrint) && phase === "ready" && file?.kind !== "other";
   const isPdf = file?.kind === "pdf";
   const canPaginate = isPdf && pages > 1;
   const percent = Math.round(scale * 100);
@@ -218,13 +232,28 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
         </span>
         {isPdf && (
           <>
-            <Btn label="Show page thumbnails" pressed={thumbs} onClick={() => setThumbs((v) => !v)} icon={<PanelLeft size={16} />} />
+            <Btn
+              label="Show page thumbnails"
+              pressed={thumbs}
+              onClick={() => setThumbs((v) => !v)}
+              icon={<PanelLeft size={16} />}
+            />
             <span className="dv-sep" aria-hidden="true" />
-            <Btn label="Previous page" disabled={page <= 1} onClick={() => go(page - 1)} icon={<ChevronLeft size={16} />} />
+            <Btn
+              label="Previous page"
+              disabled={page <= 1}
+              onClick={() => go(page - 1)}
+              icon={<ChevronLeft size={16} />}
+            />
             <output className="dv-readout" aria-live="polite" aria-label="Current page">
               {page} / {pages}
             </output>
-            <Btn label="Next page" disabled={!canPaginate || page >= pages} onClick={() => go(page + 1)} icon={<ChevronRight size={16} />} />
+            <Btn
+              label="Next page"
+              disabled={!canPaginate || page >= pages}
+              onClick={() => go(page + 1)}
+              icon={<ChevronRight size={16} />}
+            />
           </>
         )}
         {phase === "ready" && file?.kind !== "other" && (
@@ -235,12 +264,33 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
               {percent}%
             </output>
             <Btn label="Zoom in" onClick={() => zoomBy(1)} icon={<ZoomIn size={16} />} />
-            {isPdf && <Btn label="Fit width" pressed={fit} onClick={() => setFit(true)} icon={<MoveHorizontal size={16} />} />}
+            {isPdf && (
+              <Btn
+                label="Fit width"
+                pressed={fit}
+                onClick={() => setFit(true)}
+                icon={<MoveHorizontal size={16} />}
+              />
+            )}
           </>
         )}
         <div className="dv-spacer" />
-        {showPrint && <Btn label="Print" onClick={() => onPrint?.()} icon={<Printer size={16} />} text="Print" />}
-        {showDownload && <Btn label="Download" onClick={() => void download?.()} icon={<Download size={16} />} text="Download" />}
+        {showPrint && (
+          <Btn
+            label="Print"
+            onClick={() => onPrint?.()}
+            icon={<Printer size={16} />}
+            text="Print"
+          />
+        )}
+        {showDownload && (
+          <Btn
+            label="Download"
+            onClick={() => void download?.()}
+            icon={<Download size={16} />}
+            text="Download"
+          />
+        )}
         <Btn
           label={full ? "Exit full screen" : "Full screen"}
           pressed={full}
@@ -283,7 +333,13 @@ export function DocumentViewer({ source, title, allowDownload = true, allowPrint
             )}
             {/* The scrolling stage must be reachable by keyboard so a zoomed page can be panned (a11y guide 9). */}
             {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-            <div ref={stageRef} className="dv-stage" tabIndex={0} role="region" aria-label={`${title}, page ${page} of ${pages}`}>
+            <div
+              ref={stageRef}
+              className="dv-stage"
+              tabIndex={0}
+              role="region"
+              aria-label={`${title}, page ${page} of ${pages}`}
+            >
               {/* eslint-disable-next-line jsx-a11y/no-interactive-element-to-noninteractive-role -- a drawn page is an image to assistive tech */}
               <canvas ref={canvasRef} role="img" aria-label={`Page ${page} of ${pages}`} />
             </div>
@@ -316,7 +372,14 @@ function Btn({
   pressed?: boolean;
 }) {
   return (
-    <button type="button" className="dv-btn" aria-label={label} disabled={disabled} aria-pressed={pressed} onClick={onClick}>
+    <button
+      type="button"
+      className="dv-btn"
+      aria-label={label}
+      disabled={disabled}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
       <span aria-hidden="true" style={{ display: "inline-flex" }}>
         {icon}
       </span>
@@ -325,7 +388,17 @@ function Btn({
   );
 }
 
-function Thumb({ doc, pageNumber, current, onPick }: { doc: PdfDoc; pageNumber: number; current: boolean; onPick(n: number): void }) {
+function Thumb({
+  doc,
+  pageNumber,
+  current,
+  onPick,
+}: {
+  doc: PdfDoc;
+  pageNumber: number;
+  current: boolean;
+  onPick(n: number): void;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
   const hostRef = useRef<HTMLButtonElement>(null);

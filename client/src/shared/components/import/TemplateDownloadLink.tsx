@@ -14,7 +14,12 @@ export interface TemplateDownloadLinkProps {
 }
 
 /** "Download template": the server builds the .xlsx from the same schema as the form (header, example row, Columns sheet). */
-export function TemplateDownloadLink({ entity, scope = "company", company, label = "Download template" }: TemplateDownloadLinkProps) {
+export function TemplateDownloadLink({
+  entity,
+  scope = "company",
+  company,
+  label = "Download template",
+}: TemplateDownloadLinkProps) {
   const routeCompany = useParams().company;
   const [busy, setBusy] = useState(false);
   const go = async () => {

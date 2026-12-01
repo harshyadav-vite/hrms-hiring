@@ -25,7 +25,11 @@ export function FilterChips({ chips, search, onRemoveChip, onClearSearch, onClea
       {chips.map((chip) => (
         <li key={chip.id} className="dt-chip">
           <span className="dt-chip-text">{chip.text}</span>
-          <button type="button" aria-label={`Remove filter ${chip.text}`} onClick={() => onRemoveChip(chip)}>
+          <button
+            type="button"
+            aria-label={`Remove filter ${chip.text}`}
+            onClick={() => onRemoveChip(chip)}
+          >
             <X size={12} aria-hidden="true" />
           </button>
         </li>

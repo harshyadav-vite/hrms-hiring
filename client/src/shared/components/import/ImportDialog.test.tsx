@@ -18,7 +18,14 @@ const schema: ImportSchema = {
   columns: [
     { key: "name", header: "Name", type: "text", required: true, help: "", example: "Audit" },
     { key: "code", header: "Code", type: "text", required: true, help: "", example: "AUD" },
-    { key: "since", header: "Since", type: "date", required: false, help: "DD-MM-YYYY", example: "01-04-2024" },
+    {
+      key: "since",
+      header: "Since",
+      type: "date",
+      required: false,
+      help: "DD-MM-YYYY",
+      example: "01-04-2024",
+    },
   ],
 };
 
@@ -31,7 +38,11 @@ interface Seen {
 function mockServer(opts: {
   headers: string[];
   rows: Array<Record<string, string>>;
-  validated?: Array<{ index: number; status: "valid" | "invalid" | "duplicate"; errors?: Record<string, string[]> }>;
+  validated?: Array<{
+    index: number;
+    status: "valid" | "invalid" | "duplicate";
+    errors?: Record<string, string[]>;
+  }>;
   committed?: { created: number; skippedDuplicate: number; failed: number };
 }): Seen {
   const seen: Seen = { validate: [], commit: [], commitKeys: [] };
@@ -53,7 +64,11 @@ function mockServer(opts: {
     http.post("*/api/v1/c/vdtc/imports/departments/commit", async ({ request }) => {
       seen.commit.push((await request.json()) as Seen["commit"][number]);
       seen.commitKeys.push(request.headers.get("Idempotency-Key"));
-      const c = opts.committed ?? { created: seen.commit[0]?.rowIndexes.length ?? 0, skippedDuplicate: 0, failed: 0 };
+      const c = opts.committed ?? {
+        created: seen.commit[0]?.rowIndexes.length ?? 0,
+        skippedDuplicate: 0,
+        failed: 0,
+      };
       return HttpResponse.json({ ...c, rows: [] });
     }),
   );
@@ -97,7 +112,11 @@ describe("ImportDialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Choose file" })).toBeEnabled());
     const steps = within(dialog).getByRole("list", { name: "Import progress" });
     expect(within(steps).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(steps).getByText(/1\. Upload/).closest("li")).toHaveAttribute("aria-current", "step");
+    expect(
+      within(steps)
+        .getByText(/1\. Upload/)
+        .closest("li"),
+    ).toHaveAttribute("aria-current", "step");
     expect(await axeViolations(dialog)).toEqual([]);
   });
 
@@ -111,7 +130,9 @@ describe("ImportDialog", () => {
     });
     open();
     await upload(csv());
-    expect(await screen.findByRole("heading", { name: "Review before importing" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Review before importing" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Match your columns" })).toBeNull();
     expect(seen.validate[0]?.rows).toEqual([
       { name: "Audit", code: "AUD", since: "" },
@@ -122,7 +143,10 @@ describe("ImportDialog", () => {
   });
 
   it("asks for a manual mapping of unmatched columns and blocks until required ones are set", async () => {
-    const seen = mockServer({ headers: ["Dept", "Short"], rows: [{ Dept: "Audit", Short: "AUD" }] });
+    const seen = mockServer({
+      headers: ["Dept", "Short"],
+      rows: [{ Dept: "Audit", Short: "AUD" }],
+    });
     open();
     await upload(csv());
     expect(await screen.findByRole("heading", { name: "Match your columns" })).toBeInTheDocument();
@@ -134,7 +158,9 @@ describe("ImportDialog", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: /Code/ }), "Short");
     expect(next).toBeEnabled();
     await user.click(next);
-    expect(await screen.findByRole("heading", { name: "Review before importing" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Review before importing" }),
+    ).toBeInTheDocument();
     expect(seen.validate[0]?.rows).toEqual([{ name: "Audit", code: "AUD", since: "" }]);
   });
 
@@ -160,7 +186,9 @@ describe("ImportDialog", () => {
     open(done);
     await upload(csv());
     await screen.findByRole("heading", { name: "Review before importing" });
-    expect(screen.getByText(/1 valid, 1 already exist \(skipped\), 3 with errors\. 1 will be imported/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 valid, 1 already exist \(skipped\), 3 with errors\. 1 will be imported/),
+    ).toBeInTheDocument();
     expect(screen.getByText("Code is required.")).toBeInTheDocument();
     expect(screen.getByText("Since must be a real date as DD-MM-YYYY.")).toBeInTheDocument();
     expect(screen.getByText("Code OLD is reserved.")).toBeInTheDocument();
@@ -169,14 +197,20 @@ describe("ImportDialog", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Download error report" }));
     expect(writeSheet).toHaveBeenCalledTimes(1);
-    const [rows, columns] = writeSheet.mock.calls[0] as [Array<Record<string, string>>, Array<{ key: string }>, string];
+    const [rows, columns] = writeSheet.mock.calls[0] as [
+      Array<Record<string, string>>,
+      Array<{ key: string }>,
+      string,
+    ];
     expect(columns.map((c) => c.key)).toEqual(["Name", "Code", "Since", "_errors"]);
     expect(rows.map((r) => r.Name)).toEqual(["Tax", "Legal", "Old", "Dup"]);
     expect(rows[0]?._errors).toContain("Code is required.");
     expect(rows[3]?._errors).toContain("Duplicate");
 
     await user.click(screen.getByRole("button", { name: "Import 1 valid row" }));
-    expect(await screen.findByRole("heading", { name: "1 created, 0 skipped as duplicates, 0 failed" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "1 created, 0 skipped as duplicates, 0 failed" }),
+    ).toBeInTheDocument();
     expect(seen.commit[0]).toEqual({ batchId: "b-1", rowIndexes: [0] });
     expect(seen.commitKeys[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(done).toHaveBeenCalledWith(expect.objectContaining({ created: 1 }));
@@ -211,7 +245,8 @@ describe("ImportDialog", () => {
     server.use(
       http.post("*/api/v1/c/vdtc/imports/departments/commit", ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key"));
-        if (keys.length === 1) return HttpResponse.json({ code: "INTERNAL_ERROR", title: "x" }, { status: 500 });
+        if (keys.length === 1)
+          return HttpResponse.json({ code: "INTERNAL_ERROR", title: "x" }, { status: 500 });
         return HttpResponse.json({ created: 1, skippedDuplicate: 0, failed: 0, rows: [] });
       }),
     );
@@ -261,16 +296,24 @@ describe("ImportDialog", () => {
     open();
     await upload(csv());
     await userEvent.click(await screen.findByRole("button", { name: "Import 1 valid row" }));
-    expect(await screen.findByRole("heading", { name: "0 created, 1 skipped as duplicates, 0 failed" })).toBeInTheDocument();
-    expect(screen.getByText("Every row already exists, so nothing new was created.")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "0 created, 1 skipped as duplicates, 0 failed" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Every row already exists, so nothing new was created."),
+    ).toBeInTheDocument();
   });
 
   it("rejects the wrong file type and oversize files before sending anything", async () => {
     const seen = mockServer({ headers: [], rows: [] });
     open();
     await upload(csv("notes.txt", "text/plain"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Choose an Excel (.xlsx, .xls) or CSV (.csv) file.");
-    fireEvent.change(screen.getByTestId("import-file"), { target: { files: [csv("big.csv", "text/csv", 6 * 1024 * 1024)] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Choose an Excel (.xlsx, .xls) or CSV (.csv) file.",
+    );
+    fireEvent.change(screen.getByTestId("import-file"), {
+      target: { files: [csv("big.csv", "text/csv", 6 * 1024 * 1024)] },
+    });
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("larger than 5 MB"));
     expect(seen.validate).toHaveLength(0);
   });
@@ -278,14 +321,18 @@ describe("ImportDialog", () => {
   it("downloads the template from the server", async () => {
     server.use(
       http.get("*/api/v1/c/vdtc/imports/departments/schema", () => HttpResponse.json(schema)),
-      http.get("*/api/v1/c/vdtc/imports/departments/template", () =>
-        new HttpResponse("x", {
-          headers: { "Content-Disposition": 'attachment; filename="departments_template.xlsx"' },
-        }),
+      http.get(
+        "*/api/v1/c/vdtc/imports/departments/template",
+        () =>
+          new HttpResponse("x", {
+            headers: { "Content-Disposition": 'attachment; filename="departments_template.xlsx"' },
+          }),
       ),
     );
     const names: string[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
       names.push(this.download);
     });
     URL.createObjectURL = vi.fn(() => "blob:t");

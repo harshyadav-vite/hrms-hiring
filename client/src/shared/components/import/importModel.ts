@@ -1,9 +1,4 @@
-import type {
-  ImportColumn,
-  ImportSchema,
-  ParsedFile,
-  ValidatedRow,
-} from "@/api/hooks/imports";
+import type { ImportColumn, ImportSchema, ParsedFile, ValidatedRow } from "@/api/hooks/imports";
 import { parseDateInput } from "@/shared/utils/format";
 
 // Pure logic of the import flow: column mapping, client-side validation, error report rows.
@@ -15,7 +10,8 @@ export function checkFile(file: File): string | null {
   const ext = file.name.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
   if (!ACCEPTED.includes(ext)) return "Choose an Excel (.xlsx, .xls) or CSV (.csv) file.";
   if (file.size === 0) return "That file is empty.";
-  if (file.size > MAX_FILE_BYTES) return "That file is larger than 5 MB. Split it into smaller files.";
+  if (file.size > MAX_FILE_BYTES)
+    return "That file is larger than 5 MB. Split it into smaller files.";
   return null;
 }
 
@@ -42,7 +38,9 @@ export function autoMap(columns: ImportColumn[], headers: string[]): Mapping {
   const used = new Set<string>();
   const mapping: Mapping = {};
   for (const c of columns) {
-    const hit = headers.find((h) => !used.has(h) && (norm(h) === norm(c.header) || norm(h) === norm(c.key)));
+    const hit = headers.find(
+      (h) => !used.has(h) && (norm(h) === norm(c.header) || norm(h) === norm(c.key)),
+    );
     mapping[c.key] = hit ?? "";
     if (hit) used.add(hit);
   }
@@ -59,13 +57,24 @@ export function missingRequired(columns: ImportColumn[], mapping: Mapping): Impo
 }
 
 /** The mapping step is skipped when every required column and every file header matched. */
-export function mappingIsComplete(columns: ImportColumn[], headers: string[], mapping: Mapping): boolean {
-  return missingRequired(columns, mapping).length === 0 && unmappedHeaders(headers, mapping).length === 0;
+export function mappingIsComplete(
+  columns: ImportColumn[],
+  headers: string[],
+  mapping: Mapping,
+): boolean {
+  return (
+    missingRequired(columns, mapping).length === 0 && unmappedHeaders(headers, mapping).length === 0
+  );
 }
 
 export function applyMapping(columns: ImportColumn[], mapping: Mapping, rows: ParsedFile["rows"]) {
   return rows.map((row) =>
-    Object.fromEntries(columns.map((c) => [c.key, (mapping[c.key] ? (row[mapping[c.key] as string] ?? "") : "").trim()])),
+    Object.fromEntries(
+      columns.map((c) => [
+        c.key,
+        (mapping[c.key] ? (row[mapping[c.key] as string] ?? "") : "").trim(),
+      ]),
+    ),
   );
 }
 
@@ -84,13 +93,19 @@ export function checkCell(c: ImportColumn, raw: string): { value: string; error?
   if (value === "") return c.required ? { value, error: `${c.header} is required.` } : { value };
   switch (c.type) {
     case "email":
-      return EMAIL.test(value) ? { value } : { value, error: `${c.header} must be a valid email address.` };
+      return EMAIL.test(value)
+        ? { value }
+        : { value, error: `${c.header} must be a valid email address.` };
     case "phone": {
       const compact = value.replace(/[\s()-]/g, "");
-      return PHONE.test(compact) ? { value } : { value, error: `${c.header} must be a phone number such as +91 98765 43210.` };
+      return PHONE.test(compact)
+        ? { value }
+        : { value, error: `${c.header} must be a phone number such as +91 98765 43210.` };
     }
     case "date":
-      return parseDateInput(value) ? { value } : { value, error: `${c.header} must be a real date as DD-MM-YYYY.` };
+      return parseDateInput(value)
+        ? { value }
+        : { value, error: `${c.header} must be a real date as DD-MM-YYYY.` };
     case "number":
       return Number.isFinite(Number(value.replace(/,/g, "")))
         ? { value }
@@ -105,7 +120,9 @@ export function checkCell(c: ImportColumn, raw: string): { value: string; error?
       const choices = choiceValues(c);
       if (!choices) return { value };
       const hit = choices.find((x) => x.toLowerCase() === value.toLowerCase());
-      return hit ? { value: hit } : { value, error: `${c.header} must be one of: ${choices.join(", ")}.` };
+      return hit
+        ? { value: hit }
+        : { value, error: `${c.header} must be one of: ${choices.join(", ")}.` };
     }
     case "relation": {
       const choices = choiceValues(c);
@@ -124,7 +141,10 @@ export interface ClientCheck {
 }
 
 /** Client-side validation of every mapped row against the server schema (before the server's own checks). */
-export function validateRows(schema: ImportSchema, mapped: Array<Record<string, string>>): ClientCheck {
+export function validateRows(
+  schema: ImportSchema,
+  mapped: Array<Record<string, string>>,
+): ClientCheck {
   const errors: ClientCheck["errors"] = [];
   const rows = mapped.map((row) => {
     const out: Record<string, string> = {};
@@ -159,7 +179,8 @@ export function buildPreview(
     const srv = byIndex.get(index);
     const errors: Record<string, string[]> = {};
     for (const [k, v] of Object.entries(client)) errors[k] = [...v];
-    for (const [k, v] of Object.entries(srv?.errors ?? {})) errors[k] = [...(errors[k] ?? []), ...v.filter((m) => !(errors[k] ?? []).includes(m))];
+    for (const [k, v] of Object.entries(srv?.errors ?? {}))
+      errors[k] = [...(errors[k] ?? []), ...v.filter((m) => !(errors[k] ?? []).includes(m))];
     const invalid = Object.keys(errors).length > 0 || srv?.status === "invalid";
     const status: PreviewRow["status"] = invalid ? "invalid" : (srv?.status ?? "valid");
     return { index, values, errors, status };
@@ -190,6 +211,9 @@ export function errorReport(
     .filter((r) => r._errors !== "");
   return {
     rows,
-    columns: [...parsed.headers.map((h) => ({ key: h, header: h })), { key: "_errors", header: "_errors" }],
+    columns: [
+      ...parsed.headers.map((h) => ({ key: h, header: h })),
+      { key: "_errors", header: "_errors" },
+    ],
   };
 }

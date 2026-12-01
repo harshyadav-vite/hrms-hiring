@@ -11,5 +11,8 @@ export function useRepeatSendCheck(
   emailType: EmailType | undefined,
 ): { recentIds: string[]; isLoading: boolean } {
   const q = useSentSummary(company, applicationIds, emailType, Boolean(emailType));
-  return { recentIds: q.data?.sentWithin24h ?? [], isLoading: q.isLoading && q.fetchStatus !== "idle" };
+  return {
+    recentIds: q.data?.sentWithin24h ?? [],
+    isLoading: q.isLoading && q.fetchStatus !== "idle",
+  };
 }

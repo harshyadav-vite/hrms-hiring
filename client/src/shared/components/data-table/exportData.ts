@@ -22,7 +22,10 @@ export interface ExportRequest {
 export const EXPORT_QUEUED_MESSAGE = "Export is being prepared — you'll get a notification";
 
 /** `<endpoint>/export?format=…&columns=<visible>&<filters>` (CONTRACTS section 3). */
-export function buildExportRequest(req: ExportRequest): { path: string; params: Record<string, string> } {
+export function buildExportRequest(req: ExportRequest): {
+  path: string;
+  params: Record<string, string>;
+} {
   const { cursor: _c, pageSize: _p, ...rest } = req.params;
   void _c;
   void _p;
@@ -54,7 +57,10 @@ export async function runExport(req: ExportRequest): Promise<void> {
       toast.message(EXPORT_QUEUED_MESSAGE);
       return;
     }
-    const name = filenameFromDisposition(res.headers["content-disposition"], `${req.screen}.${req.format}`);
+    const name = filenameFromDisposition(
+      res.headers["content-disposition"],
+      `${req.screen}.${req.format}`,
+    );
     saveBlob(res.data, name);
   } catch (e) {
     toastApiError(await unwrapBlobError(e), "Export failed");

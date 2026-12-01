@@ -10,30 +10,47 @@ export interface LoadedDocument {
   filename: string;
 }
 
-function toLoaded(res: { data: ArrayBuffer; headers: Record<string, unknown> }, fallbackName: string): LoadedDocument {
+function toLoaded(
+  res: { data: ArrayBuffer; headers: Record<string, unknown> },
+  fallbackName: string,
+): LoadedDocument {
   const ct = res.headers["content-type"];
   return {
     data: res.data,
-    contentType: typeof ct === "string" ? ct.split(";")[0]?.trim().toLowerCase() || "application/octet-stream" : "application/octet-stream",
+    contentType:
+      typeof ct === "string"
+        ? ct.split(";")[0]?.trim().toLowerCase() || "application/octet-stream"
+        : "application/octet-stream",
     filename: filenameFromDisposition(res.headers["content-disposition"], fallbackName),
   };
 }
 
 /** Inline view of a staff document as bytes (the viewer renders them; records `document.viewed`). */
-export async function fetchCompanyDocument(company: string, documentId: string): Promise<LoadedDocument> {
-  const res = await api.get<ArrayBuffer>(cpath(company, `/documents/${encodeURIComponent(documentId)}/view`), { responseType: "arraybuffer" });
+export async function fetchCompanyDocument(
+  company: string,
+  documentId: string,
+): Promise<LoadedDocument> {
+  const res = await api.get<ArrayBuffer>(
+    cpath(company, `/documents/${encodeURIComponent(documentId)}/view`),
+    { responseType: "arraybuffer" },
+  );
   return toLoaded(res, "document");
 }
 
 /** Any public-or-staff path under /api/v1 (for example the candidate's own offer PDF). */
 export async function fetchPath(path: string): Promise<LoadedDocument> {
-  const res = await api.get<ArrayBuffer>(path.startsWith("/") ? path : `/${path}`, { responseType: "arraybuffer" });
+  const res = await api.get<ArrayBuffer>(path.startsWith("/") ? path : `/${path}`, {
+    responseType: "arraybuffer",
+  });
   return toLoaded(res, "document");
 }
 
 /** Attachment download (records `document.downloaded`). */
 export async function downloadCompanyDocument(company: string, documentId: string): Promise<void> {
-  const res = await api.get<Blob>(cpath(company, `/documents/${encodeURIComponent(documentId)}/download`), { responseType: "blob" });
+  const res = await api.get<Blob>(
+    cpath(company, `/documents/${encodeURIComponent(documentId)}/download`),
+    { responseType: "blob" },
+  );
   saveResponse(res, "document");
 }
 

@@ -27,6 +27,8 @@ export function selectionCount(sel: Selection): number {
 }
 
 /** Request body fragment for a bulk endpoint: {"ids":[…]} or {"filter":{…}}. */
-export function selectionBody(sel: Selection): { ids: string[] } | { filter: Record<string, string> } {
+export function selectionBody(
+  sel: Selection,
+): { ids: string[] } | { filter: Record<string, string> } {
   return sel.mode === "ids" ? { ids: sel.ids } : { filter: sel.filter };
 }

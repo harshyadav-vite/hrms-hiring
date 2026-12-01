@@ -415,7 +415,7 @@ describe("shell: global search", () => {
     const seen: string[] = [];
     server.use(
       http.get("*/api/v1/c/vdtc/search", ({ request }) => {
-        seen.push(new URL(request.url).searchParams.get("q") ?? "");
+        seen.push(new URL(request.url).searchParams.get("search") ?? "");
         return HttpResponse.json({
           results: [
             {

@@ -9,8 +9,17 @@ import { useMaybeMe } from "./permissions";
 
 /** Only same-site paths may be used as a post-login destination (no open redirect). */
 export function safeNextPath(next: string | null | undefined): string | null {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\"))
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return null;
+  // Browsers drop tabs and newlines inside a URL ("/<TAB>/evil" becomes "//evil") and read a backslash
+  // as a slash, so control characters and backslashes are refused outright.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\\]/.test(next)) return null;
+  try {
+    const parsed = new URL(next, window.location.origin);
+    if (parsed.origin !== window.location.origin) return null;
+  } catch {
     return null;
+  }
   return next;
 }
 

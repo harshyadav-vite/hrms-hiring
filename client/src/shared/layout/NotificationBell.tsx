@@ -12,7 +12,7 @@ import { toastApiError } from "@/api/errors";
 import { safeNextPath } from "@/shared/auth/guards";
 import { useMe } from "@/shared/auth/permissions";
 import { Icon } from "@/shared/components/feedback/Icon";
-import { stamp } from "./formatStamp";
+import { formatDateTime } from "@/shared/utils/format";
 
 /**
  * Bell with an unread count that polls every `/me.pollSeconds`, a list of notifications (all
@@ -128,7 +128,7 @@ export function NotificationBell() {
                               {companyCode(n.companySlug)}
                             </span>
                           ) : null}
-                          <time dateTime={n.createdAt}>{stamp(n.createdAt)}</time>
+                          <time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>
                         </span>
                       </span>
                     </span>

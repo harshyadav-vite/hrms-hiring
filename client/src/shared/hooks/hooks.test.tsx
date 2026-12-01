@@ -16,7 +16,9 @@ function wrapperFor(route: string) {
 describe("useDebounce", () => {
   it("waits for the value to settle", () => {
     vi.useFakeTimers();
-    const { result, rerender } = renderHook(({ v }) => useDebounce(v, 300), { initialProps: { v: "a" } });
+    const { result, rerender } = renderHook(({ v }) => useDebounce(v, 300), {
+      initialProps: { v: "a" },
+    });
     rerender({ v: "ab" });
     rerender({ v: "abc" });
     expect(result.current).toBe("a");
@@ -74,7 +76,9 @@ describe("useUrlFilters", () => {
     expect(result.current.search).toBe("rav");
     expect(result.current.params.search).toBe("rav");
     expect(currentUrl()).not.toContain("rav");
-    act(() => result.current.setFilterMany({ createdAt_from: "2026-11-01", createdAt_to: "2026-11-30" }));
+    act(() =>
+      result.current.setFilterMany({ createdAt_from: "2026-11-01", createdAt_to: "2026-11-30" }),
+    );
     expect(currentUrl()).toContain("jobs.createdAt_to=2026-11-30");
     act(() => result.current.setFilter("status", null));
     expect(currentUrl()).not.toContain("jobs.status=");
@@ -97,7 +101,9 @@ describe("useUrlFilters", () => {
   });
 
   it("keeps the cursor when only the cursor changes", () => {
-    const { result } = renderHook(() => useUrlFilters("jobs"), { wrapper: wrapperFor("/c/vdtc/things") });
+    const { result } = renderHook(() => useUrlFilters("jobs"), {
+      wrapper: wrapperFor("/c/vdtc/things"),
+    });
     act(() => result.current.setCursor("next1"));
     expect(currentUrl()).toBe("/c/vdtc/things?jobs.cursor=next1");
     act(() => result.current.setCursor(null));
@@ -130,11 +136,22 @@ describe("useListQuery", () => {
     server.use(
       http.get("*/api/v1/c/vdtc/jobs", ({ request }) => {
         seen = new URL(request.url);
-        return HttpResponse.json({ results: [{ id: "1" }], nextCursor: "n", prevCursor: null, count: 1 });
+        return HttpResponse.json({
+          results: [{ id: "1" }],
+          nextCursor: "n",
+          prevCursor: null,
+          count: 1,
+        });
       }),
     );
     const { result } = renderHook(
-      () => useListQuery<{ id: string }>("/jobs", { search: "x", sort: "", pageSize: "50", cursor: undefined }),
+      () =>
+        useListQuery<{ id: string }>("/jobs", {
+          search: "x",
+          sort: "",
+          pageSize: "50",
+          cursor: undefined,
+        }),
       { wrapper: wrapperFor("/c/vdtc/things") },
     );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -175,9 +192,12 @@ describe("list query keys", () => {
       ),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(qc.getQueryCache().getAll().map((q) => q.queryKey)).toEqual([
-      ["applications", "vdtc", "list", "/applications", { pageSize: "50" }],
-    ]);
+    expect(
+      qc
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toEqual([["applications", "vdtc", "list", "/applications", { pageSize: "50" }]]);
     expect(listDomain("/applications/export")).toBe("applications");
     expect(listDomain("masters/departments")).toBe("masters");
     expect(listKeyPrefix("/jobs", "vdtc")).toEqual(["jobs", "vdtc"]);

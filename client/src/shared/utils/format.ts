@@ -87,7 +87,9 @@ function groupIndian(intPart: string): string {
 /** 1432 -> "1,432", 12345678 -> "1,23,45,678". Up to 2 decimals only when not whole. */
 export function formatNumber(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return EMPTY;
-  const [i = "0", f] = Math.abs(n).toFixed(Number.isInteger(n) ? 0 : 2).split(".");
+  const [i = "0", f] = Math.abs(n)
+    .toFixed(Number.isInteger(n) ? 0 : 2)
+    .split(".");
   const sign = n < 0 && (Number(i) !== 0 || Number(f ?? 0) !== 0) ? "-" : "";
   return `${sign}${groupIndian(i)}${f ? `.${f}` : ""}`;
 }

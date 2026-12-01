@@ -37,7 +37,12 @@ export function ExportMenu({ build, screen }: Props) {
         <Download size={15} aria-hidden="true" />
         {busy ? "Exporting…" : "Export"}
       </button>
-      <Menu open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} aria-label={`Export ${screen}`}>
+      <Menu
+        open={Boolean(anchor)}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        aria-label={`Export ${screen}`}
+      >
         <MenuItem dense onClick={() => void go("xlsx")}>
           Excel (.xlsx)
         </MenuItem>

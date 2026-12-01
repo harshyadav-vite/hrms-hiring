@@ -2,6 +2,7 @@ import { ThemeProvider } from "@mui/material/styles";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { resetRefreshForTests } from "@/api/client";
 import { createQueryClient, setQueryClient } from "@/app/queryClient";
 import { makeCompany, makeMe, resetAuthStore, signInAs } from "@/test/fixtures";
 import { problem, sessionHandlers } from "@/test/handlers";
@@ -9,6 +10,7 @@ import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
 import { muiTheme } from "@/theme/muiTheme";
 import { getLastActivity, handleAuthMessage, resetActivityForTests } from "./activity";
+import { useUiStore } from "@/shared/store/ui";
 import { useAuthStore } from "./authStore";
 import { BOOT_WATCHDOG_MS, bootstrapSession, resetBootstrapForTests } from "./bootstrap";
 import { CompanyGate, ProtectedRoute, safeNextPath } from "./guards";
@@ -26,6 +28,7 @@ import { SessionGuard } from "./SessionGuard";
 beforeEach(() => {
   setQueryClient(createQueryClient());
   resetBootstrapForTests();
+  resetRefreshForTests();
   resetAuthStore("booting");
 });
 
@@ -278,10 +281,64 @@ describe("ProtectedRoute", () => {
 describe("safeNextPath", () => {
   it("accepts same-site paths only", () => {
     expect(safeNextPath("/c/vdtc/jobs")).toBe("/c/vdtc/jobs");
+    expect(safeNextPath("//evil")).toBeNull();
     expect(safeNextPath("//evil.example")).toBeNull();
+    expect(safeNextPath("/\t/evil")).toBeNull(); // browsers read this as //evil
+    expect(safeNextPath("/\n/evil")).toBeNull();
+    expect(safeNextPath("/account\u0000")).toBeNull();
+    expect(safeNextPath("/%2f/evil")).toBe("/%2f/evil"); // encoded slash is just a path segment
+    expect(safeNextPath("/c/vdtc/jobs?x=1")).toBe("/c/vdtc/jobs?x=1");
     expect(safeNextPath("https://evil.example")).toBeNull();
     expect(safeNextPath("/\\evil")).toBeNull();
     expect(safeNextPath(null)).toBeNull();
+  });
+});
+
+describe("session state hygiene", () => {
+  it("forgets the last company when the user signs out", () => {
+    useUiStore.getState().setLastCompany("vite");
+    signInAs(makeMe());
+    useAuthStore.getState().forceLogout("signed_out");
+    expect(useUiStore.getState().lastCompany).toBeNull();
+  });
+
+  it("drops the token when the profile cannot be loaded after the refresh", async () => {
+    server.use(
+      http.post("*/api/v1/auth/refresh", () =>
+        HttpResponse.json({ accessToken: "t", accessExpiresAt: "2099-01-01T00:00:00Z" }),
+      ),
+      http.get("*/api/v1/me", () => problem(500, "INTERNAL_ERROR")),
+    );
+    await bootstrapSession();
+    expect(useAuthStore.getState().status).toBe("anonymous");
+    expect(useAuthStore.getState().accessToken).toBeNull();
+  });
+
+  it("drops a token that arrives after the watchdog gave up", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      server.use(
+        http.post("*/api/v1/auth/refresh", async () => {
+          await gate;
+          return HttpResponse.json({
+            accessToken: "late",
+            accessExpiresAt: "2099-01-01T00:00:00Z",
+          });
+        }),
+        http.get("*/api/v1/me", () => HttpResponse.json(makeMe())),
+      );
+      const run = bootstrapSession();
+      await vi.advanceTimersByTimeAsync(BOOT_WATCHDOG_MS + 10);
+      expect(useAuthStore.getState().status).toBe("anonymous");
+      release();
+      await run;
+      expect(useAuthStore.getState().status).toBe("anonymous");
+      expect(useAuthStore.getState().accessToken).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

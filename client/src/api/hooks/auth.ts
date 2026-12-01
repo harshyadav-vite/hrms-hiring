@@ -1,5 +1,6 @@
 import { api, refreshSession } from "@/api/client";
-import { useIdempotentMutation } from "@/api/errors";
+import { useMutation } from "@tanstack/react-query";
+import { useIdempotentMutation, type ApiError } from "@/api/errors";
 import { fetchMe } from "@/api/hooks/me";
 import { useAuthStore } from "@/shared/auth/authStore";
 
@@ -22,13 +23,25 @@ export async function establishSession(token: {
 }): Promise<void> {
   const store = useAuthStore.getState();
   store.setToken(token.accessToken, token.accessExpiresAt);
-  const me = await fetchMe();
-  useAuthStore.getState().setSession({ ...token, me });
+  try {
+    const me = await fetchMe();
+    useAuthStore.getState().setSession({ ...token, me });
+  } catch (e) {
+    // A token without a profile is not a session: do not leave it in memory.
+    useAuthStore.getState().setAnonymous();
+    throw e;
+  }
 }
 
-/** Sign in. The login endpoint is exempt from idempotency keys (rate limited instead, CONTRACTS 4.9). */
+/**
+ * Sign in. The login endpoint is exempt from idempotency keys (rate limited instead, CONTRACTS 4.9), so
+ * this is a plain mutation: no key, nothing retained about the password between attempts, and the
+ * mutation is dropped from the cache as soon as it settles (gcTime 0). The page also calls `reset()`.
+ */
 export function useLogin() {
-  return useIdempotentMutation<LoginInput, TokenResponse>({
+  return useMutation<TokenResponse, ApiError, LoginInput>({
+    gcTime: 0,
+    retry: 0,
     mutationFn: async (input) => {
       const res = await api.post<TokenResponse>("/auth/login", input, {
         skipAuthRefresh: true,
@@ -63,6 +76,7 @@ export interface ChangePasswordInput {
 /** `POST /auth/password/change`: the server rotates the session, so take the new token or refresh. */
 export function useChangePassword() {
   return useIdempotentMutation<ChangePasswordInput, void>({
+    gcTime: 0,
     mutationFn: async (input, ctx) => {
       const res = await api.post<Partial<TokenResponse> | undefined>(
         "/auth/password/change",
@@ -109,6 +123,7 @@ export function useForgotPassword() {
 
 export function useResetPassword() {
   return useIdempotentMutation<{ token: string; newPassword: string }, void>({
+    gcTime: 0,
     mutationFn: async (input, ctx) => {
       await api.post("/auth/password/reset", input, {
         idempotencyKey: ctx.idempotencyKey,

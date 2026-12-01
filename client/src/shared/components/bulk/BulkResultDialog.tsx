@@ -36,7 +36,12 @@ export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Pro
 
   const downloadFailures = () =>
     writeSheet(
-      failures.map((f) => ({ id: f.id, name: labelFor?.(f.id) ?? "", code: f.code ?? "", detail: f.detail ?? "" })),
+      failures.map((f) => ({
+        id: f.id,
+        name: labelFor?.(f.id) ?? "",
+        code: f.code ?? "",
+        detail: f.detail ?? "",
+      })),
       [
         { key: "id", header: "Row id" },
         { key: "name", header: "Row" },
@@ -47,9 +52,23 @@ export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Pro
     );
 
   return (
-    <Dialog open disableAutoFocus onClose={onClose} aria-labelledby={titleId} aria-describedby={descId} maxWidth="sm" fullWidth slotProps={{ paper: { className: "dt-theme" } }}>
+    <Dialog
+      open
+      disableAutoFocus
+      onClose={onClose}
+      aria-labelledby={titleId}
+      aria-describedby={descId}
+      maxWidth="sm"
+      fullWidth
+      slotProps={{ paper: { className: "dt-theme" } }}
+    >
       <DialogTitle component="div" id={`${titleId}-wrap`} sx={{ fontSize: 16, pb: 0.5 }}>
-        <h2 id={titleId} ref={focusTitle} tabIndex={-1} style={{ margin: 0, fontSize: "inherit", outline: "none" }}>
+        <h2
+          id={titleId}
+          ref={focusTitle}
+          tabIndex={-1}
+          style={{ margin: 0, fontSize: "inherit", outline: "none" }}
+        >
           {actionLabel}: {summary}
         </h2>
       </DialogTitle>

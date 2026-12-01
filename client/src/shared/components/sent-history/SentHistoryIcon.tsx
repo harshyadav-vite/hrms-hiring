@@ -38,7 +38,13 @@ function withArticle(phrase: string): string {
  * The (i) beside every send button (plan "The (i) icon beside every send button"). Opens on hover,
  * keyboard focus and click/tap (click pins it open); Esc closes. Data loads only once it is opened.
  */
-export function SentHistoryIcon({ company, applicationId, applicationIds, emailType, canView = true }: SentHistoryIconProps) {
+export function SentHistoryIcon({
+  company,
+  applicationId,
+  applicationIds,
+  emailType,
+  canView = true,
+}: SentHistoryIconProps) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -78,7 +84,14 @@ export function SentHistoryIcon({ company, applicationId, applicationIds, emailT
         onMouseLeave={hideSoon}
         onFocus={show}
         onBlur={(e) => {
-          if (!pinned && !(e.relatedTarget instanceof Node && document.getElementById(popId)?.contains(e.relatedTarget))) hideSoon();
+          if (
+            !pinned &&
+            !(
+              e.relatedTarget instanceof Node &&
+              document.getElementById(popId)?.contains(e.relatedTarget)
+            )
+          )
+            hideSoon();
         }}
         onClick={() => {
           if (pinned) close(false);
@@ -96,8 +109,15 @@ export function SentHistoryIcon({ company, applicationId, applicationIds, emailT
       >
         <Info size={16} aria-hidden="true" />
       </button>
-      <Popper open={open} anchorEl={anchorRef.current} placement="bottom-start" style={{ zIndex: 1300 }}>
-        <ClickAwayListener onClickAway={(e) => !anchorRef.current?.contains(e.target as Node) && close(false)}>
+      <Popper
+        open={open}
+        anchorEl={anchorRef.current}
+        placement="bottom-start"
+        style={{ zIndex: 1300 }}
+      >
+        <ClickAwayListener
+          onClickAway={(e) => !anchorRef.current?.contains(e.target as Node) && close(false)}
+        >
           <div
             id={popId}
             role="dialog"
@@ -124,12 +144,21 @@ export function SentHistoryIcon({ company, applicationId, applicationIds, emailT
   );
 }
 
-function SingleBody({ company, applicationId, emailType }: { company: string; applicationId: string | undefined; emailType: EmailType | undefined }) {
+function SingleBody({
+  company,
+  applicationId,
+  emailType,
+}: {
+  company: string;
+  applicationId: string | undefined;
+  emailType: EmailType | undefined;
+}) {
   const q = useSentMessages(company, applicationId, emailType, true);
   if (q.isLoading) return <p role="status">Loading email history…</p>;
   if (q.isError) return <p role="alert">Could not load the email history.</p>;
   const items = [...(q.data ?? [])].sort((a, b) => b.queuedAt.localeCompare(a.queuedAt));
-  if (items.length === 0) return <p>No emails have been sent{emailType ? " of this type" : ""} yet.</p>;
+  if (items.length === 0)
+    return <p>No emails have been sent{emailType ? " of this type" : ""} yet.</p>;
   return (
     <ul className="sh-list" aria-label="Emails sent, newest first">
       {items.map((m) => (
@@ -143,7 +172,10 @@ function SingleBody({ company, applicationId, emailType }: { company: string; ap
           <div className="sh-meta">
             From {m.fromEmail} · Triggered by {m.triggeredBy}
           </div>
-          <Link className="sh-link" to={`/c/${company}/settings/send-log?message=${encodeURIComponent(m.id)}`}>
+          <Link
+            className="sh-link"
+            to={`/c/${company}/settings/send-log?message=${encodeURIComponent(m.id)}`}
+          >
             View message
           </Link>
         </li>
@@ -153,13 +185,23 @@ function SingleBody({ company, applicationId, emailType }: { company: string; ap
 }
 
 export function summarySentence(s: SentSummary, emailType: EmailType | undefined): string {
-  const label = emailType ? (s.byType.find((b) => b.emailType === emailType)?.label ?? emailType.replace(/_/g, " ")) : "";
+  const label = emailType
+    ? (s.byType.find((b) => b.emailType === emailType)?.label ?? emailType.replace(/_/g, " "))
+    : "";
   if (emailType) return `${s.alreadySent.length} of ${s.total} already have ${withArticle(label)}`;
   const sent = s.byType.reduce((n, b) => n + b.count, 0);
   return `${sent} email${sent === 1 ? "" : "s"} already sent to ${s.total} selected`;
 }
 
-function BulkBody({ company, ids, emailType }: { company: string; ids: string[]; emailType: EmailType | undefined }) {
+function BulkBody({
+  company,
+  ids,
+  emailType,
+}: {
+  company: string;
+  ids: string[];
+  emailType: EmailType | undefined;
+}) {
   const q = useSentSummary(company, ids, emailType, true);
   if (q.isLoading) return <p role="status">Checking email history…</p>;
   if (q.isError || !q.data) return <p role="alert">Could not load the email history.</p>;
@@ -192,7 +234,8 @@ function BulkBody({ company, ids, emailType }: { company: string; ids: string[];
       )}
       {s.sentWithin24h.length > 0 && (
         <p className="sh-warn">
-          {s.sentWithin24h.length} of these {s.sentWithin24h.length === 1 ? "was" : "were"} sent the same email in the last 24 hours.
+          {s.sentWithin24h.length} of these {s.sentWithin24h.length === 1 ? "was" : "were"} sent the
+          same email in the last 24 hours.
         </p>
       )}
     </div>

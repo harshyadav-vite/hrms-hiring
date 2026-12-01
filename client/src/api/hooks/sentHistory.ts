@@ -15,9 +15,12 @@ export function useSentMessages(
     queryKey: ["messages", company, "list", applicationId ?? null, emailType ?? null],
     queryFn: () =>
       api
-        .get<{ results: SentMessage[] }>(cpath(company, `/applications/${applicationId}/messages`), {
-          params: emailType ? { type: emailType } : {},
-        })
+        .get<{ results: SentMessage[] }>(
+          cpath(company, `/applications/${applicationId}/messages`),
+          {
+            params: emailType ? { type: emailType } : {},
+          },
+        )
         .then((r) => r.data.results),
     enabled: enabled && Boolean(applicationId),
     staleTime: 0,

@@ -10,7 +10,11 @@ export function parseSort(sort: string): SortKey[] {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((s) => (s.startsWith("-") ? { key: s.slice(1), dir: "desc" as const } : { key: s, dir: "asc" as const }));
+    .map((s) =>
+      s.startsWith("-")
+        ? { key: s.slice(1), dir: "desc" as const }
+        : { key: s, dir: "asc" as const },
+    );
 }
 
 export function formatSort(keys: SortKey[]): string {

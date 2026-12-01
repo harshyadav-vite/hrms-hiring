@@ -17,7 +17,7 @@ interface UiState {
   setSidebarCollapsed(collapsed: boolean): void;
   /** Company slug last opened, so /account and other company-less pages keep the sidebar. */
   lastCompany: string | null;
-  setLastCompany(slug: string): void;
+  setLastCompany(slug: string | null): void;
   commandPaletteOpen: boolean;
   setCommandPaletteOpen(open: boolean): void;
 }

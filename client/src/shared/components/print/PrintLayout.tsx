@@ -19,7 +19,13 @@ export function printFooterText(printedBy: string, printedAt: DateInput): string
  * A4 print wrapper (plain divs: it nests inside the app shell's <main>): logo and company name on top, a footer repeated on every printed page, and
  * `<PrintPage>` children each start on a new page. Sets `@page` to A4 (see print.css).
  */
-export function PrintLayout({ companyName, logoUrl, printedBy, printedAt, children }: PrintLayoutProps) {
+export function PrintLayout({
+  companyName,
+  logoUrl,
+  printedBy,
+  printedAt,
+  children,
+}: PrintLayoutProps) {
   return (
     <div className="print-root">
       <header className="print-header">

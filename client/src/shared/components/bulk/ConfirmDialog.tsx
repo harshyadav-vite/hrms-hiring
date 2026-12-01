@@ -19,7 +19,15 @@ interface Props {
  * Local confirm step for bulk actions (U02's useConfirm is not merged yet). Cannot be dismissed
  * while the request is running, so the action is sent once. Esc cancels; focus is trapped and restored by MUI.
  */
-export function ConfirmDialog({ open, title, body, confirmLabel, busy, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({
+  open,
+  title,
+  body,
+  confirmLabel,
+  busy,
+  onConfirm,
+  onCancel,
+}: Props) {
   const titleId = useId();
   const bodyId = useId();
   return (
@@ -44,7 +52,13 @@ export function ConfirmDialog({ open, title, body, confirmLabel, busy, onConfirm
         <button type="button" className="dt-btn" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
-        <button type="button" className="dt-btn dt-btn--primary" onClick={onConfirm} disabled={busy} aria-busy={busy}>
+        <button
+          type="button"
+          className="dt-btn dt-btn--primary"
+          onClick={onConfirm}
+          disabled={busy}
+          aria-busy={busy}
+        >
           {busy ? "Working…" : confirmLabel}
         </button>
       </DialogActions>

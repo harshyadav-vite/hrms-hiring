@@ -15,7 +15,10 @@ const items: HistoryItem[] = [
     actorLabel: "Meera Shah",
     eventType: "applications.application.moved",
     summary: "Moved VDTC-AUD-2026-0042 from Screening to Shortlisted",
-    changes: { stage: { before: "Screening", after: "Shortlisted" }, isKnockout: { before: false, after: null } },
+    changes: {
+      stage: { before: "Screening", after: "Shortlisted" },
+      isKnockout: { before: false, after: null },
+    },
   },
   {
     id: "e1",
@@ -41,7 +44,10 @@ describe("HistoryTimeline", () => {
     const toggle = screen.getByRole("button", { name: "Show changes (2)" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(toggle);
-    expect(screen.getByRole("button", { name: "Hide changes" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Hide changes" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     const table = screen.getByRole("table");
     expect(table).toHaveTextContent("Stage");
     expect(table).toHaveTextContent("Screening");
@@ -61,12 +67,20 @@ describe("HistoryTimeline", () => {
 describe("useHistory", () => {
   const wrapper = ({ children }: { children: ReactNode }) => <Providers>{children}</Providers>;
   it("reads <resource>/history under the company", async () => {
-    server.use(http.get("*/api/v1/c/vdtc/applications/a-1/history", () => HttpResponse.json({ results: items })));
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications/a-1/history", () =>
+        HttpResponse.json({ results: items }),
+      ),
+    );
     const { result } = renderHook(() => useHistory("/applications/a-1"), { wrapper });
     await waitFor(() => expect(result.current.data).toHaveLength(2));
   });
   it("uses an explicit history path as given", async () => {
-    server.use(http.get("*/api/v1/c/vdtc/history/application/a-1", () => HttpResponse.json({ results: [items[1]] })));
+    server.use(
+      http.get("*/api/v1/c/vdtc/history/application/a-1", () =>
+        HttpResponse.json({ results: [items[1]] }),
+      ),
+    );
     const { result } = renderHook(() => useHistory("/history/application/a-1"), { wrapper });
     await waitFor(() => expect(result.current.data).toHaveLength(1));
   });
@@ -75,7 +89,12 @@ describe("useHistory", () => {
 describe("PrintLayout", () => {
   it("shows the logo, company name and the confidential footer (H15)", () => {
     const { container } = render(
-      <PrintLayout companyName="V. D. Tiwari & Co." logoUrl="/logo.png" printedBy="Ravi Kumar" printedAt="2026-11-30T09:00:00Z">
+      <PrintLayout
+        companyName="V. D. Tiwari & Co."
+        logoUrl="/logo.png"
+        printedBy="Ravi Kumar"
+        printedAt="2026-11-30T09:00:00Z"
+      >
         <PrintPage>
           <p>Sheet one</p>
         </PrintPage>
@@ -85,8 +104,13 @@ describe("PrintLayout", () => {
       </PrintLayout>,
     );
     expect(screen.getByText("V. D. Tiwari & Co.")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "V. D. Tiwari & Co. logo" })).toHaveAttribute("src", "/logo.png");
-    expect(screen.getByText("Printed by Ravi Kumar on 30-11-2026 02:30 PM · Confidential")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "V. D. Tiwari & Co. logo" })).toHaveAttribute(
+      "src",
+      "/logo.png",
+    );
+    expect(
+      screen.getByText("Printed by Ravi Kumar on 30-11-2026 02:30 PM · Confidential"),
+    ).toBeInTheDocument();
     expect(container.querySelectorAll(".print-page")).toHaveLength(2);
     expect(container.querySelector("footer.print-footer")).not.toBeNull();
     // it nests inside the app shell's <main>, so it must not add another one

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  type UseMutationResult,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { api, cpath } from "@/api/client";
 import type { ApiError } from "@/api/errors";
 import { saveResponse } from "@/shared/utils/download";
@@ -8,7 +13,8 @@ import { saveResponse } from "@/shared/utils/download";
 
 export type ImportScope = "company" | "global";
 
-export type ImportColumnType = "text" | "email" | "phone" | "date" | "number" | "enum" | "boolean" | "relation";
+export type ImportColumnType =
+  "text" | "email" | "phone" | "date" | "number" | "enum" | "boolean" | "relation";
 
 export interface ImportColumn {
   key: string;
@@ -67,20 +73,31 @@ export interface ImportTarget {
 export function importPath({ entity, scope, company }: ImportTarget, suffix: string): string {
   const base = `/imports/${encodeURIComponent(entity)}/${suffix}`;
   if (scope === "global") return base;
-  if (!company) throw new Error("A company-scoped import needs a company (route param :company or prop).");
+  if (!company)
+    throw new Error("A company-scoped import needs a company (route param :company or prop).");
   return cpath(company, base);
 }
 
-export function useImportSchema(target: ImportTarget, enabled: boolean): UseQueryResult<ImportSchema, ApiError> {
+export function useImportSchema(
+  target: ImportTarget,
+  enabled: boolean,
+): UseQueryResult<ImportSchema, ApiError> {
   return useQuery<ImportSchema, ApiError>({
-    queryKey: ["imports", target.scope === "company" ? target.company : null, target.entity, "schema"],
+    queryKey: [
+      "imports",
+      target.scope === "company" ? target.company : null,
+      target.entity,
+      "schema",
+    ],
     queryFn: () => api.get<ImportSchema>(importPath(target, "schema")).then((r) => r.data),
     enabled,
     staleTime: 5 * 60_000,
   });
 }
 
-export function useParseImport(target: ImportTarget): UseMutationResult<ParsedFile, ApiError, File> {
+export function useParseImport(
+  target: ImportTarget,
+): UseMutationResult<ParsedFile, ApiError, File> {
   return useMutation<ParsedFile, ApiError, File>({
     mutationFn: (file) => {
       const body = new FormData();
@@ -96,9 +113,12 @@ export interface ValidateInput {
   rows: Array<Record<string, string>>;
 }
 
-export function useValidateImport(target: ImportTarget): UseMutationResult<ValidateResponse, ApiError, ValidateInput> {
+export function useValidateImport(
+  target: ImportTarget,
+): UseMutationResult<ValidateResponse, ApiError, ValidateInput> {
   return useMutation<ValidateResponse, ApiError, ValidateInput>({
-    mutationFn: (input) => api.post<ValidateResponse>(importPath(target, "validate"), input).then((r) => r.data),
+    mutationFn: (input) =>
+      api.post<ValidateResponse>(importPath(target, "validate"), input).then((r) => r.data),
   });
 }
 
@@ -109,11 +129,17 @@ export interface CommitInput {
   idempotencyKey: string;
 }
 
-export function useCommitImport(target: ImportTarget): UseMutationResult<CommitResponse, ApiError, CommitInput> {
+export function useCommitImport(
+  target: ImportTarget,
+): UseMutationResult<CommitResponse, ApiError, CommitInput> {
   return useMutation<CommitResponse, ApiError, CommitInput>({
     mutationFn: ({ batchId, rowIndexes, idempotencyKey }) =>
       api
-        .post<CommitResponse>(importPath(target, "commit"), { batchId, rowIndexes }, { idempotencyKey })
+        .post<CommitResponse>(
+          importPath(target, "commit"),
+          { batchId, rowIndexes },
+          { idempotencyKey },
+        )
         .then((r) => r.data),
   });
 }

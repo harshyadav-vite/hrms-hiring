@@ -52,7 +52,10 @@ function setup(over: Partial<DataTableProps<Applicant>> = {}, route = "/c/vdtc/t
       columns={cols}
       getRowId={(r) => r.id}
       searchPlaceholder="Search applicants"
-      emptyMessage={{ noData: "No applications yet", noMatch: "No applications match your filters" }}
+      emptyMessage={{
+        noData: "No applications yet",
+        noMatch: "No applications match your filters",
+      }}
       {...over}
     />,
     { route },
@@ -218,7 +221,9 @@ describe("column control", () => {
     setup();
     expect(await screen.findByText("Candidate 1")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Columns" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("checkbox", { name: "Amount" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("checkbox", { name: "Amount" }),
+    );
     expect(screen.queryByRole("columnheader", { name: "Amount" })).toBeNull();
     get.mockRestore();
     set.mockRestore();
@@ -276,7 +281,9 @@ describe("export", () => {
     await user.click(screen.getByRole("button", { name: "Export" }));
     await user.click(await screen.findByRole("menuitem", { name: /CSV/ }));
     await waitFor(() =>
-      expect(toastMessage).toHaveBeenCalledWith("Export is being prepared — you'll get a notification"),
+      expect(toastMessage).toHaveBeenCalledWith(
+        "Export is being prepared — you'll get a notification",
+      ),
     );
     expect(saveBlob).not.toHaveBeenCalled();
   });

@@ -8,7 +8,10 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 export function makeQueryClient(): QueryClient {
   return new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: 0, gcTime: 0 },
+      mutations: { retry: false },
+    },
   });
 }
 
@@ -50,7 +53,10 @@ export function Providers({
   );
 }
 
-export function renderWithProviders(ui: ReactElement, options: ProvidersOptions = {}): RenderResult {
+export function renderWithProviders(
+  ui: ReactElement,
+  options: ProvidersOptions = {},
+): RenderResult {
   return render(<Providers {...options}>{ui}</Providers>);
 }
 
@@ -60,5 +66,7 @@ export async function axeViolations(container: Element): Promise<string[]> {
     // jsdom has no layout engine: colour contrast and "region" need a real browser (Playwright smoke).
     rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
   });
-  return result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`);
+  return result.violations.map(
+    (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
+  );
 }

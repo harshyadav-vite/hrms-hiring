@@ -42,7 +42,11 @@ export interface ListMock {
 /** Registers GET /api/v1/c/vdtc/<path>, answering with `respond(url)`; records every request URL. */
 export function mockList(
   path: string,
-  respond: (url: URL) => { results: unknown[]; count?: number; nextCursor?: string | null; prevCursor?: string | null } | number,
+  respond: (
+    url: URL,
+  ) =>
+    | { results: unknown[]; count?: number; nextCursor?: string | null; prevCursor?: string | null }
+    | number,
 ): ListMock {
   const urls: URL[] = [];
   server.use(
@@ -50,7 +54,8 @@ export function mockList(
       const url = new URL(request.url);
       urls.push(url);
       const out = respond(url);
-      if (typeof out === "number") return HttpResponse.json({ code: "INTERNAL_ERROR", title: "x" }, { status: out });
+      if (typeof out === "number")
+        return HttpResponse.json({ code: "INTERNAL_ERROR", title: "x" }, { status: out });
       return HttpResponse.json({
         nextCursor: null,
         prevCursor: null,

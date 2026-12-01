@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Me } from "@/api/hooks/me";
 import { getQueryClient } from "@/app/queryClient";
+import { useUiStore } from "@/shared/store/ui";
 import { broadcastLogout } from "./crossTab";
 
 export type AuthStatus = "booting" | "anonymous" | "authenticated";
@@ -48,6 +49,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       logoutReason: wasSignedIn ? (reason ?? null) : get().logoutReason,
     });
     getQueryClient().clear();
+    // The next person on this browser must not inherit this one's company or palette state.
+    useUiStore.setState({ lastCompany: null, commandPaletteOpen: false });
     if (wasSignedIn && !options?.fromOtherTab) broadcastLogout(reason);
   },
   clearLogoutReason: () => set({ logoutReason: null }),

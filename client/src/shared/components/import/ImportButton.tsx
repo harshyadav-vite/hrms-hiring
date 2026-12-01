@@ -15,7 +15,14 @@ export interface ImportButtonProps {
 }
 
 /** Sits next to "New X" on every create screen; opens the 5-step ImportDialog. */
-export function ImportButton({ entity, scope = "company", title, label = "Import", company, onCommitted }: ImportButtonProps) {
+export function ImportButton({
+  entity,
+  scope = "company",
+  title,
+  label = "Import",
+  company,
+  onCommitted,
+}: ImportButtonProps) {
   const [open, setOpen] = useState(false);
   return (
     <>

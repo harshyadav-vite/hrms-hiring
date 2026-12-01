@@ -60,7 +60,9 @@ export default function LoginPage() {
     setFormError(null);
     try {
       await login.mutateAsync({ email: values.email.trim(), password: values.password });
+      login.reset();
     } catch (e) {
+      login.reset(); // forget the typed password held in the mutation state
       const error = normalizeError(e);
       if (error.code === "VALIDATION_ERROR" && applyFieldErrors(error, form.setError)) return;
       form.resetField("password");

@@ -62,7 +62,11 @@ export function buildChips<Row>(
       const list = splitList(filters[key] ?? "");
       for (const v of list) {
         const label = def.options.find((o) => o.value === v)?.label ?? v;
-        chips.push({ id: `${key}:${v}`, text: `${header}: ${label}`, patch: { [key]: without(list, v) } });
+        chips.push({
+          id: `${key}:${v}`,
+          text: `${header}: ${label}`,
+          patch: { [key]: without(list, v) },
+        });
       }
     } else if (def.type === "relation") {
       const list = splitList(filters[key] ?? "");
@@ -76,7 +80,11 @@ export function buildChips<Row>(
     } else if (def.type === "boolean") {
       const v = filters[key];
       if (v === "true" || v === "false") {
-        chips.push({ id: key, text: `${header}: ${v === "true" ? "Yes" : "No"}`, patch: { [key]: null } });
+        chips.push({
+          id: key,
+          text: `${header}: ${v === "true" ? "Yes" : "No"}`,
+          patch: { [key]: null },
+        });
       }
     } else if (def.type === "dateRange") {
       const from = filters[`${key}_from`];
@@ -108,7 +116,8 @@ export function buildChips<Row>(
 
   // Anything else in the URL still narrows the list, so it still gets a chip (never an invisible filter).
   for (const [k, v] of Object.entries(filters)) {
-    if (!claimed.has(k) && v) chips.push({ id: `other:${k}`, text: `${k}: ${v}`, patch: { [k]: null } });
+    if (!claimed.has(k) && v)
+      chips.push({ id: `other:${k}`, text: `${k}: ${v}`, patch: { [k]: null } });
   }
   return chips;
 }

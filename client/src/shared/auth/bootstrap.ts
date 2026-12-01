@@ -19,13 +19,17 @@ async function run(): Promise<void> {
   try {
     await refreshSession({ silent: true });
     const me = await fetchMe();
-    if (abandoned) return;
+    if (abandoned) {
+      store.getState().setAnonymous(); // gave up already: drop the token a late refresh stored
+      return;
+    }
     const { accessToken, accessExpiresAt } = store.getState();
     if (!accessToken || !accessExpiresAt) throw new Error("token missing after refresh");
     store.getState().setSession({ accessToken, accessExpiresAt, me });
   } catch {
     // No cookie, expired session, or the server is down: start signed out. No toast, no reason.
-    if (store.getState().status === "booting" || abandoned) store.getState().setAnonymous();
+    // (also drops any token a half-finished restore left behind)
+    if (store.getState().status !== "authenticated") store.getState().setAnonymous();
   } finally {
     clearTimeout(watchdog);
   }

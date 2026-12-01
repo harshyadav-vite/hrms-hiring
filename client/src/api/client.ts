@@ -85,6 +85,11 @@ export function refreshSession(options: { silent?: boolean } = {}): Promise<void
   return refreshing;
 }
 
+/** Test helper: forget an in-flight refresh (a test may leave one hanging on purpose). */
+export function resetRefreshForTests(): void {
+  refreshing = null;
+}
+
 /** Codes that mean the session is over: sign out and say why. */
 const SESSION_ENDED = new Set([
   "TOKEN_REUSED",

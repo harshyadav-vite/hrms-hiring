@@ -27,7 +27,14 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { className: "dt-theme", role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } } }}
+        slotProps={{
+          paper: {
+            className: "dt-theme",
+            role: "dialog",
+            "aria-labelledby": headingId,
+            style: { maxHeight: "70vh" },
+          },
+        }}
       >
         <div className="dt-panel">
           <h3 id={headingId} style={{ margin: 0, fontSize: 14 }}>
@@ -35,7 +42,10 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
           </h3>
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {prefs.ordered.map((c, i) => (
-              <li key={c.key} style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 30 }}>
+              <li
+                key={c.key}
+                style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 30 }}
+              >
                 <ChoiceRow
                   type="checkbox"
                   checked={!prefs.isHidden(c.key)}
@@ -68,15 +78,30 @@ export function ColumnMenu<Row>({ prefs }: { prefs: ColumnPrefs<Row> }) {
           </ul>
           <fieldset>
             <legend>Row density</legend>
-            <ChoiceRow type="radio" name={`${headingId}-density`} checked={prefs.density === "compact"} onChange={() => prefs.setDensity("compact")}>
+            <ChoiceRow
+              type="radio"
+              name={`${headingId}-density`}
+              checked={prefs.density === "compact"}
+              onChange={() => prefs.setDensity("compact")}
+            >
               Compact
             </ChoiceRow>
-            <ChoiceRow type="radio" name={`${headingId}-density`} checked={prefs.density === "comfortable"} onChange={() => prefs.setDensity("comfortable")}>
+            <ChoiceRow
+              type="radio"
+              name={`${headingId}-density`}
+              checked={prefs.density === "comfortable"}
+              onChange={() => prefs.setDensity("comfortable")}
+            >
               Comfortable
             </ChoiceRow>
           </fieldset>
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button type="button" className="dt-btn" disabled={!prefs.isCustomised} onClick={prefs.reset}>
+            <button
+              type="button"
+              className="dt-btn"
+              disabled={!prefs.isCustomised}
+              onClick={prefs.reset}
+            >
               Reset to default
             </button>
           </div>

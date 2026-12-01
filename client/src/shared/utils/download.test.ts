@@ -4,7 +4,9 @@ import { buildSheetBlob, escapeCell, readSheet } from "./sheet";
 describe("filenameFromDisposition", () => {
   it("prefers the RFC 5987 form", () => {
     expect(
-      filenameFromDisposition(`attachment; filename="x.xlsx"; filename*=UTF-8''Applicants%20%E2%82%B9.xlsx`),
+      filenameFromDisposition(
+        `attachment; filename="x.xlsx"; filename*=UTF-8''Applicants%20%E2%82%B9.xlsx`,
+      ),
     ).toBe("Applicants ₹.xlsx");
   });
   it("reads quoted and bare names and strips folders", () => {
@@ -39,7 +41,14 @@ describe("sheet", () => {
     expect(escapeCell(12)).toBe(12);
   });
   it("round-trips a CSV through writeSheet and readSheet", async () => {
-    const blob = buildSheetBlob([{ a: "x", b: "=1" }], [{ key: "a", header: "A" }, { key: "b", header: "B" }], "t.csv");
+    const blob = buildSheetBlob(
+      [{ a: "x", b: "=1" }],
+      [
+        { key: "a", header: "A" },
+        { key: "b", header: "B" },
+      ],
+      "t.csv",
+    );
     const file = new File([await blob.text()], "t.csv", { type: "text/csv" });
     const back = await readSheet(file);
     expect(back.headers).toEqual(["A", "B"]);

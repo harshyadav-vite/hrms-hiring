@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, cpath } from "@/api/client";
 
-/** `GET /api/v1/c/<co>/search?q=` (server: U23). */
+/** `GET /api/v1/c/<co>/search?search=<term>` (server: U23). The parameter is `search`, not `q`, so the
+ * server's access-log redaction of `search` (AS-42) covers it. */
 export interface SearchResult {
   kind: "application" | "job";
   id: string;
@@ -17,11 +18,11 @@ export const MIN_SEARCH_LENGTH = 2;
 export function useGlobalSearch(company: string | null, term: string) {
   const q = term.trim();
   return useQuery({
-    queryKey: ["search", company ?? "none", "list", "/search", { q }],
+    queryKey: ["search", company ?? "none", "list", "/search", { search: q }],
     queryFn: async ({ signal }) =>
       (
         await api.get<{ results: SearchResult[] }>(cpath(company ?? "", "/search"), {
-          params: { q },
+          params: { search: q },
           signal,
         })
       ).data.results,

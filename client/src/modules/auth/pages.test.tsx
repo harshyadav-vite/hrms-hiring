@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { getQueryClient } from "@/app/queryClient";
 import { registry } from "@/app/registry";
 import { useAuthStore } from "@/shared/auth/authStore";
 import { makeMe } from "@/test/fixtures";
@@ -15,7 +16,7 @@ async function signIn(
   email = "asha@vdtc.co.in",
   password = GOOD,
 ) {
-  await user.type(await screen.findByLabelText(/^Email/), email);
+  await user.type(await screen.findByLabelText(/^Email/, undefined, { timeout: 5000 }), email);
   await user.type(screen.getByLabelText(/^Password/), password);
   await user.click(screen.getByRole("button", { name: "Sign in" }));
 }
@@ -81,6 +82,25 @@ describe("login page", () => {
       await screen.findByRole("heading", { level: 1, name: /Welcome to V\. D\. Tiwari/ }),
     ).toBeInTheDocument();
     expect(useAuthStore.getState().accessToken).toBe("tok");
+  });
+
+  it("does not keep the typed password in the mutation cache after signing in", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post("*/api/v1/auth/login", () =>
+        HttpResponse.json({
+          accessToken: "tok",
+          accessExpiresAt: "2099-01-01T00:00:00Z",
+          mustChangePassword: false,
+        }),
+      ),
+      http.get("*/api/v1/me", () => HttpResponse.json(makeMe())),
+    );
+    renderApp(registry, { route: "/login" });
+    await signIn(user);
+    await screen.findByRole("heading", { level: 1, name: /Welcome to/ });
+    const cached = getQueryClient().getMutationCache().getAll();
+    expect(JSON.stringify(cached.map((m) => m.state.variables ?? null))).not.toContain(GOOD);
   });
 
   it("goes back to the page the user was heading for, only if it is a same-site path", async () => {
@@ -246,6 +266,25 @@ describe("reset password", () => {
     ).toBeInTheDocument();
     expect(body).toEqual({ token: "tok-123", newPassword: "a much longer password" });
     expect(screen.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
+  });
+
+  it("removes the token from the address bar once read, and still uses it", async () => {
+    const user = userEvent.setup();
+    let body: unknown = null;
+    server.use(
+      http.post("*/api/v1/auth/password/reset", async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    window.history.pushState({}, "", "/reset-password/secret-token-1");
+    renderApp(registry, { route: "/reset-password/secret-token-1" });
+    await user.type(await screen.findByLabelText(/^New password/), "a much longer password");
+    expect(window.location.pathname).toBe("/reset-password");
+    await user.type(screen.getByLabelText(/^Confirm new password/), "a much longer password");
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
+    await screen.findByRole("heading", { level: 1, name: "Password updated" });
+    expect(body).toEqual({ token: "secret-token-1", newPassword: "a much longer password" });
   });
 
   it("explains an invalid or expired link", async () => {

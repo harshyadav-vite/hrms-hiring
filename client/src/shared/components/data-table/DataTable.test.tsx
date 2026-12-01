@@ -1,6 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { axeViolations, currentUrl, makeQueryClient, renderWithProviders } from "@/shared/hooks/testing";
+import {
+  axeViolations,
+  currentUrl,
+  makeQueryClient,
+  renderWithProviders,
+} from "@/shared/hooks/testing";
 import { DataTable } from "./DataTable";
 import { columns, makeRows, mockList, type Applicant } from "./fixtures";
 import type { DataTableProps } from "./types";
@@ -20,7 +25,11 @@ function setup(over: Partial<DataTableProps<Applicant>> = {}, route = "/c/vdtc/t
 
 describe("DataTable core", () => {
   it("renders server rows and sends default page params", async () => {
-    const list = mockList("applications", () => ({ results: makeRows(3), count: 1432, nextCursor: "n1" }));
+    const list = mockList("applications", () => ({
+      results: makeRows(3),
+      count: 1432,
+      nextCursor: "n1",
+    }));
     setup({ defaultSort: "-appliedOn" });
     expect(await screen.findByText("Candidate 1")).toBeInTheDocument();
     expect(list.last().searchParams.get("pageSize")).toBe("50");
@@ -37,11 +46,21 @@ describe("DataTable core", () => {
     expect(th).toHaveAttribute("aria-sort", "none");
     await user.click(within(th).getByRole("button"));
     await waitFor(() => expect(list.last().searchParams.get("sort")).toBe("name"));
-    expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute("aria-sort", "ascending");
-    await user.click(within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"));
+    expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    await user.click(
+      within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"),
+    );
     await waitFor(() => expect(list.last().searchParams.get("sort")).toBe("-name"));
-    expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute("aria-sort", "descending");
-    await user.click(within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"));
+    expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    await user.click(
+      within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"),
+    );
     await waitFor(() => expect(list.last().searchParams.has("sort")).toBe(false));
     // Columns that are not sortable carry no aria-sort.
     expect(screen.getByRole("columnheader", { name: "Amount" })).not.toHaveAttribute("aria-sort");
@@ -143,7 +162,13 @@ describe("DataTable core", () => {
           header: "Actions",
           exportable: false,
           render: (r) => (
-            <button type="button" onClick={(e) => { e.stopPropagation(); actionClicks.push(r.id); }}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                actionClicks.push(r.id);
+              }}
+            >
               Act {r.id}
             </button>
           ),

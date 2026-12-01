@@ -50,7 +50,10 @@ function summary(): SentSummary {
 }
 
 function mockApis() {
-  const seen: { listType: string | null; summaryBody: unknown } = { listType: null, summaryBody: null };
+  const seen: { listType: string | null; summaryBody: unknown } = {
+    listType: null,
+    summaryBody: null,
+  };
   server.use(
     http.get("*/api/v1/c/vdtc/applications/app-1/messages", ({ request }) => {
       seen.listType = new URL(request.url).searchParams.get("type");
@@ -66,7 +69,9 @@ function mockApis() {
 
 describe("SentHistoryIcon", () => {
   it("has the accessible name 'Emails already sent' and renders nothing without permission", () => {
-    const { container, rerender } = renderWithProviders(<SentHistoryIcon company="vdtc" applicationId="app-1" />);
+    const { container, rerender } = renderWithProviders(
+      <SentHistoryIcon company="vdtc" applicationId="app-1" />,
+    );
     expect(screen.getByRole("button", { name: "Emails already sent" })).toBeInTheDocument();
     rerender(
       <Providers>
@@ -91,17 +96,18 @@ describe("SentHistoryIcon", () => {
     expect(items[0]).toHaveTextContent("Failed");
     expect(items[1]).toHaveTextContent("28-11-2026");
     expect(items[1]).toHaveTextContent("Sent");
-    expect(within(items[0] as HTMLElement).getByRole("link", { name: "View message" })).toHaveAttribute(
-      "href",
-      "/c/vdtc/settings/send-log?message=m2",
-    );
+    expect(
+      within(items[0] as HTMLElement).getByRole("link", { name: "View message" }),
+    ).toHaveAttribute("href", "/c/vdtc/settings/send-log?message=m2");
     expect(seen.listType).toBeNull();
     expect(await axeViolations(screen.getByRole("dialog", { name: "Email history" }))).toEqual([]);
   });
 
   it("filters by email type when given", async () => {
     const seen = mockApis();
-    renderWithProviders(<SentHistoryIcon company="vdtc" applicationId="app-1" emailType="interview_invitation" />);
+    renderWithProviders(
+      <SentHistoryIcon company="vdtc" applicationId="app-1" emailType="interview_invitation" />,
+    );
     await userEvent.hover(screen.getByRole("button", { name: "Emails already sent" }));
     await screen.findByRole("list", { name: "Emails sent, newest first" });
     expect(seen.listType).toBe("interview_invitation");
@@ -138,13 +144,19 @@ describe("SentHistoryIcon", () => {
   it("summarises a bulk selection: '14 of 20 already have an interview invitation'", async () => {
     const seen = mockApis();
     const ids = Array.from({ length: 20 }, (_, i) => `a-${i}`);
-    renderWithProviders(<SentHistoryIcon company="vdtc" applicationIds={ids} emailType="interview_invitation" />);
+    renderWithProviders(
+      <SentHistoryIcon company="vdtc" applicationIds={ids} emailType="interview_invitation" />,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Emails already sent" }));
-    expect(await screen.findByText("14 of 20 already have an interview invitation")).toBeInTheDocument();
+    expect(
+      await screen.findByText("14 of 20 already have an interview invitation"),
+    ).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Applicants who already have this email" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(14);
     expect(within(list).getByText("VDTC-AUD-2026-0001 · Candidate 1")).toBeInTheDocument();
-    expect(screen.getByText(/2 of these were sent the same email in the last 24 hours/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/2 of these were sent the same email in the last 24 hours/),
+    ).toBeInTheDocument();
     expect(seen.summaryBody).toEqual({ applicationIds: ids, emailType: "interview_invitation" });
   });
 });
@@ -154,13 +166,18 @@ describe("useRepeatSendCheck", () => {
 
   it("returns the applications emailed within 24 hours", async () => {
     mockApis();
-    const { result } = renderHook(() => useRepeatSendCheck("vdtc", ["a-0", "a-1", "a-2"], "interview_invitation"), { wrapper });
+    const { result } = renderHook(
+      () => useRepeatSendCheck("vdtc", ["a-0", "a-1", "a-2"], "interview_invitation"),
+      { wrapper },
+    );
     await waitFor(() => expect(result.current.recentIds).toEqual(["a-0", "a-1"]));
     expect(result.current.isLoading).toBe(false);
   });
 
   it("does nothing without an email type", () => {
-    const { result } = renderHook(() => useRepeatSendCheck("vdtc", ["a-0"], undefined), { wrapper });
+    const { result } = renderHook(() => useRepeatSendCheck("vdtc", ["a-0"], undefined), {
+      wrapper,
+    });
     expect(result.current).toEqual({ recentIds: [], isLoading: false });
   });
 });

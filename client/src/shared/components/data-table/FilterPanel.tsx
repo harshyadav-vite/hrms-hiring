@@ -6,9 +6,19 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { api } from "@/api/client";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { listDomain, resolveListPath, type ListResponse, type ListScope } from "@/shared/hooks/useListQuery";
+import {
+  listDomain,
+  resolveListPath,
+  type ListResponse,
+  type ListScope,
+} from "@/shared/hooks/useListQuery";
 import { formatDate, parseDateInput } from "@/shared/utils/format";
-import { allFilterParamKeys, filterableColumns, paramKeysFor, type FilterValues } from "./filterModel";
+import {
+  allFilterParamKeys,
+  filterableColumns,
+  paramKeysFor,
+  type FilterValues,
+} from "./filterModel";
 import { ChoiceRow, LabeledInput, LabeledSelect } from "./fields";
 import type { ColumnDef, FilterDef } from "./types";
 
@@ -29,7 +39,16 @@ interface Props<Row> {
   labelOf(columnKey: string, id: string): string | undefined;
 }
 
-export function FilterPanel<Row>({ anchor, onClose, columns, values, scope, company, onApply, labelOf }: Props<Row>) {
+export function FilterPanel<Row>({
+  anchor,
+  onClose,
+  columns,
+  values,
+  scope,
+  company,
+  onApply,
+  labelOf,
+}: Props<Row>) {
   const open = Boolean(anchor);
   const [draft, setDraft] = useState<FilterValues>(values);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -84,7 +103,14 @@ export function FilterPanel<Row>({ anchor, onClose, columns, values, scope, comp
       anchorEl={anchor}
       onClose={onClose}
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      slotProps={{ paper: { className: "dt-theme", role: "dialog", "aria-labelledby": headingId, style: { maxHeight: "70vh" } } }}
+      slotProps={{
+        paper: {
+          className: "dt-theme",
+          role: "dialog",
+          "aria-labelledby": headingId,
+          style: { maxHeight: "70vh" },
+        },
+      }}
     >
       <form
         className="dt-panel"
@@ -105,7 +131,9 @@ export function FilterPanel<Row>({ anchor, onClose, columns, values, scope, comp
             draft={draft}
             setParam={setParam}
             setError={setError}
-            error={paramKeysFor(column.key, def).map((k) => errors[k]).find(Boolean)}
+            error={paramKeysFor(column.key, def)
+              .map((k) => errors[k])
+              .find(Boolean)}
             scope={scope}
             company={company}
             labelOf={labelOf}
@@ -116,7 +144,11 @@ export function FilterPanel<Row>({ anchor, onClose, columns, values, scope, comp
           <button type="button" className="dt-btn" onClick={clear}>
             Clear filters
           </button>
-          <button type="submit" className="dt-btn dt-btn--primary" disabled={Object.keys(errors).length > 0}>
+          <button
+            type="submit"
+            className="dt-btn dt-btn--primary"
+            disabled={Object.keys(errors).length > 0}
+          >
             Apply
           </button>
         </div>
@@ -166,7 +198,15 @@ function FilterField(p: FieldProps): ReactNode {
                 const next = new Set(selected);
                 if (e.target.checked) next.add(o.value);
                 else next.delete(o.value);
-                p.setParam(key, next.size ? def.options.filter((x) => next.has(x.value)).map((x) => x.value).join(",") : null);
+                p.setParam(
+                  key,
+                  next.size
+                    ? def.options
+                        .filter((x) => next.has(x.value))
+                        .map((x) => x.value)
+                        .join(",")
+                    : null,
+                );
               }}
             >
               {o.label}
@@ -177,7 +217,11 @@ function FilterField(p: FieldProps): ReactNode {
     }
     case "boolean":
       return (
-        <LabeledSelect label={label} value={draft[key] ?? ""} onChange={(e) => p.setParam(key, e.target.value || null)}>
+        <LabeledSelect
+          label={label}
+          value={draft[key] ?? ""}
+          onChange={(e) => p.setParam(key, e.target.value || null)}
+        >
           <option value="">Any</option>
           <option value="true">Yes</option>
           <option value="false">No</option>
@@ -190,8 +234,20 @@ function FilterField(p: FieldProps): ReactNode {
         <fieldset>
           <legend>{label}</legend>
           <div className="dt-row2">
-            <LabeledInput label="From" type="number" inputMode="numeric" value={draft[min] ?? ""} onChange={(e) => p.setParam(min, e.target.value)} />
-            <LabeledInput label="To" type="number" inputMode="numeric" value={draft[max] ?? ""} onChange={(e) => p.setParam(max, e.target.value)} />
+            <LabeledInput
+              label="From"
+              type="number"
+              inputMode="numeric"
+              value={draft[min] ?? ""}
+              onChange={(e) => p.setParam(min, e.target.value)}
+            />
+            <LabeledInput
+              label="To"
+              type="number"
+              inputMode="numeric"
+              value={draft[max] ?? ""}
+              onChange={(e) => p.setParam(max, e.target.value)}
+            />
           </div>
         </fieldset>
       );
@@ -201,8 +257,22 @@ function FilterField(p: FieldProps): ReactNode {
         <fieldset>
           <legend>{label}</legend>
           <div className="dt-row2">
-            <DateBox label="From" hint="DD-MM-YYYY" paramKey={`${key}_from`} draft={draft} setParam={p.setParam} setError={p.setError} />
-            <DateBox label="To" hint="DD-MM-YYYY" paramKey={`${key}_to`} draft={draft} setParam={p.setParam} setError={p.setError} />
+            <DateBox
+              label="From"
+              hint="DD-MM-YYYY"
+              paramKey={`${key}_from`}
+              draft={draft}
+              setParam={p.setParam}
+              setError={p.setError}
+            />
+            <DateBox
+              label="To"
+              hint="DD-MM-YYYY"
+              paramKey={`${key}_to`}
+              draft={draft}
+              setParam={p.setParam}
+              setError={p.setError}
+            />
           </div>
           {p.error && (
             <div className="dt-field-error" role="alert">
@@ -277,15 +347,27 @@ function RelationBox({
   const labelKey = def.labelKey ?? "name";
   const [known, setKnown] = useState<Record<string, string>>({});
   const ids = (draft[key] ?? "").split(",").filter(Boolean);
-  const value: RelationOption[] = ids.map((i) => ({ id: i, label: known[i] ?? labelOf(key, i) ?? i }));
+  const value: RelationOption[] = ids.map((i) => ({
+    id: i,
+    label: known[i] ?? labelOf(key, i) ?? i,
+  }));
 
   const options = useQuery({
-    queryKey: [listDomain(def.endpoint), scope === "company" ? (company ?? routeCompany ?? null) : null, "relation", def.endpoint, term],
+    queryKey: [
+      listDomain(def.endpoint),
+      scope === "company" ? (company ?? routeCompany ?? null) : null,
+      "relation",
+      def.endpoint,
+      term,
+    ],
     queryFn: () =>
       api
-        .get<ListResponse<Record<string, unknown>>>(resolveListPath(def.endpoint, scope, company ?? routeCompany), {
-          params: { search: term, pageSize: "25" },
-        })
+        .get<ListResponse<Record<string, unknown>>>(
+          resolveListPath(def.endpoint, scope, company ?? routeCompany),
+          {
+            params: { search: term, pageSize: "25" },
+          },
+        )
         .then((r) =>
           r.data.results.map<RelationOption>((row) => ({
             id: String(row.id ?? ""),
@@ -315,7 +397,9 @@ function RelationBox({
           onLabels(l);
           setParam(key, next.length ? next.map((o) => o.id).join(",") : null);
         }}
-        renderInput={(params) => <TextField {...params} id={id} label={label} placeholder="Type to search" />}
+        renderInput={(params) => (
+          <TextField {...params} id={id} label={label} placeholder="Type to search" />
+        )}
       />
     </div>
   );

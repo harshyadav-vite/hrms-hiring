@@ -200,15 +200,23 @@ export type IdempotentMutationOptions<TData, TVars, TContext = unknown> = Omit<
 const identities = new WeakMap<object, number>();
 let nextIdentity = 1;
 
-/** Same variables -> same fingerprint. Files and forms are compared by identity (JSON cannot see them). */
-function fingerprintOf(vars: unknown): string {
+/**
+ * Same variables -> same fingerprint. Files and forms are compared by identity (JSON cannot see them).
+ * Plain values are reduced to a SHA-256 digest, so a password in the variables is never kept in a ref;
+ * with no WebCrypto the fingerprint is unique, which only means the key is not reused on a retry.
+ */
+async function fingerprintOf(vars: unknown): Promise<string> {
   if (vars !== null && typeof vars === "object") {
     if (typeof FormData !== "undefined" && vars instanceof FormData)
       return `obj:${identityOf(vars)}`;
     if (typeof Blob !== "undefined" && vars instanceof Blob) return `obj:${identityOf(vars)}`;
   }
   try {
-    return `json:${JSON.stringify(vars) ?? "undefined"}`;
+    const json = JSON.stringify(vars) ?? "undefined";
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return `uniq:${nextIdentity++}`;
+    const digest = await subtle.digest("SHA-256", new TextEncoder().encode(json));
+    return `sha:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
   } catch {
     return `uniq:${nextIdentity++}`;
   }
@@ -246,7 +254,7 @@ export function useIdempotentMutation<TVars, TData, TContext = unknown>(
     ...rest,
     retry: 0,
     mutationFn: async (variables) => {
-      const fingerprint = fingerprintOf(variables);
+      const fingerprint = await fingerprintOf(variables);
       const previous = attempt.current;
       const key =
         previous && previous.fingerprint === fingerprint ? previous.key : crypto.randomUUID();

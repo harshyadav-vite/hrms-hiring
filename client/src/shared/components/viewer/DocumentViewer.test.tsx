@@ -19,7 +19,11 @@ vi.mock("./pdfEngine", () => ({
 }));
 
 const pdfSource: ViewerSource = {
-  load: async () => ({ data: new ArrayBuffer(8), contentType: "application/pdf", filename: "cv.pdf" }),
+  load: async () => ({
+    data: new ArrayBuffer(8),
+    contentType: "application/pdf",
+    filename: "cv.pdf",
+  }),
 };
 
 beforeEach(() => {
@@ -52,17 +56,26 @@ describe("DocumentViewer", () => {
     const zoom = await screen.findByLabelText("Zoom level");
     const user = userEvent.setup();
     expect(zoom).toHaveTextContent("100%");
-    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(zoom).toHaveTextContent("125%");
-    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     screen.getByRole("region", { name: /Resume, page 1/ }).focus();
     await user.keyboard("+");
     expect(zoom).toHaveTextContent("150%");
     await user.keyboard("--");
     expect(zoom).toHaveTextContent("100%");
     await user.click(screen.getByRole("button", { name: "Fit width" }));
-    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("toggles thumbnails and jumps to a page", async () => {
@@ -73,14 +86,23 @@ describe("DocumentViewer", () => {
     expect(within(thumbs).getAllByRole("button")).toHaveLength(3);
     await user.click(within(thumbs).getByRole("button", { name: "Go to page 3" }));
     expect(screen.getByLabelText("Current page")).toHaveTextContent("3 / 3");
-    expect(within(thumbs).getByRole("button", { name: "Go to page 3" })).toHaveAttribute("aria-current", "page");
+    expect(within(thumbs).getByRole("button", { name: "Go to page 3" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("calls onPrint and download, and hides them when not allowed", async () => {
     const onPrint = vi.fn();
     const download = vi.fn(async () => {});
     const { unmount } = render(
-      <DocumentViewer source={pdfSource} title="Resume" allowPrint onPrint={onPrint} download={download} />,
+      <DocumentViewer
+        source={pdfSource}
+        title="Resume"
+        allowPrint
+        onPrint={onPrint}
+        download={download}
+      />,
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Print" }));
@@ -107,7 +129,11 @@ describe("DocumentViewer", () => {
 
   it("shows JPG and PNG inline", async () => {
     const source: ViewerSource = {
-      load: async () => ({ data: new ArrayBuffer(4), contentType: "image/png", filename: "id-card.png" }),
+      load: async () => ({
+        data: new ArrayBuffer(4),
+        contentType: "image/png",
+        filename: "id-card.png",
+      }),
     };
     render(<DocumentViewer source={source} title="ID card" />);
     const img = await screen.findByRole("img", { name: "ID card" });
@@ -157,7 +183,9 @@ describe("DocumentViewer", () => {
   });
 
   it("toolbar and page have no axe violations", async () => {
-    const { container } = render(<DocumentViewer source={pdfSource} title="Resume" allowPrint onPrint={() => {}} />);
+    const { container } = render(
+      <DocumentViewer source={pdfSource} title="Resume" allowPrint onPrint={() => {}} />,
+    );
     await screen.findByLabelText("Current page");
     expect(await axeViolations(container)).toEqual([]);
   });
@@ -166,10 +194,15 @@ describe("DocumentViewer", () => {
 describe("companyDocumentSource", () => {
   it("reads GET /c/<co>/documents/<id>/view as bytes with type and file name", async () => {
     server.use(
-      http.get("*/api/v1/c/vdtc/documents/d-1/view", () =>
-        new HttpResponse(new Uint8Array([37, 80, 68, 70]), {
-          headers: { "Content-Type": "application/pdf", "Content-Disposition": "inline; filename*=UTF-8''Ravi%20CV.pdf" },
-        }),
+      http.get(
+        "*/api/v1/c/vdtc/documents/d-1/view",
+        () =>
+          new HttpResponse(new Uint8Array([37, 80, 68, 70]), {
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition": "inline; filename*=UTF-8''Ravi%20CV.pdf",
+            },
+          }),
       ),
     );
     const out = await companyDocumentSource("vdtc", "d-1").load();
@@ -184,11 +217,15 @@ describe("companyDocumentSource", () => {
     server.use(
       http.get("*/api/v1/c/vdtc/documents/:id/view", ({ request }) => {
         seen = new URL(request.url).pathname;
-        return new HttpResponse(new Uint8Array([1]), { headers: { "Content-Type": "application/pdf" } });
+        return new HttpResponse(new Uint8Array([1]), {
+          headers: { "Content-Type": "application/pdf" },
+        });
       }),
       http.get("*/api/v1/c/vdtc/documents/*", ({ request }) => {
         seen = new URL(request.url).pathname;
-        return new HttpResponse(new Uint8Array([1]), { headers: { "Content-Type": "application/pdf" } });
+        return new HttpResponse(new Uint8Array([1]), {
+          headers: { "Content-Type": "application/pdf" },
+        });
       }),
     );
     await companyDocumentSource("vdtc", "a/b?c").load();

@@ -15,19 +15,30 @@ interface Props {
   busy?: boolean;
 }
 
-export function Pagination({ pageSize, onPageSize, shown, count, prevCursor, nextCursor, onCursor, busy }: Props) {
+export function Pagination({
+  pageSize,
+  onPageSize,
+  shown,
+  count,
+  prevCursor,
+  nextCursor,
+  onCursor,
+  busy,
+}: Props) {
   const selectId = useId();
   return (
     <div className="dt-footer">
       <span>
-        {count === undefined
-          ? "—"
-          : `Showing ${formatNumber(shown)} of ${formatNumber(count)}`}
+        {count === undefined ? "—" : `Showing ${formatNumber(shown)} of ${formatNumber(count)}`}
       </span>
       <span className="inline-flex items-center">
         <label htmlFor={selectId}>
           Rows per page{" "}
-          <select id={selectId} value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+          <select
+            id={selectId}
+            value={pageSize}
+            onChange={(e) => onPageSize(Number(e.target.value))}
+          >
             {PAGE_SIZES.map((n) => (
               <option key={n} value={n}>
                 {n}

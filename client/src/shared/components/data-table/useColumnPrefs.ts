@@ -74,7 +74,10 @@ export function useColumnPrefs<Row>(
   useEffect(() => setSaved(load(id)), [id]);
 
   const defaultOrder = useMemo(() => columns.map((c) => c.key), [columns]);
-  const defaultHidden = useMemo(() => columns.filter((c) => c.hiddenByDefault).map((c) => c.key), [columns]);
+  const defaultHidden = useMemo(
+    () => columns.filter((c) => c.hiddenByDefault).map((c) => c.key),
+    [columns],
+  );
 
   // Reconcile saved prefs with the current column list: drop unknown keys, append new columns.
   const orderKeys = useMemo(() => {
@@ -83,7 +86,10 @@ export function useColumnPrefs<Row>(
     const keptSet = new Set(kept);
     return [...kept, ...defaultOrder.filter((k) => !keptSet.has(k))];
   }, [saved.order, defaultOrder]);
-  const hiddenSet = useMemo(() => new Set(saved.hidden ?? defaultHidden), [saved.hidden, defaultHidden]);
+  const hiddenSet = useMemo(
+    () => new Set(saved.hidden ?? defaultHidden),
+    [saved.hidden, defaultHidden],
+  );
 
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
   const ordered = useMemo(
@@ -143,6 +149,7 @@ export function useColumnPrefs<Row>(
     density,
     setDensity,
     reset,
-    isCustomised: saved.order !== undefined || saved.hidden !== undefined || saved.density !== undefined,
+    isCustomised:
+      saved.order !== undefined || saved.hidden !== undefined || saved.density !== undefined,
   };
 }

@@ -50,14 +50,29 @@ export interface ImportDialogProps {
 type Step = "upload" | "map" | "checking" | "preview" | "committing" | "result";
 
 const STEPS = ["Upload", "Map columns", "Validate", "Preview", "Import"] as const;
-const STEP_NUMBER: Record<Step, number> = { upload: 1, map: 2, checking: 3, preview: 4, committing: 5, result: 5 };
+const STEP_NUMBER: Record<Step, number> = {
+  upload: 1,
+  map: 2,
+  checking: 3,
+  preview: 4,
+  committing: 5,
+  result: 5,
+};
 const PREVIEW_LIMIT = 500;
 
 /**
  * Five steps (frontend guide): upload -> map columns (skipped when everything matches) -> validate
  * (client checks, then the server's) -> preview with per-row errors -> commit the valid rows. Inserts only.
  */
-export function ImportDialog({ open, onClose, entity, scope, title, onCommitted, company }: ImportDialogProps) {
+export function ImportDialog({
+  open,
+  onClose,
+  entity,
+  scope,
+  title,
+  onCommitted,
+  company,
+}: ImportDialogProps) {
   const routeCompany = useParams().company;
   const target = useMemo(
     () => ({ entity, scope, company: company ?? routeCompany }),
@@ -83,7 +98,12 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
 
   const schema = schemaQ.data;
   const columns: ImportColumn[] = useMemo(() => schema?.columns ?? [], [schema]);
-  const busy = parse.isPending || validate.isPending || commit.isPending || step === "checking" || step === "committing";
+  const busy =
+    parse.isPending ||
+    validate.isPending ||
+    commit.isPending ||
+    step === "checking" ||
+    step === "committing";
 
   const reset = useCallback(() => {
     setStep("upload");
@@ -116,13 +136,16 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
     setProblem("");
     const bad = checkFile(f);
     if (bad) return setProblem(bad);
-    if (!schema) return setProblem("The import columns have not loaded yet. Try again in a moment.");
+    if (!schema)
+      return setProblem("The import columns have not loaded yet. Try again in a moment.");
     setFile(f);
     try {
       const p = await parse.mutateAsync(f);
       if (p.rows.length === 0) return setProblem("No data rows were found in that file.");
       if (p.rows.length > schema.maxRows) {
-        return setProblem(`That file has ${formatNumber(p.rows.length)} rows; the limit is ${formatNumber(schema.maxRows)} per import.`);
+        return setProblem(
+          `That file has ${formatNumber(p.rows.length)} rows; the limit is ${formatNumber(schema.maxRows)} per import.`,
+        );
       }
       setParsed(p);
       const m = autoMap(columns, p.headers);
@@ -131,7 +154,9 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
       else setStep("map");
     } catch (e) {
       toastApiError(e, "Could not read that file");
-      setProblem("The server could not read that file. Check it is a real .xlsx, .xls or .csv with a header row.");
+      setProblem(
+        "The server could not read that file. Check it is a real .xlsx, .xls or .csv with a header row.",
+      );
     }
   };
 
@@ -142,7 +167,11 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
     setProblem("");
     const client = validateRows(schema, applyMapping(columns, m, p.rows));
     try {
-      const res = await validate.mutateAsync({ filename: f.name, checksum: await checksumOf(f), rows: client.rows });
+      const res = await validate.mutateAsync({
+        filename: f.name,
+        checksum: await checksumOf(f),
+        rows: client.rows,
+      });
       const rows = buildPreview(client.rows, client.errors, res.rows);
       setPreview(rows);
       setBatchId(res.batchId);
@@ -193,7 +222,12 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
     const extra = new Map<number, string>();
     for (const r of result?.rows ?? []) {
       if (r.status === "failed" && r.errors) {
-        extra.set(r.index, Object.entries(r.errors).map(([k, v]) => `${k}: ${v.join(" ")}`).join(" | "));
+        extra.set(
+          r.index,
+          Object.entries(r.errors)
+            .map(([k, v]) => `${k}: ${v.join(" ")}`)
+            .join(" | "),
+        );
       }
     }
     const rep = errorReport(parsed, preview, columns, extra);
@@ -217,13 +251,24 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
         </h2>
         <ol
           aria-label="Import progress"
-          style={{ display: "flex", flexWrap: "wrap", gap: 12, listStyle: "none", margin: "8px 0 0", padding: 0, fontSize: 12 }}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 12,
+            listStyle: "none",
+            margin: "8px 0 0",
+            padding: 0,
+            fontSize: 12,
+          }}
         >
           {STEPS.map((label, i) => (
             <li
               key={label}
               aria-current={i + 1 === stepNo ? "step" : undefined}
-              style={{ fontWeight: i + 1 === stepNo ? 700 : 400, color: i + 1 <= stepNo ? "var(--ink-1, #1b2230)" : "var(--ink-3, #566074)" }}
+              style={{
+                fontWeight: i + 1 === stepNo ? 700 : 400,
+                color: i + 1 <= stepNo ? "var(--ink-1, #1b2230)" : "var(--ink-3, #566074)",
+              }}
             >
               {i + 1}. {label}
               {i + 1 < stepNo && <span className="sr-only"> (done)</span>}
@@ -270,7 +315,11 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
 
         {step === "checking" && (
           <div>
-            <h3 ref={headingRef} tabIndex={-1} style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}>
+            <h3
+              ref={headingRef}
+              tabIndex={-1}
+              style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}
+            >
               Checking {formatNumber(parsed?.rows.length ?? 0)} rows…
             </h3>
             <p role="status">Nothing is saved yet.</p>
@@ -298,7 +347,11 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
 
         {step === "committing" && (
           <div>
-            <h3 ref={headingRef} tabIndex={-1} style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}>
+            <h3
+              ref={headingRef}
+              tabIndex={-1}
+              style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}
+            >
               Importing {formatNumber(toImport.length)} rows…
             </h3>
             <p role="status">Please keep this window open.</p>
@@ -307,16 +360,25 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
 
         {step === "result" && result && (
           <div>
-            <h3 ref={headingRef} tabIndex={-1} style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}>
-              {formatNumber(result.created)} created, {formatNumber(result.skippedDuplicate)} skipped as duplicates,{" "}
-              {formatNumber(result.failed)} failed
+            <h3
+              ref={headingRef}
+              tabIndex={-1}
+              style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}
+            >
+              {formatNumber(result.created)} created, {formatNumber(result.skippedDuplicate)}{" "}
+              skipped as duplicates, {formatNumber(result.failed)} failed
             </h3>
             <p>
               {result.created === 0 && result.skippedDuplicate > 0 && result.failed === 0
                 ? "Every row already exists, so nothing new was created."
                 : "Import never changes rows that already exist."}
             </p>
-            {result.failed > 0 && <p>Download the error report, fix the rows and upload it again; rows that were created will not be created twice.</p>}
+            {result.failed > 0 && (
+              <p>
+                Download the error report, fix the rows and upload it again; rows that were created
+                will not be created twice.
+              </p>
+            )}
           </div>
         )}
       </DialogContent>
@@ -347,7 +409,12 @@ export function ImportDialog({ open, onClose, entity, scope, title, onCommitted,
                 Download error report
               </button>
             )}
-            <button type="button" className="dt-btn dt-btn--primary" disabled={toImport.length === 0} onClick={() => void doCommit()}>
+            <button
+              type="button"
+              className="dt-btn dt-btn--primary"
+              disabled={toImport.length === 0}
+              onClick={() => void doCommit()}
+            >
               Import {formatNumber(toImport.length)} valid {toImport.length === 1 ? "row" : "rows"}
             </button>
           </>
@@ -405,12 +472,17 @@ function UploadStep({
   };
   return (
     <div>
-      <h3 ref={headingRef} tabIndex={-1} style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}>
+      <h3
+        ref={headingRef}
+        tabIndex={-1}
+        style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}
+      >
         Upload your file
       </h3>
       <p style={{ margin: "0 0 8px" }}>
-        Excel (.xlsx, .xls) or CSV, up to {MAX_FILE_BYTES / 1024 / 1024} MB. Rows that already exist are skipped, never
-        changed. <TemplateDownloadLink entity={entity} scope={scope} {...(company ? { company } : {})} />
+        Excel (.xlsx, .xls) or CSV, up to {MAX_FILE_BYTES / 1024 / 1024} MB. Rows that already exist
+        are skipped, never changed.{" "}
+        <TemplateDownloadLink entity={entity} scope={scope} {...(company ? { company } : {})} />
       </p>
       {/* Drag and drop is a pointer shortcut; "Choose file" below is the keyboard and screen-reader path. */}
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
@@ -446,7 +518,12 @@ function UploadStep({
             if (f) onFile(f);
           }}
         />
-        <button type="button" className="dt-btn dt-btn--primary" disabled={disabled} onClick={() => inputRef.current?.click()}>
+        <button
+          type="button"
+          className="dt-btn dt-btn--primary"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
           Choose file
         </button>
       </div>
@@ -471,7 +548,11 @@ function MapStep({
   const spare = unmappedHeaders(headers, mapping);
   return (
     <div>
-      <h3 ref={headingRef} tabIndex={-1} style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}>
+      <h3
+        ref={headingRef}
+        tabIndex={-1}
+        style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}
+      >
         Match your columns
       </h3>
       <p style={{ margin: "0 0 8px" }}>
@@ -487,7 +568,13 @@ function MapStep({
         </thead>
         <tbody>
           {columns.map((c) => (
-            <MapRow key={c.key} column={c} headers={headers} value={mapping[c.key] ?? ""} onPick={(h) => onChange({ ...mapping, [c.key]: h })} />
+            <MapRow
+              key={c.key}
+              column={c}
+              headers={headers}
+              value={mapping[c.key] ?? ""}
+              onPick={(h) => onChange({ ...mapping, [c.key]: h })}
+            />
           ))}
         </tbody>
       </table>
@@ -500,7 +587,17 @@ function MapStep({
   );
 }
 
-function MapRow({ column, headers, value, onPick }: { column: ImportColumn; headers: string[]; value: string; onPick(h: string): void }) {
+function MapRow({
+  column,
+  headers,
+  value,
+  onPick,
+}: {
+  column: ImportColumn;
+  headers: string[];
+  value: string;
+  onPick(h: string): void;
+}) {
   const id = useId();
   return (
     <tr>
@@ -545,14 +642,23 @@ function PreviewStep({
   const shown = preview.slice(0, PREVIEW_LIMIT);
   return (
     <div>
-      <h3 ref={headingRef} tabIndex={-1} style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}>
+      <h3
+        ref={headingRef}
+        tabIndex={-1}
+        style={{ margin: "0 0 6px", fontSize: 14, outline: "none" }}
+      >
         Review before importing
       </h3>
       <p role="status" style={{ margin: "0 0 8px" }}>
-        {formatNumber(counts.valid)} valid, {formatNumber(counts.duplicate)} already exist (skipped),{" "}
-        {formatNumber(counts.invalid)} with errors. {formatNumber(selected)} will be imported. Nothing is saved yet.
+        {formatNumber(counts.valid)} valid, {formatNumber(counts.duplicate)} already exist
+        (skipped), {formatNumber(counts.invalid)} with errors. {formatNumber(selected)} will be
+        imported. Nothing is saved yet.
         {preview.length > shown.length && (
-          <> Showing the first {formatNumber(shown.length)} of {formatNumber(preview.length)} rows; all valid rows are imported.</>
+          <>
+            {" "}
+            Showing the first {formatNumber(shown.length)} of {formatNumber(preview.length)} rows;
+            all valid rows are imported.
+          </>
         )}
       </p>
       <div className="dt-scroll" style={{ maxHeight: 340 }}>
@@ -585,12 +691,20 @@ function PreviewStep({
                   />
                 </td>
                 <td>{r.index + 2}</td>
-                <td>{r.status === "valid" ? "Valid" : r.status === "duplicate" ? "Already exists" : "Has errors"}</td>
+                <td>
+                  {r.status === "valid"
+                    ? "Valid"
+                    : r.status === "duplicate"
+                      ? "Already exists"
+                      : "Has errors"}
+                </td>
                 {columns.map((c) => {
                   const errs = r.errors[c.key];
                   return (
                     <td key={c.key} style={{ whiteSpace: "normal", verticalAlign: "top" }}>
-                      <span style={errs ? { textDecoration: "underline wavy #b42318" } : undefined}>{r.values[c.key] || "—"}</span>
+                      <span style={errs ? { textDecoration: "underline wavy #b42318" } : undefined}>
+                        {r.values[c.key] || "—"}
+                      </span>
                       {errs?.map((m) => (
                         <div key={m} style={{ color: "#b42318", fontSize: 12 }}>
                           {m}

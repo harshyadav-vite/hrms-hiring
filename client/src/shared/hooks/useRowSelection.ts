@@ -60,7 +60,11 @@ export function useRowSelection<Row>(
     (pageRows: Row[]) => {
       if (pageRows.length === 0) return "none" as const;
       const n = pageRows.filter((r) => picked.has(getRowId(r))).length;
-      return n === 0 ? ("none" as const) : n === pageRows.length ? ("all" as const) : ("some" as const);
+      return n === 0
+        ? ("none" as const)
+        : n === pageRows.length
+          ? ("all" as const)
+          : ("some" as const);
     },
     [picked, getRowId],
   );

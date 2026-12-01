@@ -32,7 +32,9 @@ export function useHistory(
     queryFn: () => {
       if (scope === "company" && !company) throw new Error("useHistory needs a company.");
       return api
-        .get<{ results: HistoryItem[] }>(scope === "company" ? cpath(company as string, full) : full)
+        .get<{ results: HistoryItem[] }>(
+          scope === "company" ? cpath(company as string, full) : full,
+        )
         .then((r) => r.data.results);
     },
     enabled: options.enabled ?? true,
@@ -40,7 +42,11 @@ export function useHistory(
 }
 
 function humanizeField(key: string): string {
-  const spaced = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_.-]+/g, " ").trim().toLowerCase();
+  const spaced = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_.-]+/g, " ")
+    .trim()
+    .toLowerCase();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
@@ -71,12 +77,23 @@ function HistoryRow({ item }: { item: HistoryItem }) {
     <li className="ht-item">
       <div className="ht-summary">{item.summary}</div>
       <div className="ht-meta">
-        {item.actorLabel} · <time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time>
+        {item.actorLabel} ·{" "}
+        <time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time>
       </div>
       {changes.length > 0 && (
         <>
-          <button type="button" className="ht-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
-            {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          <button
+            type="button"
+            className="ht-toggle"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? (
+              <ChevronDown size={14} aria-hidden="true" />
+            ) : (
+              <ChevronRight size={14} aria-hidden="true" />
+            )}
             {open ? "Hide changes" : `Show changes (${changes.length})`}
           </button>
           {open && (

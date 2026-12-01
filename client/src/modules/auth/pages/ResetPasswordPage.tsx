@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Button } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Link, useParams } from "react-router";
 import { applyFieldErrors, normalizeError } from "@/api/errors";
@@ -13,7 +13,13 @@ import {
 import { resetPasswordSchema, type ResetPasswordValues } from "../schemas";
 
 export default function ResetPasswordPage() {
-  const { token = "" } = useParams();
+  // The token is read once into state; the address bar is then cleaned (below) so it is not left in
+  // history, screenshots or a Referer.
+  const { token: tokenParam = "" } = useParams();
+  const [token] = useState(tokenParam);
+  useEffect(() => {
+    window.history.replaceState(window.history.state, "", "/reset-password");
+  }, []);
   const reset = useResetPassword();
   const [done, setDone] = useState(false);
   const [invalid, setInvalid] = useState(false);

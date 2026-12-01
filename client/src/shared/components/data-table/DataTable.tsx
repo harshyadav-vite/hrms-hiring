@@ -182,7 +182,11 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   }, [pageState]);
   const rowLabel = (r: Row) => getRowLabel?.(r) ?? `Select row ${getRowId(r)}`;
   const showSelectAllMatching =
-    selectable && pageState === "all" && !sel.allMatching && count !== undefined && count > pageRows.length;
+    selectable &&
+    pageState === "all" &&
+    !sel.allMatching &&
+    count !== undefined &&
+    count > pageRows.length;
 
   // ---- row focus and keyboard (roving tabindex) ----
   const [focusIdx, setFocusIdx] = useState(0);
@@ -281,7 +285,12 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             spellCheck={false}
           />
           {searchText && (
-            <button type="button" className="dt-search-clear" aria-label="Clear search" onClick={() => setSearchText("")}>
+            <button
+              type="button"
+              className="dt-search-clear"
+              aria-label="Clear search"
+              onClick={() => setSearchText("")}
+            >
               <X size={14} aria-hidden="true" />
             </button>
           )}
@@ -339,7 +348,12 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
           onClear={sel.clear}
           onResult={(r, action) => {
             setResult({ result: r, label: action.label });
-            void queryClient.invalidateQueries({ queryKey: listKeyPrefix(endpoint, scope === "company" ? (company ?? routeCompany) : null) });
+            void queryClient.invalidateQueries({
+              queryKey: listKeyPrefix(
+                endpoint,
+                scope === "company" ? (company ?? routeCompany) : null,
+              ),
+            });
             sel.clear();
           }}
         />
@@ -375,7 +389,11 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
           <div className="dt-state" role="alert">
             <strong>Could not load {humanize(id).toLowerCase()}</strong>
             <span>Check your connection and try again.</span>
-            <button type="button" className="dt-btn dt-btn--primary" onClick={() => void query.refetch()}>
+            <button
+              type="button"
+              className="dt-btn dt-btn--primary"
+              onClick={() => void query.refetch()}
+            >
               Retry
             </button>
           </div>
@@ -415,7 +433,10 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
                     key={c.key}
                     scope="col"
                     aria-sort={c.sortable ? ariaSortFor(sortKeys, c.key) : undefined}
-                    className={cn(c.align === "right" && "dt-align-right", c.align === "center" && "dt-align-center")}
+                    className={cn(
+                      c.align === "right" && "dt-align-right",
+                      c.align === "center" && "dt-align-center",
+                    )}
                     style={c.width ? { width: c.width, minWidth: c.width } : undefined}
                   >
                     {c.sortable ? (
@@ -457,9 +478,14 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
                     {visibleColumns.map((c) => (
                       <td
                         key={c.key}
-                        className={cn(c.align === "right" && "dt-align-right", c.align === "center" && "dt-align-center")}
+                        className={cn(
+                          c.align === "right" && "dt-align-right",
+                          c.align === "center" && "dt-align-center",
+                        )}
                       >
-                        {c.render ? c.render(row) : defaultCell((row as Record<string, unknown>)[c.key])}
+                        {c.render
+                          ? c.render(row)
+                          : defaultCell((row as Record<string, unknown>)[c.key])}
                       </td>
                     ))}
                   </tr>
@@ -485,7 +511,11 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
         {statusText}
       </div>
       {result && (
-        <BulkResultDialog result={result.result} actionLabel={result.label} onClose={() => setResult(null)} />
+        <BulkResultDialog
+          result={result.result}
+          actionLabel={result.label}
+          onClose={() => setResult(null)}
+        />
       )}
     </section>
   );
@@ -518,7 +548,10 @@ function useRelationLabels(id: string) {
     },
     [id],
   );
-  const get = useCallback((columnKey: string, value: string) => map[`${columnKey}:${value}`], [map]);
+  const get = useCallback(
+    (columnKey: string, value: string) => map[`${columnKey}:${value}`],
+    [map],
+  );
   return { get, add };
 }
 
