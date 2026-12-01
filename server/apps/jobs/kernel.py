@@ -19,12 +19,12 @@ decided *who may ask* (``require_permission``); the kernel re-checks the key as 
 from __future__ import annotations
 
 from datetime import datetime
-from importlib import import_module
 
 from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
 
+from apps.companies.selectors import require_setup_complete
 from apps.jobs.models import JobPost, JobReview
 from core import registries
 from core.errors import Forbidden, NotFound, StateNotAllowed, ValidationFailed
@@ -108,20 +108,6 @@ def run_clone_hooks(*, source_job: JobPost, new_job: JobPost, ctx) -> None:
         hook(source_job=source_job, new_job=new_job, ctx=ctx)
 
 
-def _require_setup_complete(company) -> None:
-    """Publishing needs the company's mail setup (U05). Works before U05 is merged: a missing
-    module or function is skipped; a failure inside it is not hidden."""
-    try:
-        module = import_module("apps.companies.selectors")
-    except ModuleNotFoundError as exc:
-        if exc.name == "apps.companies.selectors":
-            return
-        raise
-    check = getattr(module, "require_setup_complete", None)
-    if check is not None:
-        check(company)
-
-
 # --- transitions ---
 
 
@@ -181,7 +167,7 @@ def transition_job(
                     comment or "Approved by the technical admin (separation of duties override)."
                 )
         if action in ("published", "reopened"):
-            _require_setup_complete(job.company)
+            require_setup_complete(job.company)
         if closing_at is not None:
             job.closing_at = closing_at
         if action == "reopened":

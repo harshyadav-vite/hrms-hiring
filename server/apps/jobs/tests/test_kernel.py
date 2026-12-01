@@ -2,8 +2,6 @@
 
 import datetime as dt
 import itertools
-import sys
-import types
 
 import pytest
 from django.utils import timezone
@@ -264,29 +262,38 @@ def test_send_back_needs_a_comment_and_returns_to_draft(job_in, actx):
 # --- publish, pause, close, reopen, archive ---
 
 
-def test_publish_sets_published_at_and_needs_company_setup(job_in, actx, monkeypatch):
-    fake = types.ModuleType("apps.companies.selectors")
+def test_publish_sets_published_at(job_in, actx):
+    job = job_in("approved")
+    done = go(job, "published", actx)
+    assert done.published_at is not None and done.state == "published"
 
-    def refuse(company):
-        raise DomainError("Finish the company setup first.", code="COMPANY_SETUP_INCOMPLETE")
 
-    fake.require_setup_complete = refuse
-    monkeypatch.setitem(sys.modules, "apps.companies.selectors", fake)
+def test_publish_in_a_company_with_incomplete_setup_is_409_company_setup_incomplete(
+    job_in, actx, company
+):
+    type(company).objects.filter(pk=company.pk).update(setup_complete=False)
     job = job_in("approved")
     with pytest.raises(DomainError) as caught:
         go(job, "published", actx)
-    assert caught.value.code == "COMPANY_SETUP_INCOMPLETE"
+    assert caught.value.code == "COMPANY_SETUP_INCOMPLETE" and caught.value.http_status == 409
     job.refresh_from_db()
     assert job.state == "approved" and job.published_at is None
-
-    fake.require_setup_complete = lambda company: None
-    done = go(job, "published", actx)
-    assert done.published_at is not None
+    assert not JobReview.objects.filter(job_post=job).exists()
 
 
-def test_publish_works_when_the_companies_selectors_do_not_exist_yet(job_in, actx, monkeypatch):
-    monkeypatch.setitem(sys.modules, "apps.companies.selectors", None)
-    assert go(job_in("approved"), "published", actx).state == "published"
+def test_reopen_also_needs_the_company_setup(job_in, actx, company):
+    type(company).objects.filter(pk=company.pk).update(setup_complete=False)
+    job = job_in("closed")
+    with pytest.raises(DomainError) as caught:
+        go(job, "published", actx, closing_at=timezone.now() + FUTURE)
+    assert caught.value.code == "COMPANY_SETUP_INCOMPLETE"
+
+
+def test_publish_calls_require_setup_complete(job_in, actx, monkeypatch):
+    calls = []
+    monkeypatch.setattr("apps.jobs.kernel.require_setup_complete", lambda c: calls.append(c.pk))
+    go(job_in("approved"), "published", actx)
+    assert calls == [actx.company.pk]
 
 
 def test_resume_keeps_published_at_and_is_logged_as_published_resumed(job_in, actx):
@@ -431,25 +438,3 @@ def test_clone_hooks_are_all_called(job_in, actx, clone_hooks):
     source, new = job_in("published"), job_in("draft")
     run_clone_hooks(source_job=source, new_job=new, ctx=actx)
     assert calls == [("forms", new.pk), ("offers", new.pk)]
-
-
-def test_publish_really_calls_require_setup_complete_once_the_companies_app_has_it(
-    job_in, actx, company
-):
-    """Fails loudly as soon as U05's ``require_setup_complete`` exists and publish ignores it."""
-    from importlib import import_module
-
-    try:
-        module = import_module("apps.companies.selectors")
-    except ModuleNotFoundError:
-        module = None
-    if module is None or not hasattr(module, "require_setup_complete"):
-        pytest.skip("U05 (apps.companies.selectors.require_setup_complete) is not merged yet")
-    company.setup_complete = False
-    company.save()
-    job = job_in("approved")
-    with pytest.raises(DomainError) as caught:
-        go(job, "published", actx)
-    assert caught.value.code == "COMPANY_SETUP_INCOMPLETE"
-    job.refresh_from_db()
-    assert job.state == "approved"
