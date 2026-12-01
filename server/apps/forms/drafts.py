@@ -163,6 +163,30 @@ def check_locked_block(schema: dict, declaration_text: str) -> dict[str, list[st
     return errors
 
 
+def _checklist_logic(schema: dict) -> dict[str, list[str]]:
+    """A checklist has no logic: no section or item conditions and no knockout (CONTRACTS 7)."""
+    errors: dict[str, list[str]] = {}
+    sections = schema.get("sections") if isinstance(schema.get("sections"), list) else []
+    for si, s in enumerate(sections):
+        if not isinstance(s, dict):
+            continue
+        if _clean_none(s.get("conditions")):
+            errors[f"sections[{si}].conditions"] = ["A document checklist has no conditions."]
+        items = s.get("items") if isinstance(s.get("items"), list) else []
+        for qi, q in enumerate(items):
+            if not isinstance(q, dict):
+                continue
+            if _clean_none(q.get("conditions")):
+                errors[f"sections[{si}].items[{qi}].conditions"] = [
+                    "A document checklist has no conditions."
+                ]
+            if q.get("knockout") is not None:
+                errors[f"sections[{si}].items[{qi}].knockout"] = [
+                    "A document checklist has no knockout rules."
+                ]
+    return errors
+
+
 def prepare(schema: Any, *, kind: str, declaration_text: str = "") -> tuple[dict, list[str]]:
     """Check a schema a person sent and return ``(schema_to_store, notices)``.
 
@@ -192,6 +216,13 @@ def prepare(schema: Any, *, kind: str, declaration_text: str = "") -> tuple[dict
         first = schema["sections"][0]["items"]
         if first[4].get("label") != declaration_text:
             notices.append(DECLARATION_NOTICE)
+    if kind == "checklist":
+        logic_errors = _checklist_logic(schema)
+        if logic_errors:
+            raise ValidationFailed(
+                "A document checklist cannot have conditions or knockout rules.",
+                field_errors=logic_errors,
+            )
     hard = [p for p in validate_schema(_fill_blanks(stored), kind=kind) if p["code"] in HARD_CODES]
     if hard:
         raise ValidationFailed(
