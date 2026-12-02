@@ -34,7 +34,7 @@ EDGE = [
     "Rs 50,000",
     "Ｒｓ 50000",
     "INR 5000",
-    "\U000e0053alary",  # tag character inside the word
+    "S\U000e0041alary",  # an invisible tag character inside the word
     "Saĺary",  # combining accent
     "S­alary",
     "sal⁠ary",
