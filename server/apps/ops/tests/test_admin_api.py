@@ -57,9 +57,7 @@ def make_failed(**kw) -> FailedJob:
 
 
 @pytest.mark.parametrize("url", GET_URLS)
-def test_only_the_technical_admin_may_read(
-    api, anon_api, tech_admin, make_user, company, other_company, url
-):
+def test_only_the_technical_admin_may_read(api, anon_api, tech_admin, make_user, company, other_company, url):
     assert api(tech_admin).get(url).status_code == 200
     assert_problem(anon_api.get(url), 401, "NOT_AUTHENTICATED")
     roles = ["hr_admin", "recruiter", "hiring_manager", "panel_member"]
@@ -67,9 +65,7 @@ def test_only_the_technical_admin_may_read(
         for role in roles:
             user = make_user(company=co, roles=[role])
             assert_problem(api(user).get(url), 403, "FORBIDDEN")
-    multi = make_user(
-        company=company, roles=roles
-    )  # every role at once is still not a technical admin
+    multi = make_user(company=company, roles=roles)  # every role at once is still not a technical admin
     assert_problem(api(multi).get(url), 403, "FORBIDDEN")
 
 
@@ -102,9 +98,7 @@ def test_health_shape_for_the_screen(api, tech_admin, settings, tmp_path):
     settings.BACKUP_DIR = str(tmp_path)
     settings.LOG_FILE_DIR = str(tmp_path)
     data = b"%PDF-1.7 test bytes" * 50
-    DocumentBlob.objects.create(
-        sha256=hashlib.sha256(data).hexdigest(), data=data, size_bytes=len(data)
-    )
+    DocumentBlob.objects.create(sha256=hashlib.sha256(data).hexdigest(), data=data, size_bytes=len(data))
     JobRun.objects.create(name="x.job", started_at=timezone.now(), state="ok")
     make_failed()
     body = api(tech_admin).get("/api/v1/admin/health").json()
@@ -262,11 +256,7 @@ def test_failed_job_list_with_status_filter_and_redacted_args(api, tech_admin):
     assert client.get("/api/v1/admin/failed-jobs?status=resolved").json()["count"] == 1
     assert client.get("/api/v1/admin/failed-jobs?status=open,retried").json()["count"] == 2
     statuses = {r["taskName"]: r["status"] for r in body["results"]}
-    assert statuses == {
-        "tests.ops.retry_probe": "open",
-        "tests.other": "retried",
-        "tests.done": "resolved",
-    }
+    assert statuses == {"tests.ops.retry_probe": "open", "tests.other": "retried", "tests.done": "resolved"}
 
 
 def test_retry_reenqueues_same_task_and_args_and_records_it(api, tech_admin, on_commit):
@@ -301,9 +291,7 @@ def test_retry_api_second_call_is_a_409(api, tech_admin, on_commit):
 
 
 def test_retry_allowed_again_once_the_pending_window_passed(tech_admin, on_commit):
-    job = make_failed(
-        retried_at=timezone.now() - selectors.RETRY_PENDING_FOR - dt.timedelta(minutes=1)
-    )
+    job = make_failed(retried_at=timezone.now() - selectors.RETRY_PENDING_FOR - dt.timedelta(minutes=1))
     with on_commit():
         retry_failed_job(job.id, actor=tech_admin)
     assert len(CALLS) == 1
@@ -327,9 +315,7 @@ def test_retry_refused_for_resolved_unknown_task_and_redacted_args(tech_admin, o
 
 
 def test_retry_unknown_id_is_404(api, tech_admin):
-    resp = api(tech_admin).post(
-        "/api/v1/admin/failed-jobs/018f0000-0000-7000-8000-000000000000/retry"
-    )
+    resp = api(tech_admin).post("/api/v1/admin/failed-jobs/018f0000-0000-7000-8000-000000000000/retry")
     assert_problem(resp, 404, "NOT_FOUND")
 
 
