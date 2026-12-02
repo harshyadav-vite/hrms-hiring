@@ -13,7 +13,8 @@
 
 Every transition locks the row, appends a ``JobReview`` and records ``jobs.job.<action>``. Resuming
 a paused post is the action ``published`` (payload ``resumed: true``). The caller has already
-decided *who may ask* (``require_permission``); the kernel re-checks the key as defence in depth.
+decided *who may ask* (``require_permission`` + ``get_job_for``); the kernel re-checks the key on
+this job with ``job_permissions(ctx, job)`` as defence in depth.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from django.utils import timezone
 
 from apps.companies.selectors import require_setup_complete
 from apps.jobs.models import JobPost, JobReview
+from apps.jobs.scoping import job_permissions
 from core import registries
 from core.errors import Forbidden, NotFound, StateNotAllowed, ValidationFailed
 from core.events import record_event
@@ -57,6 +59,25 @@ ACTION_PERMISSION = {
 }
 
 LIVE_STATES = ("approved", "published", "paused")  # edited -> back to review (require_re_review)
+
+
+def approval_blocked_reason(job: JobPost, ctx) -> str | None:
+    """Separation of duties (C14): why ``ctx``'s user may not approve this post, or None. The author
+    may not, and neither may the person whose edit sent an approved post back to review
+    (``auto_returned``). The technical admin is exempt (logged as an override by the caller)."""
+    if ctx.user is None or ctx.is_technical_admin:
+        return None
+    if job.created_by_id is not None and job.created_by_id == ctx.user.pk:
+        return "You wrote this post, so another person has to approve it."
+    last = JobReview.objects.filter(job_post=job).order_by("-created_at", "-id").first()
+    if last is not None and last.action == "auto_returned" and last.actor_id == ctx.user.pk:
+        return "Your edit sent this post back to review, so another person has to approve it."
+    return None
+
+
+def _last_review_actor(job: JobPost):
+    last = JobReview.objects.filter(job_post=job).order_by("-created_at", "-id").first()
+    return last.actor_id if last is not None and last.action == "auto_returned" else None
 
 
 def _require_atomic() -> None:
@@ -136,7 +157,9 @@ def transition_job(
         action = TRANSITIONS.get((from_state, to_state))
         if action is None:
             raise StateNotAllowed(f"A job post that is {from_state} cannot become {to_state}.")
-        if not ctx.has(ACTION_PERMISSION[action]):
+        # Keys are resolved ON THIS JOB (FOLLOWUPS U06 re-check): a panel-only user never holds a
+        # role key here, even if a view forgot get_job_for. System contexts hold every key.
+        if ACTION_PERMISSION[action] not in job_permissions(ctx, job):
             raise Forbidden("You do not have permission to do that.")
 
         payload: dict = {"before": {"state": from_state}, "after": {"state": to_state}}
@@ -156,18 +179,26 @@ def transition_job(
         if action == "approved":
             if ctx.actor is None:
                 raise Forbidden("An approval needs a signed-in person.")
-            if job.created_by_id is not None and job.created_by_id == ctx.actor.pk:
-                if not ctx.is_technical_admin:
-                    raise Forbidden(
-                        "You cannot approve a job post you wrote yourself.",
-                        code="SELF_APPROVAL_NOT_ALLOWED",
-                    )
+            blocked = approval_blocked_reason(job, ctx)
+            if blocked:
+                raise Forbidden(blocked, code="SELF_APPROVAL_NOT_ALLOWED")
+            if ctx.is_technical_admin and (
+                (job.created_by_id is not None and job.created_by_id == ctx.actor.pk)
+                or _last_review_actor(job) == ctx.actor.pk
+            ):
                 payload["override"] = "approvals.override_sod"  # C14: allowed and logged
                 comment = (
                     comment or "Approved by the technical admin (separation of duties override)."
                 )
         if action in ("published", "reopened"):
             require_setup_complete(job.company)
+            missing = job_readiness_missing(job)  # a provider may have changed since approval
+            if missing:
+                raise StateNotAllowed(
+                    "The job post is not ready to be published.",
+                    code="JOB_NOT_READY",
+                    field_errors={"missing": missing},
+                )
         if closing_at is not None:
             job.closing_at = closing_at
         if action == "reopened":
