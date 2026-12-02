@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 
+from apps.applications.history import ApplicationHistory
 from core import registries
 
 
@@ -31,15 +32,7 @@ def _application_file_access(ctx, document, action: str) -> bool:
         return False
 
 
-def _can_view_application_history(ctx, subject_id) -> bool:
-    from apps.applications.selectors import readable_applications
-
-    try:
-        return readable_applications(ctx).filter(pk=subject_id).exists()
-    except (ValueError, TypeError, ValidationError):
-        return False
-
-
 registries.document_access.register("application.resume", _application_file_access)
 registries.document_access.register("application.file", _application_file_access)
-registries.history_subjects.register("application", _can_view_application_history)
+
+registries.history_subjects.register("application", ApplicationHistory())

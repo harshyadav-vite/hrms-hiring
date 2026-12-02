@@ -60,3 +60,15 @@ export function applyMove(board: BoardPayload, cardId: string, toStage: string):
     }),
   };
 }
+
+/** Undo one optimistic move: the card goes back to `fromStage` only if it is still in `toStage`. */
+export function revertMove(
+  board: BoardPayload,
+  cardId: string,
+  fromStage: string,
+  toStage: string,
+): BoardPayload {
+  const found = findCard(board, cardId);
+  if (!found || found.column.stage !== toStage) return board;
+  return applyMove(board, cardId, fromStage);
+}

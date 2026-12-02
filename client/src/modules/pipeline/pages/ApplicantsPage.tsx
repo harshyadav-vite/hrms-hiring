@@ -10,7 +10,7 @@ import {
   useStageOptions,
   type ApplicationRow,
 } from "@/api/hooks/applications";
-import { useCompany } from "@/shared/auth";
+import { useCompany, usePermission } from "@/shared/auth";
 import { ToneChip } from "@/shared/components/chips";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
 import { PageHeader } from "@/shared/components/PageHeader";
@@ -64,6 +64,8 @@ export default function ApplicantsPage({
   const tab = params.get("tab") ?? undefined;
   const stages = useStageOptions(company);
   const bulkAllowed = useAllowedActions(actions, "Bulk");
+  // The server searches the stored email only for holders of contact.view (C12).
+  const canSearchEmail = usePermission("applications.contact.view");
 
   const setOpen = useCallback(
     (id: string | undefined, replace = false) =>
@@ -201,7 +203,9 @@ export default function ApplicantsPage({
             getRowId={(r) => r.id}
             getRowLabel={(r) => `Select application ${r.number}`}
             label="Applicants"
-            searchPlaceholder="Search by number or name"
+            searchPlaceholder={
+              canSearchEmail ? "Search by number, name or email" : "Search by number or name"
+            }
             defaultSort="-applied"
             exportScreen="Applicants"
             selectable={bulkActions.length > 0}

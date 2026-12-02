@@ -72,8 +72,11 @@ CLOSED_BOARD_STAGES = ("rejected", "withdrawn", "offer_declined")
 class Viewer:
     """The signed-in user for the length of one request: keys per job are worked out once."""
 
-    def __init__(self, ctx) -> None:
+    def __init__(self, ctx, *, mask_contact: bool = False) -> None:
         self.ctx = ctx
+        # Action responses (move, reject, restore) never carry unmasked contact: opening the
+        # detail is what logs a contact view, so a response that did not log one stays masked.
+        self.mask_contact = mask_contact
         self._keys: dict = {}
         self._stage_names: dict[str, str] | None = None
 
@@ -83,6 +86,8 @@ class Viewer:
         return self._keys[job.pk]
 
     def can(self, job, key: str) -> bool:
+        if key == CONTACT_KEY and self.mask_contact:
+            return False
         return key in self.keys(job)
 
     def stage_label(self, stage: str) -> str:

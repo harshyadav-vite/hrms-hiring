@@ -131,7 +131,10 @@ export function useApplication(
     queryFn: () =>
       api.get<ApplicationDetail>(cpath(company, `/applications/${id}`)).then((r) => r.data),
     enabled: Boolean(id),
-    staleTime: 15_000,
+    // Every fetch of the detail is an audited contact view for HR admins: do not refetch just
+    // because the window regained focus or the tab was re-opened within a few minutes.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -168,9 +171,7 @@ export function useBoard(
   return useQuery<BoardPayload, ApiError>({
     queryKey: keys.board(company, jobId ?? ""),
     queryFn: () =>
-      api
-        .get<BoardPayload>(cpath(company, `/applications/board/${jobId}`))
-        .then((r) => r.data),
+      api.get<BoardPayload>(cpath(company, `/applications/board/${jobId}`)).then((r) => r.data),
     enabled: Boolean(jobId),
     staleTime: 10_000,
   });

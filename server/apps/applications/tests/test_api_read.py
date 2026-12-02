@@ -44,13 +44,12 @@ def test_hr_admin_sees_unmasked_contact_and_detail_open_logs_one_event(w, api):
     client = api(w.hr)
     listing = client.get(f"{BASE}/applications").json()["results"]
     assert next(r for r in listing if r["id"] == str(w.a1.pk))["email"] == w.a1.candidate.email
-    assert Event.objects.filter(event_type="pii.contact_viewed").count() == 0  # not per list row
+    assert Event.objects.filter(event_type="pii.contact_viewed").count() == 1  # one per page
     detail = client.get(f"{BASE}/applications/{w.a1.pk}").json()
     assert detail["email"] == w.a1.candidate.email
     assert detail["phone"] == w.a1.candidate.phone
-    events = Event.objects.filter(event_type="pii.contact_viewed")
+    events = Event.objects.filter(event_type="pii.contact_viewed", subject_id=w.a1.pk)
     assert events.count() == 1
-    assert str(events.get().subject_id) == str(w.a1.pk)
 
 
 def test_masked_viewer_opening_detail_writes_no_contact_event(w, api):

@@ -7,7 +7,7 @@ import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
 import { applicantActions } from "../applicantActions";
 import { applicantTabs } from "../applicantTabs";
-import { ALL_PERMISSIONS, makeRow, mockPipeline } from "../testData";
+import { ALL_PERMISSIONS, makeDetail, makeRow, mockPipeline } from "../testData";
 import ApplicantsPage from "./ApplicantsPage";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -88,6 +88,40 @@ describe("ApplicantsPage", () => {
         screen.queryByRole("complementary", { name: "Applicant details" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("walking J then K back to an applicant does not fetch its detail again (audited view)", async () => {
+    setup();
+    let opened = 0;
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications/app-1", () => {
+        opened += 1;
+        return HttpResponse.json(makeDetail(1));
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Candidate 1"));
+    const drawer = await screen.findByRole("complementary", { name: "Applicant details" });
+    await within(drawer).findByRole("heading", { name: /VDTC-AUD-2026-0001/ });
+    await user.keyboard("j");
+    await within(drawer).findByRole("heading", { name: /VDTC-AUD-2026-0002/ });
+    await user.keyboard("k");
+    await within(drawer).findByRole("heading", { name: /VDTC-AUD-2026-0001/ });
+    expect(opened).toBe(1);
+  });
+
+  it("says email in the search placeholder only for people who can search by email", async () => {
+    setup([...ALL_PERMISSIONS, "applications.contact.view"]);
+    expect(
+      await screen.findByRole("searchbox", { name: /number, name or email/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the placeholder to number and name without contact.view", async () => {
+    setup();
+    expect(
+      await screen.findByRole("searchbox", { name: "Search by number or name" }),
+    ).toBeInTheDocument();
   });
 
   it("J does nothing while a dialog is open", async () => {

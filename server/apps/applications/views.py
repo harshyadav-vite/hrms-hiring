@@ -47,6 +47,7 @@ from core.exporter import ExportColumn, ListExportView
 from core.filters import apply_filters
 from core.pagination import paginate
 from core.permissions.drf import require_permission
+from core.ratelimit import throttle
 from core.views import CompanyAPIView
 
 
@@ -102,11 +103,11 @@ class ApplicationListView(CompanyAPIView):
                 selectors.filter_spec_for(ctx),
             )
         )
-        return Response(
-            paginate(
-                qs, request.query_params, to_payload=lambda a: selectors.row_payload(a, viewer)
-            )
+        page = paginate(
+            qs, request.query_params, to_payload=lambda a: selectors.row_payload(a, viewer)
         )
+        access.record_contact_page(ctx, page["results"], screen="Applicants", request=request)
+        return Response(page)
 
 
 class ApplicationDetailView(CompanyAPIView):
@@ -139,6 +140,7 @@ class UnmaskCompensationView(CompanyAPIView):
     exempt from the idempotency store (a replayed request is a new, logged unmask)."""
 
     idempotent = False
+    throttle_classes = [throttle("unmask", "10/m")]
     permission_classes = [
         *CompanyAPIView.permission_classes,
         require_permission("applications.compensation.view"),
@@ -188,7 +190,10 @@ class BoardView(CompanyAPIView):
     def get(self, request, company, job_id):
         ctx = request.ctx
         job = get_job_for(ctx, job_id, need="applications.read")
-        return Response(selectors.board_payload(ctx, job, Viewer(ctx)))
+        payload = selectors.board_payload(ctx, job, Viewer(ctx))
+        cards = [card for column in payload["columns"] for card in column["cards"]]
+        access.record_contact_page(ctx, cards, screen="Board", request=request)
+        return Response(payload)
 
 
 # --- single actions ---------------------------------------------------------------------------
@@ -202,7 +207,7 @@ def _gate(request, application_id, need: str) -> None:
 
 def _application_response(ctx, application_id) -> Response:
     application = _detail_queryset(application_id).get()
-    return Response(selectors.detail_payload(application, Viewer(ctx)))
+    return Response(selectors.detail_payload(application, Viewer(ctx, mask_contact=True)))
 
 
 class MoveView(CompanyAPIView):
@@ -532,48 +537,20 @@ class ApplicationsExport(ListExportView):
 
 # --- history ----------------------------------------------------------------------------------
 
-SUBJECT_ALIASES = {"application": "applications.application"}
-
-
-def _application_history(items: list[dict], viewer: Viewer) -> list[dict]:
-    """Plain-language lines for an application: stage names, not internal keys; no access events."""
-    out = []
-    for item in items:
-        kind = item["eventType"]
-        if kind.startswith("pii.") or kind == "api.mutation":
-            continue
-        if kind == "applications.application.stage_changed":
-            change = (item.get("changes") or {}).get("stage") or {}
-            before, after = change.get("before") or "", change.get("after") or ""
-            names = {
-                "before": viewer.stage_label(before) if before else "",
-                "after": viewer.stage_label(after),
-            }
-            item = {
-                **item,
-                "summary": (
-                    f"Moved from {names['before']} to {names['after']}"
-                    if before
-                    else f"Application received ({names['after']})"
-                ),
-                "changes": {"stage": {"before": names["before"] or None, "after": names["after"]}},
-            }
-        out.append(item)
-    return out
-
 
 class HistoryView(CompanyAPIView):
-    permission_classes = [*CompanyAPIView.permission_classes, CanRead]
+    """Generic: the registry entry of ``subject_type`` gates the call and filters the lines."""
 
     def get(self, request, company, subject_type, id):
-        can_view = registries.history_subjects.get(subject_type)
+        entry = registries.history_subjects.get(subject_type)
+        can_view = getattr(entry, "can_view", entry)
         if can_view is None or not can_view(request.ctx, id):
             raise NotFound("We could not find that record.")
         items = history_for(
-            subject_type=SUBJECT_ALIASES.get(subject_type, subject_type),
+            subject_type=getattr(entry, "event_subject_type", subject_type),
             subject_id=id,
             company_id=request.ctx.company.pk,
         )
-        if subject_type == "application":
-            items = _application_history(items, Viewer(request.ctx))
+        if hasattr(entry, "filter"):
+            items = entry.filter(items, request.ctx)
         return Response({"results": items})

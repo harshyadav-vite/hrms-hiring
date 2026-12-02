@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import type { BoardColumn, BoardPayload } from "@/api/hooks/applications";
 import { makeCompany, makeMe } from "@/test/fixtures";
@@ -8,7 +9,7 @@ import { renderWithProviders } from "@/test/render";
 import { applicantActions } from "../applicantActions";
 import JobBoardPage from "../pages/JobBoardPage";
 import { ALL_PERMISSIONS, makeRow, mockPipeline } from "../testData";
-import { applyMove, canDrag, dropTarget, menuTargets } from "./boardModel";
+import { applyMove, canDrag, dropTarget, menuTargets, revertMove } from "./boardModel";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -77,6 +78,24 @@ describe("board rules (H02)", () => {
   });
 });
 
+describe("revertMove (L3)", () => {
+  it("puts back only the failed card and leaves another optimistic move alone", () => {
+    const start = makeBoard();
+    const both = applyMove(applyMove(start, "app-1", "shortlisted"), "app-2", "shortlisted");
+    const reverted = revertMove(both, "app-1", "applied", "shortlisted");
+    const stage = (b: BoardPayload, id: string) =>
+      b.columns.find((c) => c.cards.some((x) => x.id === id))?.stage;
+    expect(stage(reverted, "app-1")).toBe("applied");
+    expect(stage(reverted, "app-2")).toBe("shortlisted"); // still where it was dropped
+    expect(reverted.columns.map((c) => c.count)).toEqual([1, 0, 1, 1, 0]);
+  });
+
+  it("does nothing when the card is no longer in the column it was moved to", () => {
+    const board = makeBoard();
+    expect(revertMove(board, "app-1", "applied", "shortlisted")).toBe(board);
+  });
+});
+
 function setup(board = makeBoard()) {
   const log = mockPipeline([]);
   server.use(http.get("*/api/v1/c/vdtc/applications/board/:jobId", () => HttpResponse.json(board)));
@@ -131,6 +150,37 @@ describe("JobBoardPage", () => {
     });
     const shortlisted = screen.getByRole("region", { name: /Shortlisted/ });
     expect(await within(shortlisted).findByText("Candidate 1")).toBeInTheDocument();
+  });
+
+  it("cancels in-flight board fetches before it writes the optimistic move", async () => {
+    setup();
+    const order: string[] = [];
+    const cancelOriginal = QueryClient.prototype.cancelQueries;
+    const setOriginal = QueryClient.prototype.setQueryData;
+    const cancel = vi.spyOn(QueryClient.prototype, "cancelQueries").mockImplementation(function (
+      this: QueryClient,
+      ...args
+    ) {
+      order.push("cancel");
+      return cancelOriginal.apply(this, args);
+    });
+    const setData = vi.spyOn(QueryClient.prototype, "setQueryData").mockImplementation(function (
+      this: QueryClient,
+      ...args
+    ) {
+      order.push("write");
+      return setOriginal.apply(this, args as never);
+    });
+    const user = userEvent.setup();
+    const applied = await screen.findByRole("region", { name: /Applied/ });
+    await user.click(
+      within(applied).getByRole("button", { name: "Actions for VDTC-AUD-2026-0001" }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Move to Screening" }));
+    await waitFor(() => expect(order).toContain("write"));
+    expect(order.indexOf("cancel")).toBeLessThan(order.indexOf("write"));
+    cancel.mockRestore();
+    setData.mockRestore();
   });
 
   it("rolls the card back and says why when the server refuses the move", async () => {

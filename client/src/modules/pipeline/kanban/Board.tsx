@@ -26,7 +26,7 @@ import { holdsPermission, useCurrentCompany } from "@/shared/auth";
 import { Icon } from "@/shared/components/feedback";
 import { formatDate } from "@/shared/utils/format";
 import { KnockoutFlags } from "../components/bits";
-import { applyMove, canDrag, dropTarget, findCard, menuTargets } from "./boardModel";
+import { applyMove, canDrag, dropTarget, findCard, menuTargets, revertMove } from "./boardModel";
 
 interface BoardProps {
   company: string;
@@ -52,19 +52,27 @@ export function Board({ company, jobId, board, actions }: BoardProps) {
 
   const moveCard = async (cardId: string, toStage: string) => {
     const key = applicationKeys.board(company, jobId);
+    // A refetch landing after our optimistic write would paint the old column back over it.
+    await qc.cancelQueries({ queryKey: key });
     const before = qc.getQueryData<BoardPayload>(key);
     if (!before) return;
     const found = findCard(before, cardId);
     if (!found) return;
+    const fromStage = found.column.stage;
     const label = before.columns.find((c) => c.stage === toStage)?.label ?? toStage;
     qc.setQueryData<BoardPayload>(key, applyMove(before, cardId, toStage));
     try {
       await move.mutateAsync({ id: cardId, toStage });
       setAnnounce(`${found.card.number} moved to ${label}`);
     } catch (e) {
-      qc.setQueryData<BoardPayload>(key, before);
+      // Put back only this card: other moves still in flight keep their optimistic place.
+      qc.setQueryData<BoardPayload>(key, (current) =>
+        current ? revertMove(current, cardId, fromStage, toStage) : current,
+      );
       toastApiError(e, `${found.card.number} could not be moved to ${label}.`);
       setAnnounce(`${found.card.number} could not be moved`);
+    } finally {
+      void qc.invalidateQueries({ queryKey: key });
     }
   };
 
