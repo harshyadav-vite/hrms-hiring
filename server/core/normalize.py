@@ -27,8 +27,8 @@ def _ascii_domain(domain: str) -> str:
 
 
 def normalize_email(raw: str) -> str:
-    """NFKC, trim, lower-case, IDNA-encode the domain, drop ``+tag`` for every provider, drop dots in
-    the local part for Gmail (``googlemail.com`` becomes ``gmail.com``).
+    """NFKC, trim, lower-case, IDNA-encode the domain, drop ``+tag`` for every provider, drop
+    dots in the local part for Gmail (``googlemail.com`` becomes ``gmail.com``).
 
     Two spellings of one mailbox (full-width letters, ``a@bücher.de`` / ``a@xn--bcher-kva.de``) get
     one hash. Pure ASCII input comes out exactly as before."""
