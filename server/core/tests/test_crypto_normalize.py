@@ -7,6 +7,7 @@ from django.core.management import call_command
 from django.db import connection
 
 from core import crypto
+from core.crypto import keyed_hash
 from core.errors import ValidationFailed
 from core.masking import mask_email, mask_name, mask_phone
 from core.models import JobRun
@@ -148,3 +149,59 @@ def test_masked_forms_match_the_contract_examples():
     assert_masked_phone(mask_phone("+16502530000"))
     with pytest.raises(AssertionError):
         assert_masked_email("ravi@x.com")
+
+
+# --- NFKC and IDNA (U15 review L3) ---
+
+
+def _old_normalize_email(raw: str) -> str:
+    """The function as it was before NFKC/IDNA: ASCII input must still give identical results."""
+    value = (raw or "").strip().lower()
+    local, sep, domain = value.rpartition("@")
+    if not sep or not local or not domain:
+        return value
+    local = local.split("+", 1)[0]
+    if domain in {"gmail.com", "googlemail.com"}:
+        local = local.replace(".", "")
+        domain = "gmail.com"
+    return f"{local}@{domain}"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "ravi.kumar@gmail.com",
+        "  Ravi.Kumar+x@GoogleMail.com ",
+        "a+b@example.org",
+        "UPPER@Example.COM",
+        "x@sub.domain.co.in",
+        "x@xn--bcher-kva.de",  # already punycode: left alone
+        "not-an-email",
+        "@x.com",
+        "a@",
+        "",
+        "a.b-c_d@mail-server.example",
+    ],
+)
+def test_ascii_addresses_normalise_exactly_as_before(raw):
+    assert normalize_email(raw) == _old_normalize_email(raw)
+    assert email_hash(raw) == keyed_hash(_old_normalize_email(raw), purpose="email")
+
+
+def test_an_idn_domain_and_its_punycode_are_one_address():
+    assert normalize_email("a@bücher.de") == "a@xn--bcher-kva.de"
+    assert email_hash("a@bücher.de") == email_hash("a@xn--bcher-kva.de")
+    assert email_hash("a@BÜCHER.de") == email_hash("a@xn--bcher-kva.de")
+    assert email_hash("Ａ@bücher.de") == email_hash("a@xn--bcher-kva.de")  # full-width A (NFKC)
+
+
+def test_compatibility_forms_are_folded_before_hashing():
+    assert normalize_email("ｒａｖｉ@ｅｘａｍｐｌｅ.com") == "ravi@example.com"
+    assert email_hash("ℌavi@example.com") == email_hash("Havi@example.com")
+
+
+@pytest.mark.parametrize("bad", ["a@bü..cher.de", "a@" + "ü" * 70 + ".de", "a@.ü.de"])
+def test_an_invalid_idn_is_refused(bad):
+    with pytest.raises(ValidationFailed) as refused:
+        normalize_email(bad)
+    assert refused.value.code == "VALIDATION_ERROR"

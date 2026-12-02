@@ -78,3 +78,14 @@ class CandidateDevice(BaseModel):
     token_hash = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField()
     last_used_at = models.DateTimeField(null=True, blank=True)
+
+
+class UsedFormToken(BaseModel):
+    """A form token that has been spent on a submit (U15 review M1): one row per ``jti``, unique,
+    so a token can be used once. Bound to the job and to the verified email that used it.
+    pii: derived hash only."""
+
+    jti = models.CharField(max_length=64, unique=True)
+    job_id = models.UUIDField(db_index=True)
+    email_hash = models.CharField(max_length=64)
+    used_at = models.DateTimeField(auto_now_add=True)
