@@ -1,6 +1,12 @@
-"""Event labels of the application kernel."""
+"""Event labels of the applications app (CONTRACTS 4.8). Plain language, no internal keys."""
 
 LABELS: dict[str, str] = {
     "applications.application.submitted": "Application {number} submitted",
     "applications.application.stage_changed": "Moved to stage {stage}",
+    "applications.note.added": "Added an internal note",
+    "applications.tag.added": "Added the tag {tag}",
+    "applications.tag.removed": "Removed the tag {tag}",
+    "applications.application.bulk_moved": "Bulk move: {succeeded} done, {failed} failed",
+    "applications.application.bulk_rejected": "Bulk reject: {succeeded} done, {failed} failed",
+    "applications.application.bulk_tagged": "Bulk tag: {succeeded} done, {failed} failed",
 }

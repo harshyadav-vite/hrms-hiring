@@ -1,0 +1,470 @@
+"""Read side of the pipeline: applicant list, detail, answers, board (U16).
+
+Everything starts from ``visible_applications`` (CONTRACTS 5.3): HR admin, recruiter and
+technical admin see the company, a hiring manager their departments and named jobs, a panel member
+only applications with a live interview on a job they sit on. Another company's rows never appear.
+
+**Masking happens here, never in the client** (C12, AS-09):
+
+* contact (email, phone) is masked unless the viewer holds ``applications.contact.view`` *on that
+  job* (``job_permissions``: a role key never leaks onto a job seen only through the panel);
+* compensation answers (``Answer.sensitive``) are never in any payload; only the unmask service
+  decrypts them.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+
+import structlog
+from django.db.models import Count, Q, QuerySet
+
+from apps.applications.models import (
+    CUSTOM_PREFIX,
+    Answer,
+    Application,
+    ApplicationTag,
+    StageMove,
+    Tag,
+)
+from apps.applications.scoping import get_application_for, visible_applications
+from apps.jobs.scoping import job_permissions
+from core import registries
+from core.errors import Forbidden, NotFound
+from core.filters import (
+    DateRangeFilter,
+    EnumFilter,
+    Filter,
+    FilterSpec,
+    RelationFilter,
+    _bad,
+    _split,
+)
+from core.masking import mask_email, mask_phone
+
+log = structlog.get_logger("hrms.applications")
+
+CONTACT_KEY = "applications.contact.view"
+COMPENSATION_KEY = "applications.compensation.view"
+
+STAGE_LABELS: dict[str, str] = {
+    "applied": "Applied",
+    "screening": "Screening",
+    "shortlisted": "Shortlisted",
+    "interview": "Interview",
+    "documents": "Documents",
+    "offer": "Offer",
+    "hired": "Hired",
+    "rejected": "Rejected",
+    "withdrawn": "Withdrawn",
+    "offer_declined": "Offer declined",
+}
+# Stages a person can put an application into by hand or by dragging a card (H02).
+MANUAL_STAGES = ("applied", "screening", "shortlisted")
+LATER_STAGES = ("interview", "documents", "offer", "hired")
+CLOSED_BOARD_STAGES = ("rejected", "withdrawn", "offer_declined")
+
+
+# --- who may see what -----------------------------------------------------------------------
+
+
+class Viewer:
+    """The signed-in user for the length of one request: keys per job are worked out once."""
+
+    def __init__(self, ctx, *, mask_contact: bool = False) -> None:
+        self.ctx = ctx
+        # Action responses (move, reject, restore) never carry unmasked contact: opening the
+        # detail is what logs a contact view, so a response that did not log one stays masked.
+        self.mask_contact = mask_contact
+        self._keys: dict = {}
+        self._stage_names: dict[str, str] | None = None
+
+    def keys(self, job) -> frozenset[str]:
+        if job.pk not in self._keys:
+            self._keys[job.pk] = job_permissions(self.ctx, job)
+        return self._keys[job.pk]
+
+    def can(self, job, key: str) -> bool:
+        if key == CONTACT_KEY and self.mask_contact:
+            return False
+        return key in self.keys(job)
+
+    def stage_label(self, stage: str) -> str:
+        if stage in STAGE_LABELS:
+            return STAGE_LABELS[stage]
+        if stage.startswith(CUSTOM_PREFIX):
+            if self._stage_names is None:
+                from apps.stages.models import PipelineStage
+
+                self._stage_names = {
+                    f"{CUSTOM_PREFIX}{pk}": name
+                    for pk, name in PipelineStage.objects.filter(
+                        company_id=self.ctx.company.pk
+                    ).values_list("pk", "name")
+                }
+            return self._stage_names.get(stage, "Custom stage")
+        return stage.replace("_", " ").capitalize()
+
+
+def readable_applications(ctx) -> QuerySet[Application]:
+    """Applications the user may open: staff scope with ``applications.read`` plus, on jobs they sit
+    on the panel of, those with a live interview (``applications.read_panel``)."""
+    return visible_applications(ctx, need="applications.read") | visible_applications(
+        ctx, need="applications.read_panel"
+    )
+
+
+def get_readable(ctx, application_id) -> Application:
+    """One application the user may open (staff read, or panel read on a job they sit on)."""
+    try:
+        return get_application_for(ctx, application_id, need="applications.read")
+    except (Forbidden, NotFound):
+        return get_application_for(ctx, application_id, need="applications.read_panel")
+
+
+def with_related(qs: QuerySet[Application]) -> QuerySet[Application]:
+    return qs.select_related(
+        "job_post", "job_post__department", "candidate", "rejection_reason"
+    ).prefetch_related("application_tags__tag")
+
+
+# --- filters ---------------------------------------------------------------------------------
+
+
+@dataclasses.dataclass
+class KnockoutFilter(Filter):
+    """``?knockout=true`` keeps flagged applications, ``false`` the unflagged ones (F11)."""
+
+    def apply(self, qs, name, params):
+        raw = (params.get(name) or "").strip().lower()
+        if not raw:
+            return qs
+        if raw not in {"true", "false"}:
+            raise _bad(name, "Use true or false.")
+        flagged = ~Q(knockout_flags=[])
+        return qs.filter(flagged) if raw == "true" else qs.exclude(flagged)
+
+
+@dataclasses.dataclass
+class TagsFilter(Filter):
+    """``?tags=<id>,<id>``: applications carrying any of these tags."""
+
+    def apply(self, qs, name, params):
+        raw = params.get(name)
+        if not raw:
+            return qs
+        wanted = _uuids(name, raw)
+        return qs.filter(
+            pk__in=ApplicationTag.objects.filter(tag_id__in=wanted).values("application_id")
+        )
+
+
+def _uuids(name: str, raw: str):
+    import uuid
+
+    out = []
+    for part in _split(raw):
+        try:
+            out.append(uuid.UUID(part))
+        except ValueError:
+            raise _bad(name, "Pick values from the list.") from None
+    return out
+
+
+# Wire names equal the grid's column keys and the export's column keys.
+SORT = {
+    "number": "number",
+    "candidateName": "candidate__full_name",
+    "job": "job_post__title",
+    "department": "job_post__department__name",
+    "stage": "stage",
+    "applied": "submitted_at",
+}
+
+
+def filter_spec_for(ctx) -> FilterSpec:
+    """The grid's filters. The search also matches the stored email, but only for holders of
+    ``applications.contact.view`` (anyone else could read masked emails back by guessing)."""
+    search = ["number", "candidate__full_name"]
+    if ctx.has(CONTACT_KEY):
+        search.append("candidate__email")
+    return FilterSpec(
+        fields={
+            "job": RelationFilter("job_post_id"),
+            "stage": EnumFilter("stage"),
+            "department": RelationFilter("job_post__department_id"),
+            "applied": DateRangeFilter("submitted_at"),
+            "knockout": KnockoutFilter("knockout_flags"),
+            "tags": TagsFilter("pk"),
+        },
+        search=search,
+        sort=SORT,
+        default_sort="-applied,number",
+    )
+
+
+# --- payloads --------------------------------------------------------------------------------
+
+
+def _iso(value: dt.datetime | None) -> str | None:
+    return value.astimezone(dt.UTC).isoformat().replace("+00:00", "Z") if value else None
+
+
+def contact_for(application: Application, viewer: Viewer) -> dict:
+    """Email and phone as this viewer may see them."""
+    unmasked = viewer.can(application.job_post, CONTACT_KEY)
+    candidate = application.candidate
+    return {
+        "email": candidate.email if unmasked else mask_email(candidate.email),
+        "phone": (candidate.phone if unmasked else mask_phone(candidate.phone))
+        if candidate.phone
+        else "",
+        "contact_masked": not unmasked,
+    }
+
+
+def row_payload(application: Application, viewer: Viewer) -> dict:
+    """``ApplicationRow`` (grid, kanban card, export source). No notes, no compensation."""
+    job = application.job_post
+    keys = viewer.keys(job)
+    reason = application.rejection_reason
+    return {
+        "id": str(application.pk),
+        "number": application.number,
+        "candidate_name": application.candidate.full_name,
+        **contact_for(application, viewer),
+        "job_id": str(job.pk),
+        "job_title": job.title,
+        "department_id": str(job.department_id),
+        "department_name": job.department.name,
+        "stage": application.stage,
+        "stage_label": viewer.stage_label(application.stage),
+        "is_open": application.is_open,
+        "applied_at": _iso(application.submitted_at),
+        "knockout_flags": list(application.knockout_flags or []),
+        "tags": sorted(
+            (
+                {"id": str(at.tag_id), "name": at.tag.name}
+                for at in application.application_tags.all()
+            ),
+            key=lambda t: t["name"].lower(),
+        ),
+        "rejection_reason": {"id": str(reason.pk), "label": reason.label} if reason else None,
+        "can": {
+            "move": "applications.move" in keys,
+            "reject": "applications.reject" in keys,
+            "restore": "applications.restore" in keys,
+            "notes": "applications.notes" in keys,
+            "tags": "applications.tags" in keys,
+            "compensation": COMPENSATION_KEY in keys,
+        },
+        "updated_at": _iso(application.updated_at),
+    }
+
+
+def _resume_of(application: Application) -> dict | None:
+    row = (
+        Answer.objects.filter(application=application, question_id="qresume", sensitive=False)
+        .values_list("value", flat=True)
+        .first()
+    )
+    if isinstance(row, list) and row and isinstance(row[0], dict) and row[0].get("documentId"):
+        first = row[0]
+        return {
+            "document_id": str(first["documentId"]),
+            "filename": first.get("filename", ""),
+            "size_bytes": first.get("sizeBytes"),
+        }
+    return None
+
+
+def _rejection_note(application: Application) -> dict | None:
+    if application.stage != "rejected":
+        return None
+    move = (
+        StageMove.objects.filter(application=application, to_stage="rejected")
+        .select_related("actor")
+        .order_by("-created_at")
+        .first()
+    )
+    reason = application.rejection_reason
+    return {
+        "reason": reason.label if reason else "",
+        "comment": move.reason if move else "",
+        "at": _iso(move.created_at) if move else None,
+        "by": move.actor.full_name if move and move.actor else "",
+    }
+
+
+def compose_summary(application: Application, ctx) -> dict:
+    """Merge every provider's dict under ``summary.<name>`` (CONTRACTS 4.23). A provider that
+    fails is skipped and logged: one broken tab must not take the whole applicant down."""
+    summary: dict = {}
+    for name, fn in registries.applicant_summary_fields.items():
+        try:
+            summary[name] = fn(application, ctx)
+        except Exception:  # noqa: BLE001
+            log.error("applications.summary_provider_failed", provider=name, exc_info=True)
+    return summary
+
+
+def detail_payload(application: Application, viewer: Viewer) -> dict:
+    """``ApplicationDetail`` = the row plus the things the drawer shows."""
+    from apps.applications.kernel import candidate_label
+
+    has_sensitive = Answer.objects.filter(application=application, sensitive=True).exists()
+    previous = application.stage_before_rejection
+    return {
+        **row_payload(application, viewer),
+        "candidate_id": str(application.candidate_id),
+        "job_state": application.job_post.state,
+        "submitted_at": _iso(application.submitted_at),
+        "declaration_at": _iso(application.declaration_at),
+        "candidate_status": candidate_label(application.stage),
+        "stage_before_rejection": previous,
+        "stage_before_rejection_label": viewer.stage_label(previous) if previous else "",
+        "rejection": _rejection_note(application),
+        "resume": _resume_of(application),
+        "has_compensation_answers": has_sensitive,
+        "summary": compose_summary(application, viewer.ctx),
+        "created_at": _iso(application.created_at),
+    }
+
+
+def _mask_answer(question: dict | None, value, *, show_contact: bool):
+    if show_contact or question is None or not isinstance(value, str) or not value:
+        return value
+    system = question.get("system")
+    fmt = (question.get("validation") or {}).get("format")
+    if system == "phone":
+        return mask_phone(value)
+    if system == "email" or fmt == "email":
+        return mask_email(value)
+    return value
+
+
+def answers_payload(application: Application, viewer: Viewer) -> dict:
+    """The submitted form: schema + non-sensitive answers (contact answers masked per viewer).
+    Compensation answers are **not** here: their question ids are listed so the form can show
+    "Hidden", and the unmask endpoint is the only way to read them (C12)."""
+    schema = application.form_version.schema
+    questions = {
+        q["id"]: q for section in schema.get("sections", []) for q in section.get("items", [])
+    }
+    show_contact = viewer.can(application.job_post, CONTACT_KEY)
+    answers: dict = {}
+    sensitive_ids: list[str] = []
+    for row in Answer.objects.filter(application=application).order_by("question_id"):
+        if row.sensitive:
+            sensitive_ids.append(row.question_id)
+            continue
+        value = row.get_value(can_view_sensitive=False)
+        answers[row.question_id] = _mask_answer(
+            questions.get(row.question_id), value, show_contact=show_contact
+        )
+    return {
+        "form_version_id": str(application.form_version_id),
+        "schema": schema,
+        "answers": answers,
+        "sensitive_question_ids": sensitive_ids,
+        "can_unmask": viewer.can(application.job_post, COMPENSATION_KEY),
+    }
+
+
+def tag_options(ctx, *, search: str = "", limit: int = 25) -> list[dict]:
+    qs = Tag.objects.filter(company_id=ctx.company.pk)
+    if search.strip():
+        qs = qs.filter(name__icontains=search.strip()[:60])
+    rows = qs.annotate(uses=Count("application_tags")).order_by("name")[:limit]
+    return [{"id": str(t.pk), "name": t.name, "uses": t.uses} for t in rows]
+
+
+def job_options(ctx, *, search: str = "", limit: int = 25) -> list[dict]:
+    """Jobs the user may see applicants of (grid and board filters)."""
+    job_ids = readable_applications(ctx).values("job_post_id")
+    from apps.jobs.models import JobPost
+
+    qs = JobPost.objects.filter(company_id=ctx.company.pk, pk__in=job_ids)
+    if search.strip():
+        qs = qs.filter(title__icontains=search.strip()[:100])
+    return [
+        {"id": str(j.pk), "title": j.title, "state": j.state} for j in qs.order_by("title")[:limit]
+    ]
+
+
+def stage_options(ctx) -> list[dict]:
+    from apps.stages.models import PipelineStage
+
+    out = [{"value": k, "label": v} for k, v in STAGE_LABELS.items()]
+    customs = PipelineStage.objects.filter(company_id=ctx.company.pk, active=True)
+    insert_at = 3
+    for stage in customs.order_by("position", "name"):
+        out.insert(insert_at, {"value": f"{CUSTOM_PREFIX}{stage.pk}", "label": stage.name})
+        insert_at += 1
+    return out
+
+
+# --- the kanban board ------------------------------------------------------------------------
+
+BOARD_CARD_LIMIT = 100
+
+
+def board_payload(ctx, job, viewer: Viewer) -> dict:
+    """Columns for one job: the movable group (applied, screening, shortlisted, custom sub-stages),
+    then read-only interview..hired, plus counts of closed applications (H02)."""
+    from apps.stages.models import PipelineStage
+
+    base = readable_applications(ctx).filter(job_post=job)
+    counts = dict(base.values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
+    customs = list(
+        PipelineStage.objects.filter(company_id=ctx.company.pk, active=True).order_by(
+            "position", "name"
+        )
+    )
+    spec: list[tuple[str, str, bool]] = [(s, STAGE_LABELS[s], True) for s in MANUAL_STAGES[:1]]
+    spec += [("screening", STAGE_LABELS["screening"], True)]
+    spec += [("shortlisted", STAGE_LABELS["shortlisted"], True)]
+    spec += [(f"{CUSTOM_PREFIX}{c.pk}", c.name, True) for c in customs]
+    spec += [(s, STAGE_LABELS[s], False) for s in LATER_STAGES]
+    columns = []
+    for stage, label, movable in spec:
+        cards = with_related(base.filter(stage=stage)).order_by("-submitted_at", "number")[
+            :BOARD_CARD_LIMIT
+        ]
+        count = counts.get(stage, 0)
+        columns.append(
+            {
+                "stage": stage,
+                "label": label,
+                "movable": movable,
+                "count": count,
+                "has_more": count > BOARD_CARD_LIMIT,
+                "cards": [row_payload(a, viewer) for a in cards],
+            }
+        )
+    return {
+        "job": {"id": str(job.pk), "title": job.title, "state": job.state},
+        "columns": columns,
+        "closed": [
+            {"stage": s, "label": STAGE_LABELS[s], "count": counts.get(s, 0)}
+            for s in CLOSED_BOARD_STAGES
+        ],
+    }
+
+
+__all__ = [
+    "COMPENSATION_KEY",
+    "CONTACT_KEY",
+    "MANUAL_STAGES",
+    "STAGE_LABELS",
+    "Viewer",
+    "answers_payload",
+    "board_payload",
+    "detail_payload",
+    "get_readable",
+    "filter_spec_for",
+    "readable_applications",
+    "row_payload",
+    "with_related",
+]
