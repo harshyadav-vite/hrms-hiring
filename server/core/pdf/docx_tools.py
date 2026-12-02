@@ -15,6 +15,7 @@ not turn the PDF pipeline into a way to read files, call internal URLs or run ma
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 import unicodedata
 import zipfile
@@ -36,11 +37,12 @@ MAX_PART_BYTES = 20 * 1024 * 1024  # one XML part
 MAX_RATIO = 200  # per entry: uncompressed / compressed; above this and over 1 MB is a zip bomb
 MAX_VALUE_CHARS = 500
 
-W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+MAX_PARTS_PER_RELS = 5000
+
 REL = "http://schemas.openxmlformats.org/package/2006/relationships"
-_P, _T, _DEL_T = f"{{{W}}}p", f"{{{W}}}t", f"{{{W}}}delText"
-_TAB, _BR, _CR, _NBH = f"{{{W}}}tab", f"{{{W}}}br", f"{{{W}}}cr", f"{{{W}}}noBreakHyphen"
-_INSTR, _FLDSIMPLE = f"{{{W}}}instrText", f"{{{W}}}fldSimple"
+CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
+MAIN_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+OFFICE_DOC_REL = "/officedocument"
 
 # Relationship types that must never appear, whatever their target.
 _BAD_REL_TYPES = (
@@ -56,23 +58,133 @@ _BAD_REL_TYPES = (
     "/externallink",
     "/activex",
 )
-# Package member names that betray macros, embedded objects or ActiveX.
 _BAD_NAME = re.compile(
     r"(^|/)(vbaProject\.bin|vbaData\.xml|vbaProjectSignature\.bin)$"
     r"|(^|/)(embeddings|activeX|externalLinks)/"
     r"|oleObject[^/]*$",
     re.IGNORECASE,
 )
-# Field codes that fetch, link or run something.
+
+# Extensions a part of a letter may have; everything else is refused. ``.bin`` is accepted only
+# for printer settings, ``.odttf`` only for obfuscated fonts (checked with the content type).
+_ALLOWED_EXT = frozenset(
+    {
+        ".xml",
+        ".rels",
+        ".vml",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".jpe",
+        ".gif",
+        ".bmp",
+        ".dib",
+        ".tif",
+        ".tiff",
+        ".emf",
+        ".wmf",
+        ".bin",
+        ".odttf",
+        ".psmdcp",
+    }
+)
+_BLOCKED_CT = re.compile(
+    r"macroenabled|vbaproject|oleobject|activex|\.ole|package$|vnd\.ms-office\.vba|html|svg"
+    r"|javascript|x-msdownload|executable",
+    re.IGNORECASE,
+)
+_CT_PREFIXES = (
+    "application/vnd.openxmlformats-officedocument.",
+    "application/vnd.openxmlformats-package.",
+    "application/vnd.ms-word.",
+    "application/vnd.ms-office.drawingml.",
+    "application/vnd.ms-office.chartstyle",
+    "application/vnd.ms-office.chartcolorstyle",
+    "image/png",
+    "image/jpeg",
+    "image/pjpeg",
+    "image/gif",
+    "image/bmp",
+    "image/x-ms-bmp",
+    "image/tiff",
+    "image/x-emf",
+    "image/x-wmf",
+    "image/x-png",
+)
+_XML_EXT = (".xml", ".rels", ".psmdcp", ".vml")
+_URL_IN_VALUE = re.compile(
+    r"(?i)\b(?:https?|ftp|ftps|file|smb|gopher|ldap|jar|sftp)://[^\s\"']+|\\\\\\\\[^\s]+"
+)
+_SCHEMA_HOSTS = (
+    "schemas.openxmlformats.org",
+    "schemas.microsoft.com",
+    "purl.org",
+    "www.w3.org",
+    "www.microsoft.com",
+    "www.openxmlformats.org",
+    "ns.adobe.com",
+    "docs.oasis-open.org",
+)
+
+# Field codes a letter may use; any other field is refused (INCLUDETEXT, INCLUDEPICTURE, INCLUDE,
+# EMBED, LINK, DDE, IMPORT, DATABASE, RD, PRINT, ... all fetch, run or send something). The code
+# is the first word of the field, read as Word reads it: the text of every instruction run of the
+# field joined with nothing between them, so a keyword split across runs is still seen whole.
+_SAFE_FIELDS = frozenset(
+    {
+        "=",
+        "PAGE",
+        "NUMPAGES",
+        "NUMWORDS",
+        "NUMCHARS",
+        "SECTION",
+        "SECTIONPAGES",
+        "DATE",
+        "TIME",
+        "CREATEDATE",
+        "SAVEDATE",
+        "PRINTDATE",
+        "EDITTIME",
+        "FILENAME",
+        "AUTHOR",
+        "TITLE",
+        "SUBJECT",
+        "KEYWORDS",
+        "COMMENTS",
+        "DOCPROPERTY",
+        "REF",
+        "PAGEREF",
+        "NOTEREF",
+        "STYLEREF",
+        "SEQ",
+        "TOC",
+        "TC",
+        "XE",
+        "INDEX",
+        "LISTNUM",
+        "SYMBOL",
+        "QUOTE",
+        "SET",
+        "IF",
+        "COMPARE",
+        "ADVANCE",
+        "EQ",
+        "FORMTEXT",
+        "FORMCHECKBOX",
+        "FORMDROPDOWN",
+    }
+)
 _BAD_FIELD = re.compile(
-    r"\b(INCLUDETEXT|INCLUDEPICTURE|LINK|DDE|DDEAUTO|IMPORT|DATABASE|MACROBUTTON|AUTOTEXT"
-    r"|AUTOTEXTLIST|GOTOBUTTON|HYPERLINK)\b",
+    r"(?:INCLUDETEXT|INCLUDEPICTURE|INCLUDE|EMBED|LINK|DDE|DDEAUTO|IMPORT|DATABASE|MACROBUTTON"
+    r"|AUTOTEXT|AUTOTEXTLIST|GOTOBUTTON|HYPERLINK|ADDIN|ASK|FILLIN|RD|PRINT|NEXT|NEXTIF|SKIPIF"
+    r"|MERGEFIELD|ADDRESSBLOCK|GREETINGLINE|CITATION|BIBLIOGRAPHY)\b",
     re.IGNORECASE,
 )
 # Elements that embed objects or foreign content.
-_BAD_ELEMENTS = frozenset({"OLEObject", "control", "altChunk", "subDoc", "movie"})
-_DTD = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
-_REQUIRED = ("[Content_Types].xml", "word/document.xml")
+_BAD_ELEMENTS = frozenset(
+    {"OLEObject", "control", "altChunk", "subDoc", "movie", "externalData", "attachedTemplate"}
+)
+_DTD = re.compile(r"<!\s*(DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)", re.IGNORECASE)
 
 
 def _unsafe(detail: str) -> ValidationFailed:
@@ -89,8 +201,56 @@ def _parser() -> etree.XMLParser:
     )
 
 
+def _ext(name: str) -> str:
+    """The extension with its dot, lower-case; ``.rels`` for ``_rels/.rels``."""
+    base = posixpath.basename(name.lower())
+    return base if base.count(".") == 1 and base.startswith(".") else posixpath.splitext(base)[1]
+
+
+def _ln(element) -> str:
+    """The local name of an element or attribute (namespace stripped); '' for comments."""
+    tag = element.tag if hasattr(element, "tag") else element
+    return etree.QName(tag).localname if isinstance(tag, str) else ""
+
+
+def _parse_xml(data: bytes, name: str):
+    """Decode (UTF-8 only) and parse one XML part; refuse DTDs, entities and other encodings."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff") or data[:4] in (
+        b"\xff\xfe\x00\x00",
+        b"\x00\x00\xfe\xff",
+    ):
+        raise _unsafe("The document contains a part that is not UTF-8 text.")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _unsafe("The document contains a part that is not UTF-8 text.") from None
+    if "\x00" in text or _DTD.search(text):
+        raise _unsafe("The document contains entity declarations, which are not allowed.")
+    try:
+        tree = etree.parse(io.BytesIO(data), _parser())
+    except etree.XMLSyntaxError:
+        raise _unsafe("The document contains a damaged part.") from None
+    info = tree.docinfo
+    if info.doctype or info.internalDTD is not None or info.externalDTD is not None:
+        raise _unsafe("The document contains entity declarations, which are not allowed.")
+    if (info.encoding or "UTF-8").upper().replace("_", "-") not in {
+        "UTF-8",
+        "UTF8",
+        "ASCII",
+        "US-ASCII",
+    }:
+        raise _unsafe("The document contains a part that is not UTF-8 text.")
+    return tree.getroot()
+
+
 class _Package:
-    """A bounded, read-only view of a .docx zip: every read is size-capped (header sizes lie)."""
+    """A bounded, read-only view of a .docx zip, checked as a whole before anything reads it.
+
+    Every member must have a known extension and a content type from ``[Content_Types].xml`` that is
+    a Word-document type; the main part must be ``word/document.xml`` (found through the package
+    relationships); every other part must be reachable through some relationship (a part nothing
+    points at is a decoy). Reads are size-capped whatever the zip headers claim.
+    """
 
     def __init__(self, data: bytes) -> None:
         if not data:
@@ -103,18 +263,20 @@ class _Package:
             self.zip = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile:
             raise _unsafe("This is not a valid Word (.docx) file.") from None
-        infos = self.zip.infolist()
-        if len(infos) > MAX_ENTRIES:
+        infos = [i for i in self.zip.infolist() if not i.filename.endswith("/")]
+        if len(self.zip.infolist()) > MAX_ENTRIES:
             raise _unsafe("The document has too many parts to be a normal letter.")
         total = 0
-        names: set[str] = set()
+        names: dict[str, str] = {}  # lower-case name -> real name
         for info in infos:
             name = info.filename
             if name.startswith(("/", "\\")) or ".." in name.replace("\\", "/").split("/"):
                 raise _unsafe("The document contains a part with an unsafe name.")
-            if name in names:
+            if "\\" in name or "\x00" in name:
+                raise _unsafe("The document contains a part with an unsafe name.")
+            if name.lower() in names:
                 raise _unsafe("The document contains duplicate parts.")
-            names.add(name)
+            names[name.lower()] = name
             if info.flag_bits & 0x1:
                 raise _unsafe("Password-protected documents are not accepted.")
             total += info.file_size
@@ -122,10 +284,16 @@ class _Package:
                 raise _unsafe("The document expands to far more than a normal letter.")
             if info.file_size > 1024 * 1024 and info.compress_size * MAX_RATIO < info.file_size:
                 raise _unsafe("The document looks like a decompression bomb.")
-        self.names = names
+        self.lower = names
+        self.names = set(names.values())
         self.budget = MAX_UNCOMPRESSED_BYTES
-        if any(needed not in names for needed in _REQUIRED):
+        if "[content_types].xml" not in names:
             raise _unsafe("This is not a valid Word (.docx) file.")
+        self.types = self._content_types()
+        self._check_parts()
+        self._check_structure()
+
+    # -- reading ---------------------------------------------------------------
 
     def read(self, name: str, limit: int | None = None) -> bytes:
         """Read one member: never more than ``limit`` bytes, nor more than what is left of the
@@ -141,87 +309,245 @@ class _Package:
         self.budget -= len(data)
         return data
 
+    def xml(self, name: str):
+        return _parse_xml(self.read(name), name)
+
+    # -- content types and allow-lists ----------------------------------------
+
+    def _content_types(self) -> dict[str, str]:
+        root = self.xml(self.lower["[content_types].xml"])
+        defaults: dict[str, str] = {}
+        overrides: dict[str, str] = {}
+        for item in root:
+            kind = _ln(item)
+            if kind == "Default":
+                defaults[(item.get("Extension") or "").lower().lstrip(".")] = (
+                    item.get("ContentType") or ""
+                )
+            elif kind == "Override":
+                overrides[(item.get("PartName") or "").lstrip("/").lower()] = (
+                    item.get("ContentType") or ""
+                )
+        types: dict[str, str] = {}
+        for lower, name in self.lower.items():
+            if lower == "[content_types].xml":
+                continue
+            ext = _ext(lower).lstrip(".")
+            ctype = overrides.get(lower) or defaults.get(ext)
+            if not ctype:
+                raise _unsafe(f"The document has a part with no known type ({name}).")
+            types[name] = ctype
+        return types
+
+    def _check_parts(self) -> None:
+        for name, ctype in self.types.items():
+            ext = _ext(name)
+            lowered = ctype.lower()
+            if _BLOCKED_CT.search(lowered):
+                raise _unsafe(
+                    "The document contains a macro, an embedded object or active content."
+                )
+            if _BAD_NAME.search(name):
+                raise _unsafe(
+                    "The document contains a macro or an embedded object, which is not allowed."
+                )
+            if ext not in _ALLOWED_EXT:
+                raise _unsafe(f"The document has a part of an unexpected kind ({name}).")
+            known = lowered.startswith(_CT_PREFIXES) or lowered in ("application/xml", "text/xml")
+            if not known:
+                raise _unsafe(f"The document has a part of an unknown type ({name}).")
+            if ext == ".bin" and not lowered.endswith("printersettings"):
+                raise _unsafe(f"The document has a part of an unexpected kind ({name}).")
+            if ext == ".odttf" and not lowered.endswith("obfuscatedfont"):
+                raise _unsafe(f"The document has a part of an unexpected kind ({name}).")
+
+    def is_xml(self, name: str) -> bool:
+        return name.lower().endswith(_XML_EXT) or self.types.get(name, "").lower().endswith("+xml")
+
+    # -- structure: main part and relationships --------------------------------
+
+    def _rels(self) -> dict[str, list[tuple[str, str, str]]]:
+        """{source part ('' = package): [(type, target part, mode)]} from every .rels member."""
+        out: dict[str, list[tuple[str, str, str]]] = {}
+        for name in sorted(self.names):
+            if not name.lower().endswith(".rels"):
+                continue
+            folder, base = posixpath.split(name)
+            if posixpath.basename(folder) != "_rels" or not base.lower().endswith(".rels"):
+                raise _unsafe("The document has a relationships part in the wrong place.")
+            owner_dir = posixpath.dirname(folder)
+            source = posixpath.join(owner_dir, base[: -len(".rels")]) if base != ".rels" else ""
+            if source and source.lower() not in self.lower:
+                raise _unsafe("The document has relationships for a part that is not there.")
+            items = []
+            for rel in self.xml(name).iter(f"{{{REL}}}Relationship"):
+                mode = (rel.get("TargetMode") or "").strip().lower()
+                rtype = (rel.get("Type") or "").lower()
+                target = rel.get("Target") or ""
+                if mode == "external":
+                    raise _unsafe(
+                        "The document links to something outside itself (a web address, file or "
+                        "template). Remove the link and upload it again."
+                    )
+                if any(rtype.endswith(bad) for bad in _BAD_REL_TYPES):
+                    raise _unsafe(
+                        "The document contains an embedded object, macro or linked content, "
+                        "which is not allowed."
+                    )
+                if target.startswith("/"):
+                    resolved = target.lstrip("/")
+                else:
+                    resolved = posixpath.normpath(posixpath.join(owner_dir, target))
+                items.append((rtype, resolved, mode))
+                if len(items) > MAX_PARTS_PER_RELS:
+                    raise _unsafe("The document has too many relationships.")
+            out[source] = items
+        return out
+
+    def _check_structure(self) -> None:
+        rels = self._rels()
+        root_rels = rels.get("", [])
+        mains = [t for rtype, t, _m in root_rels if rtype.endswith(OFFICE_DOC_REL)]
+        if len(mains) != 1 or mains[0].lower() != "word/document.xml":
+            raise _unsafe(
+                "This is not a valid Word (.docx) file (its main part is not word/document.xml)."
+            )
+        main_name = self.lower.get("word/document.xml")
+        if main_name is None or self.types.get(main_name, "").lower() != MAIN_CT:
+            raise _unsafe(
+                "This is not a valid Word (.docx) file (its main part is not a document)."
+            )
+        referenced = {t.lower() for items in rels.values() for _r, t, _m in items}
+        for name in self.names:
+            lowered = name.lower()
+            if lowered == "[content_types].xml" or lowered.endswith(".rels"):
+                continue
+            if lowered not in referenced:
+                raise _unsafe(f"The document contains a part nothing refers to ({name}).")
+        self.main = main_name
+        self.rels = rels
+
     def xml_names(self) -> list[str]:
-        return sorted(n for n in self.names if n.endswith((".xml", ".rels", ".vml")))
+        return sorted(n for n in self.names if self.is_xml(n) and not n.lower().endswith(".rels"))
 
     def close(self) -> None:
         self.zip.close()
 
 
-def _check_rels(data: bytes) -> None:
-    try:
-        root = etree.fromstring(data, _parser())
-    except etree.XMLSyntaxError:
-        raise _unsafe("The document contains a damaged relationships part.") from None
-    for rel in root.iter(f"{{{REL}}}Relationship"):
-        mode = (rel.get("TargetMode") or "").strip().lower()
-        rtype = (rel.get("Type") or "").lower()
-        if mode == "external":
-            raise _unsafe(
-                "The document links to something outside itself (a web address, file or "
-                "template). Remove the link and upload it again."
-            )
-        if any(rtype.endswith(bad) for bad in _BAD_REL_TYPES):
-            raise _unsafe(
-                "The document contains an embedded object, macro or linked content, "
-                "which is not allowed."
-            )
+# --- scanning one XML part ----------------------------------------------------------------------
 
 
-def _check_part_xml(data: bytes, name: str) -> None:
-    if _DTD.search(data):
-        raise _unsafe("The document contains entity declarations, which are not allowed.")
-    try:
-        root = etree.fromstring(data, _parser())
-    except etree.XMLSyntaxError:
-        if name.endswith(".vml"):  # legacy drawings are not always well formed
-            return
-        raise _unsafe("The document contains a damaged part.") from None
+def _check_field(buffer: str) -> None:
+    code = buffer.strip()
+    if not code:
+        return
+    first = re.match(r"(?:\\\*\s*)?([A-Za-z]+|=)", code)
+    word = first.group(1).upper() if first else ""
+    if word not in _SAFE_FIELDS or _BAD_FIELD.search(code):
+        raise _unsafe(
+            "The document contains a field that fetches, includes or runs other content "
+            "(for example INCLUDETEXT, INCLUDEPICTURE, LINK or EMBED). Remove it and upload again."
+        )
+
+
+def _check_fields(root) -> None:
+    """Read fields as Word does: between ``begin`` and ``end`` the instruction text of all runs is
+    joined with nothing between them (nested fields are separate), so a keyword split across runs
+    is seen whole."""
+    stack: list[list[str]] = []
     for element in root.iter():
-        tag = element.tag
-        if isinstance(tag, str) and etree.QName(tag).localname in _BAD_ELEMENTS:
+        kind = _ln(element)
+        if kind == "fldChar":
+            mark = next((v for k, v in element.attrib.items() if _ln(k) == "fldCharType"), "")
+            if mark == "begin":
+                stack.append([])
+            elif mark == "end" and stack:
+                _check_field("".join(stack.pop()))
+        elif kind == "instrText":
+            if stack:
+                stack[-1].append(element.text or "")
+            else:
+                _check_field(element.text or "")
+        elif kind == "fldSimple":
+            _check_field(next((v for k, v in element.attrib.items() if _ln(k) == "instr"), ""))
+    for left in stack:
+        _check_field("".join(left))
+
+
+def _url_allowed(url: str) -> bool:
+    host = re.sub(r"^[a-z]+://", "", url, flags=re.IGNORECASE).split("/")[0].lower()
+    return url.lower().startswith(("http://", "https://")) and host in _SCHEMA_HOSTS
+
+
+def _check_part_xml(root) -> None:
+    for element in root.iter():
+        if not isinstance(element.tag, str):
+            continue
+        if _ln(element) in _BAD_ELEMENTS:
             raise _unsafe(
                 "The document contains an embedded object or linked content, which is not allowed."
             )
-    # Field codes can be split across runs, so test the joined text.
-    instructions = [(e.text or "") for e in root.iter(_INSTR)]
-    instructions += [e.get(f"{{{W}}}instr", "") for e in root.iter(_FLDSIMPLE)]
-    if instructions and _BAD_FIELD.search(" ".join(instructions)):
-        raise _unsafe(
-            "The document contains a field that fetches or runs other content "
-            "(for example INCLUDETEXT, INCLUDEPICTURE or LINK). Remove it and upload again."
-        )
+        for value in element.attrib.values():
+            for match in _URL_IN_VALUE.finditer(value):
+                if not _url_allowed(match.group(0)):
+                    raise _unsafe(
+                        "The document refers to something outside itself (a web address or "
+                        "file). Remove it and upload it again."
+                    )
+    _check_fields(root)
 
 
 def check_docx_safe(docx: bytes) -> None:
     """Refuse a document that could make the converter fetch or run something (SSRF, macros).
 
     Raises ``ValidationFailed(code="DOCX_UNSAFE")`` for: a damaged or oversized archive (caps on
-    size, entry count and expansion ratio), external relationships, macros (``vbaProject``), OLE
-    and ActiveX objects, ``INCLUDETEXT`` / ``INCLUDEPICTURE`` / ``LINK`` style fields,
-    ``altChunk``, and DOCTYPE or ENTITY declarations in any XML part.
+    size, entry count and expansion ratio); a package that is not a plain Word document (unknown
+    extensions or content types, a main part other than ``word/document.xml``, parts nothing refers
+    to); external relationships and macro, OLE, ActiveX and linked-content relationships; URLs or
+    UNC paths in any attribute; fields other than a short allow-list (INCLUDETEXT, INCLUDEPICTURE,
+    INCLUDE, EMBED, LINK ... are refused, however the keyword is split across runs); and DOCTYPE,
+    ENTITY or non-UTF-8 XML in any part. Every XML part is inspected, whatever its name.
     """
     package = _Package(docx)
     try:
-        for name in package.names:
-            if _BAD_NAME.search(name):
-                raise _unsafe(
-                    "The document contains a macro or an embedded object, which is not allowed."
-                )
-        content_types = package.read("[Content_Types].xml")
-        if re.search(rb"macroEnabled|vbaProject|oleObject|activeX", content_types, re.IGNORECASE):
-            raise _unsafe("The document is macro-enabled or has embedded objects.")
         for name in package.xml_names():
-            data = package.read(name)
-            if name.endswith(".rels"):
-                _check_rels(data)
-            else:
-                _check_part_xml(data, name)
+            if name.lower().endswith(".vml"):
+                _check_vml(package.read(name))
+                continue
+            _check_part_xml(package.xml(name))
     finally:
         package.close()
 
 
-# --- text ---------------------------------------------------------------------------------------
+def _check_vml(data: bytes) -> None:
+    """Legacy drawings are not always well-formed XML: scan them as text instead."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _unsafe("The document contains a part that is not UTF-8 text.") from None
+    if _DTD.search(text) or re.search(r"OLEObject|INCLUDE|<[a-z]+:control", text, re.IGNORECASE):
+        raise _unsafe("The document contains an embedded object or linked content.")
+    for match in _URL_IN_VALUE.finditer(text):
+        if not _url_allowed(match.group(0)):
+            raise _unsafe(
+                "The document refers to something outside itself (a web address or file)."
+            )
+
+
+# --- text -----------------------------------------------------------------------------------------
+
+
+def _sym_text(element) -> str:
+    raw = next((v for k, v in element.attrib.items() if _ln(k) == "char"), "")
+    try:
+        code = int(raw, 16)
+    except ValueError:
+        return ""
+    # Symbol-font characters live at U+F0xx: show both the private-use form and the plain one.
+    out = chr(code)
+    if 0xF020 <= code <= 0xF0FF:
+        out += chr(code - 0xF000)
+    return out
 
 
 def _paragraph_text(paragraph) -> str:
@@ -229,50 +555,76 @@ def _paragraph_text(paragraph) -> str:
 
     def walk(element) -> None:
         for child in element:
-            tag = child.tag
-            if tag == _P:  # a paragraph inside a text box: it is visited as its own paragraph
+            kind = _ln(child)
+            if not kind:
                 continue
-            if tag in (_T, _DEL_T):
+            if kind == "p":  # a paragraph inside a text box: visited as its own paragraph
+                continue
+            if kind in ("t", "delText", "instrText"):
                 out.append(child.text or "")
-            elif tag == _TAB:
+            elif kind == "sym":
+                out.append(_sym_text(child))
+            elif kind in ("tab", "br", "cr"):
                 out.append(" ")
-            elif tag in (_BR, _CR):
-                out.append(" ")
-            elif tag == _NBH:
+            elif kind == "noBreakHyphen":
                 out.append("-")
-            elif isinstance(tag, str):
+            elif kind == "textpath":  # WordArt
+                out.append(next((v for k, v in child.attrib.items() if _ln(k) == "string"), ""))
+                walk(child)
+            else:
                 walk(child)
 
     walk(paragraph)
     return "".join(out)
 
 
-_TEXT_PARTS = re.compile(r"^word/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$")
+def _tidy(text: str) -> str:
+    return re.sub(r"[  ]+", " ", text).strip()
+
+
+def _loose_text(root) -> list[str]:
+    """Text that is not inside any paragraph (chart values, properties, custom XML) and the
+    WordArt strings found anywhere."""
+    out: list[str] = []
+
+    def walk(element, in_p: bool) -> None:
+        for child in element:
+            kind = _ln(child)
+            if not kind:
+                continue
+            here = in_p or kind == "p"
+            if kind == "textpath":
+                out.append(next((v for k, v in child.attrib.items() if _ln(k) == "string"), ""))
+            if not here and (child.text or "").strip() and len(child) == 0:
+                out.append(child.text or "")
+            walk(child, here)
+
+    walk(root, False)
+    return out
 
 
 def docx_text(docx: bytes) -> list[str]:
-    """The text of the document, one string per non-blank paragraph: body, tables, text boxes,
-    headers, footers, footnotes and endnotes. Deleted (tracked) text is included on purpose, so a
-    hidden deletion cannot smuggle words past a check."""
+    """The text of the document, one string per non-blank paragraph, from every XML part of the
+    package whatever its name: body, tables, text boxes (Word and DrawingML), headers, footers,
+    footnotes, endnotes, comments, charts and diagrams. Deleted (tracked) text, field
+    instructions, symbol characters (``w:sym``) and WordArt strings are included on purpose, so
+    none of them can carry words past a check. The main document comes first."""
     package = _Package(docx)
     lines: list[str] = []
     try:
-        names = sorted(
-            (n for n in package.names if _TEXT_PARTS.match(n)),
-            key=lambda n: (n != "word/document.xml", n),
-        )
+        names = package.xml_names()
+        names.sort(key=lambda n: (n != package.main, n))
         for name in names:
-            data = package.read(name)
-            if _DTD.search(data):
-                raise _unsafe("The document contains entity declarations, which are not allowed.")
-            try:
-                root = etree.fromstring(data, _parser())
-            except etree.XMLSyntaxError:
-                raise _unsafe("The document contains a damaged part.") from None
-            for paragraph in root.iter(_P):
-                text = re.sub(r"[  ]+", " ", _paragraph_text(paragraph)).strip()
-                if text:
-                    lines.append(text)
+            root = package.xml(name)
+            for paragraph in root.iter():
+                if _ln(paragraph) == "p":
+                    text = _tidy(_paragraph_text(paragraph))
+                    if text:
+                        lines.append(text)
+            # Chart values and diagram text sit outside paragraphs; properties and custom XML do
+            # not print, so they stay out of the visible text.
+            if "drawingml" in package.types.get(name, "").lower():
+                lines.extend(t for t in (_tidy(x) for x in _loose_text(root)) if t)
     finally:
         package.close()
     return lines
