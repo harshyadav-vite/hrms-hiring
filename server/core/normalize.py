@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import phonenumbers
 
 from core.crypto import keyed_hash
@@ -10,13 +12,31 @@ from core.errors import ValidationFailed
 GMAIL_DOMAINS = {"gmail.com", "googlemail.com"}
 
 
+def _ascii_domain(domain: str) -> str:
+    """The domain as IDNA ASCII (``bücher.de`` -> ``xn--bcher-kva.de``). A plain ASCII domain is
+    returned untouched, so every hash made before this existed stays valid. A domain that cannot be
+    encoded (empty label, label over 63 characters, forbidden characters) is refused."""
+    if domain.isascii():
+        return domain
+    try:
+        return domain.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise ValidationFailed(
+            "Enter a valid email address.", field_errors={"email": ["Enter a valid email address."]}
+        ) from None
+
+
 def normalize_email(raw: str) -> str:
-    """Trim, lower-case, drop ``+tag`` for every provider, drop dots in the local part for Gmail
-    (``googlemail.com`` becomes ``gmail.com``)."""
-    value = (raw or "").strip().lower()
+    """NFKC, trim, lower-case, IDNA-encode the domain, drop ``+tag`` for every provider, drop dots in
+    the local part for Gmail (``googlemail.com`` becomes ``gmail.com``).
+
+    Two spellings of one mailbox (full-width letters, ``a@bücher.de`` / ``a@xn--bcher-kva.de``) get
+    one hash. Pure ASCII input comes out exactly as before."""
+    value = unicodedata.normalize("NFKC", (raw or "").strip()).lower()
     local, sep, domain = value.rpartition("@")
     if not sep or not local or not domain:
         return value
+    domain = _ascii_domain(domain)
     local = local.split("+", 1)[0]
     if domain in GMAIL_DOMAINS:
         local = local.replace(".", "")
