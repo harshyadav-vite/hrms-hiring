@@ -53,20 +53,15 @@ def job_in(company, author):
 
 
 @pytest.fixture(autouse=True)
-def _kernel_providers_only():
-    """Other apps register readiness providers (test set, checklist, offer template) and clone
-    hooks. These tests are about the state machine, so they run with only the panel provider and
-    no clone hooks; each test that needs more registers its own."""
-    saved_ready = dict(registries.job_readiness._items)
-    saved_hooks = dict(registries.job_clone_hooks._items)
-    registries.job_readiness._items.clear()
-    registries.job_readiness._items.update({k: v for k, v in saved_ready.items() if k == "jobs"})
+def _no_clone_hooks_from_other_apps():
+    """Other apps register clone hooks (test set, offer template, form, checklist). These tests
+    are about the state machine, so they start with none; each test registers its own. (The
+    readiness providers are scoped the same way by this folder's conftest.)"""
+    saved = dict(registries.job_clone_hooks._items)
     registries.job_clone_hooks._items.clear()
     yield
-    registries.job_readiness._items.clear()
-    registries.job_readiness._items.update(saved_ready)
     registries.job_clone_hooks._items.clear()
-    registries.job_clone_hooks._items.update(saved_hooks)
+    registries.job_clone_hooks._items.update(saved)
 
 
 @pytest.fixture
