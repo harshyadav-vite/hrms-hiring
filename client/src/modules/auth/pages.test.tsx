@@ -4,12 +4,16 @@ import { http, HttpResponse } from "msw";
 import { getQueryClient } from "@/app/queryClient";
 import { registry } from "@/app/registry";
 import { useAuthStore } from "@/shared/auth/authStore";
-import { makeMe } from "@/test/fixtures";
+import { makeCompany, makeMe } from "@/test/fixtures";
 import { problem, sessionHandlers } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
 
 const GOOD = "correct horse battery";
+
+// Landing tests use someone with no screen keys: with a key, "/" opens the first screen they may
+// use (AS-26) instead of the welcome page these tests look for.
+const noScreenKeysMe = () => makeMe({ companies: [makeCompany({ permissions: [] })] });
 
 // Deterministic under load: compile every lazily imported page once, up front, so no test waits on a
 // cold dynamic import; the longer per-file timeout is only a backstop.
@@ -78,7 +82,7 @@ describe("login page", () => {
 
   it("signs in and lands in the default company", async () => {
     const user = userEvent.setup();
-    const me = makeMe();
+    const me = noScreenKeysMe();
     server.use(
       http.post("*/api/v1/auth/login", () =>
         HttpResponse.json({
@@ -107,7 +111,7 @@ describe("login page", () => {
           mustChangePassword: false,
         }),
       ),
-      http.get("*/api/v1/me", () => HttpResponse.json(makeMe())),
+      http.get("*/api/v1/me", () => HttpResponse.json(noScreenKeysMe())),
     );
     renderApp(registry, { route: "/login" });
     await signIn(user);
@@ -145,7 +149,7 @@ describe("forced password change on first login (C08)", () => {
     const user = userEvent.setup();
     let changed = false;
     const me = () => {
-      const m = makeMe();
+      const m = noScreenKeysMe();
       m.user.mustChangePassword = !changed;
       return m;
     };
