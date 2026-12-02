@@ -4,7 +4,6 @@ and a clock that can be moved by minutes (rate limits, 60-second resend, 10-minu
 from __future__ import annotations
 
 import datetime as dt
-import re
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,7 +15,6 @@ from core import ids
 IST = ZoneInfo("Asia/Kolkata")
 SEND_URL = "/api/v1/public/otp/send"
 VERIFY_URL = "/api/v1/public/otp/verify"
-_CODE = re.compile(r"<strong>(\d{6})</strong>")
 
 
 @pytest.fixture(autouse=True)
@@ -47,15 +45,30 @@ def job(company):
     return post
 
 
+@pytest.fixture(autouse=True)
+def captured_codes(monkeypatch):
+    """Every code handed to ``send_email`` (newest last). The stored email body is redacted once
+    delivered (U17), so tests never read a code from it."""
+    from apps.candidates.services import otp
+
+    codes: list[str] = []
+    real = otp.send_email
+
+    def spy(**kwargs):
+        codes.append(kwargs["context"]["code"])
+        return real(**kwargs)
+
+    monkeypatch.setattr(otp, "send_email", spy)
+    return codes
+
+
 @pytest.fixture
-def sent_code(mail_outbox):
-    """``sent_code()`` -> the 6-digit code of the newest ``otp_code`` email (test mail only)."""
+def sent_code(captured_codes):
+    """``sent_code()`` -> the 6-digit code of the newest ``otp_code`` email."""
 
     def read() -> str:
-        message = mail_outbox.for_type("otp_code")[-1]
-        found = _CODE.search(message.body_html)
-        assert found, "no code in the OTP email"
-        return found.group(1)
+        assert captured_codes, "no code was sent"
+        return captured_codes[-1]
 
     return read
 
