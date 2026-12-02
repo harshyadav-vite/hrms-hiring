@@ -159,4 +159,83 @@ describe("useAutosave", () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith("last words", "v0");
   });
+
+  it("reports the outcome of a flush: saved, stale or error", async () => {
+    const failure = new ApiRequestError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      title: "Bad",
+      detail: "Problems",
+      fieldErrors: {},
+    });
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ updatedAt: "v1" })
+      .mockRejectedValueOnce(failure)
+      .mockRejectedValueOnce(stale());
+    const { result } = setup(save);
+    let outcome = "";
+    await act(async () => {
+      outcome = await result.current.flush();
+    });
+    expect(outcome).toBe("saved"); // nothing pending
+    act(() => {
+      result.current.schedule("a");
+    });
+    await act(async () => {
+      outcome = await result.current.flush();
+    });
+    expect(outcome).toBe("saved");
+    act(() => {
+      result.current.schedule("b");
+    });
+    await act(async () => {
+      outcome = await result.current.flush();
+    });
+    expect(outcome).toBe("error");
+    await act(async () => {
+      outcome = await result.current.flush();
+    });
+    expect(outcome).toBe("stale");
+  });
+
+  it("tells onSaved about an edit made while the save was in flight, and setVersion moves the version", async () => {
+    let release: (v: Saved) => void = () => undefined;
+    const save = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Saved>((r) => (release = r)))
+      .mockResolvedValue({ updatedAt: "v2" });
+    const seen: Array<string | null> = [];
+    const { result } = renderHook(() =>
+      useAutosave<string, Saved>({
+        save,
+        versionOf: (r) => r.updatedAt,
+        initialVersion: "v0",
+        delayMs: 1000,
+        onSaved: (_r, _sent, pending) => seen.push(pending),
+      }),
+    );
+    act(() => {
+      result.current.schedule("one");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    act(() => {
+      result.current.schedule("two");
+    });
+    await act(async () => {
+      release({ updatedAt: "v1" });
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(seen[0]).toBe("two");
+    act(() => {
+      result.current.setVersion("published");
+      result.current.schedule("three");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(save).toHaveBeenLastCalledWith("three", "published");
+  });
 });

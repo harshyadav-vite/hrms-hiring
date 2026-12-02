@@ -77,10 +77,12 @@ function ChecklistEditor({
     save: (schema, version) =>
       saveJobChecklist(company, jobId, { schema, expectedUpdatedAt: version }),
     versionOf: (r) => r.updatedAt,
-    onSaved: (saved, sent) => {
+    onSaved: (saved, sent, pending) => {
       setMeta(saved);
       qc.setQueryData(checklistKey(company, jobId), saved);
-      if (JSON.stringify(saved.schema) !== JSON.stringify(sent)) {
+      // Adopt the server's copy only when nothing newer is waiting: edits made while this save was
+      // in flight must survive (the next save converges on the server's tidied version).
+      if (pending === null && JSON.stringify(saved.schema) !== JSON.stringify(sent)) {
         setValue(saved.schema);
         live.set(key, saved.schema);
       }

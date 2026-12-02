@@ -50,6 +50,26 @@ export function FormTab(props: JobBuilderSectionProps) {
   return <FormEditor {...props} initial={draft.data} />;
 }
 
+function declarationLabelOf(schema: FormSchema): string | undefined {
+  for (const s of schema.sections)
+    for (const q of s.items) if (q.system === "declaration") return q.label;
+  return undefined;
+}
+
+function withDeclarationLabel(schema: FormSchema, label: string | undefined): FormSchema {
+  if (label === undefined) return schema;
+  let changed = false;
+  const sections = schema.sections.map((s) => ({
+    ...s,
+    items: s.items.map((q) => {
+      if (q.system !== "declaration" || q.label === label) return q;
+      changed = true;
+      return { ...q, label };
+    }),
+  }));
+  return changed ? { ...schema, sections } : schema;
+}
+
 function errorOf(e: unknown, fallback: string): Error {
   const err = normalizeError(e);
   return new Error(err.detail || err.title || fallback);
@@ -87,13 +107,24 @@ function FormEditor({
     save: (schema, version) =>
       saveFormDraft(company, jobId, { schema, expectedUpdatedAt: version }),
     versionOf: (r) => r.updatedAt,
-    onSaved: (saved, sent) => {
+    onSaved: (saved, sent, pending) => {
+      metaRef.current = saved; // publish reads this straight after a flush, before a re-render
       setMeta(saved);
       qc.setQueryData(formDraftKey(company, jobId), saved);
-      if (JSON.stringify(saved.schema) !== JSON.stringify(sent)) {
-        // The server tidied something (for example the declaration wording): follow it.
-        setValue(saved.schema);
-        live.set(key, saved.schema);
+      if (pending === null) {
+        if (JSON.stringify(saved.schema) !== JSON.stringify(sent)) {
+          // The server tidied something (for example the declaration wording): follow it.
+          setValue(saved.schema);
+          live.set(key, saved.schema);
+        }
+      } else {
+        // Edits were made while this save was in flight: never replace them with the server's copy.
+        // Only the declaration wording (the one thing the server rewrites) is carried over.
+        const patched = withDeclarationLabel(pending, declarationLabelOf(saved.schema));
+        if (patched !== pending) {
+          setValue(patched);
+          live.set(key, patched);
+        }
       }
       for (const n of saved.notices) toast.info(n);
     },
@@ -182,8 +213,15 @@ function FormEditor({
   );
 
   const onPublish = async () => {
-    await autosave.flush();
-    if (autosave.status === "stale") return;
+    const outcome = await autosave.flush();
+    if (outcome !== "saved") {
+      toast.error(
+        outcome === "stale"
+          ? "This form was changed by someone else. Reload it before publishing."
+          : "Your latest changes could not be saved, so nothing was published. Try again.",
+      );
+      return;
+    }
     const current = metaRef.current;
     if (current.problems.length > 0) {
       toast.error("Fix the problems in the form before publishing it.");
@@ -206,7 +244,11 @@ function FormEditor({
         queryFn: () => fetchFormDraft(company, jobId),
         staleTime: 0,
       });
+      metaRef.current = fresh;
       setMeta(fresh);
+      // Publishing can touch the draft's timestamp (the company declaration wording is re-applied):
+      // carry the new one so the next autosave is not taken for a stale write.
+      autosave.setVersion(fresh.updatedAt);
     } catch (e) {
       toastApiError(e, "Could not publish the form.");
     }

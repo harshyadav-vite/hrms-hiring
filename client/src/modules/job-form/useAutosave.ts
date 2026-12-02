@@ -16,9 +16,12 @@ export interface AutosaveOptions<T, R> {
   save: (value: T, version: string | null) => Promise<R>;
   versionOf: (result: R) => string | null;
   initialVersion: string | null;
-  onSaved?: (result: R, sent: T) => void;
+  /** `pending` is a newer value waiting to be sent (edits made while this save was in flight). */
+  onSaved?: (result: R, sent: T, pending: T | null) => void;
   delayMs?: number;
 }
+
+export type FlushOutcome = "saved" | "stale" | "error";
 
 export interface Autosave<T> {
   status: SaveStatus;
@@ -26,8 +29,13 @@ export interface Autosave<T> {
   /** Something was changed and not yet stored. */
   dirty: boolean;
   schedule: (value: T) => void;
-  /** Send what is pending now; resolves when nothing is left to send (or saving cannot continue). */
-  flush: () => Promise<void>;
+  /**
+   * Send what is pending now. Resolves when nothing is left to send (or saving cannot continue) with
+   * the outcome: "saved" only when everything has reached the server.
+   */
+  flush: () => Promise<FlushOutcome>;
+  /** Use this version for the next save (after something else moved it, such as a publish). */
+  setVersion: (version: string | null) => void;
   /** After a reload from the server: forget the stale state and use this version for the next save. */
   reset: (version: string | null) => void;
 }
@@ -63,7 +71,7 @@ export function useAutosave<T, R>(options: AutosaveOptions<T, R>): Autosave<T> {
         const result = await opts.current.save(sending.value, version.current);
         version.current = opts.current.versionOf(result);
         if (mounted.current) setError(null);
-        opts.current.onSaved?.(result, sending.value);
+        opts.current.onSaved?.(result, sending.value, pending.current?.value ?? null);
         set(pending.current ? "dirty" : "saved");
       } catch (e) {
         const err = normalizeError(e);
@@ -85,7 +93,7 @@ export function useAutosave<T, R>(options: AutosaveOptions<T, R>): Autosave<T> {
     return current;
   }, [set]);
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (): Promise<FlushOutcome> => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
@@ -93,7 +101,13 @@ export function useAutosave<T, R>(options: AutosaveOptions<T, R>): Autosave<T> {
     await run();
     // a change that arrived while saving was sent by `run`'s tail call
     while (inflight.current) await inflight.current;
+    if (blocked.current) return "stale";
+    return pending.current ? "error" : "saved";
   }, [run]);
+
+  const setVersion = useCallback((next: string | null) => {
+    version.current = next;
+  }, []);
 
   const schedule = useCallback(
     (value: T) => {
@@ -140,8 +154,9 @@ export function useAutosave<T, R>(options: AutosaveOptions<T, R>): Autosave<T> {
       dirty: status === "dirty" || status === "saving" || status === "error" || status === "stale",
       schedule,
       flush,
+      setVersion,
       reset,
     }),
-    [status, error, schedule, flush, reset],
+    [status, error, schedule, flush, setVersion, reset],
   );
 }

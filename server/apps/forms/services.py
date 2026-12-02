@@ -104,7 +104,7 @@ def save_draft(ctx, job: JobPost, schema, *, expected_updated_at=None, request=N
             form.draft_schema = stored
             form.updated_by = ctx.actor
             form.save(update_fields=["draft_schema", "updated_by", "updated_at"])
-            # Autosave saves about once a second: record one event a minute per person (AS-147).
+            # Autosave saves about once a second: record one event a minute per person (AS-174).
             if not audit.recently_recorded(
                 event_type="forms.form.draft_saved", subject_id=form.pk, actor=ctx.actor
             ):

@@ -91,7 +91,7 @@ def save_checklist(ctx, job: JobPost, schema, *, expected_updated_at=UNSET, requ
                     current.schema = stored
                     current.updated_by = ctx.actor
                     current.save(update_fields=["schema", "updated_by", "updated_at"])
-                    # In-place autosaves: one event a minute per person (AS-147).
+                    # In-place autosaves: one event a minute per person (AS-174).
                     if not audit.recently_recorded(
                         event_type="documents.checklist.saved",
                         subject_id=current.pk,

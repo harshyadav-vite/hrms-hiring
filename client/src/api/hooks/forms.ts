@@ -84,7 +84,10 @@ export interface SaveDraftInput {
   expectedUpdatedAt: string | null;
 }
 
-/** PUT the draft. Autosave sends one request per burst, each with its own idempotency key. */
+/**
+ * PUT the draft. Autosave sends one request per burst. No key is passed here: the axios client adds a
+ * fresh Idempotency-Key to every write, and a PUT of the same content is harmless to repeat anyway.
+ */
 export function saveFormDraft(
   company: string,
   jobId: string,
