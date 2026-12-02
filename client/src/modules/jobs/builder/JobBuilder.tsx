@@ -77,9 +77,13 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
     () => new Set(me.companies.find((c) => c.slug === company)?.permissions ?? []),
     [me.companies, company],
   );
+  // A person who sees this post only as a panel member holds none of their company-wide keys on it
+  // (job_permissions): sections that ask for a key are never mounted for them (L3).
+  const panelOnly = query.data?.panelOnly ?? false;
   const allowed = useCallback(
-    (permission: string | string[] | undefined) => holdsPermission(held, permission),
-    [held],
+    (permission: string | string[] | undefined) =>
+      permission === undefined || (!panelOnly && holdsPermission(held, permission)),
+    [held, panelOnly],
   );
 
   const { refetch } = query;

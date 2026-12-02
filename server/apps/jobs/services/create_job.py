@@ -41,6 +41,14 @@ def unique_slug(company, base: str, *, exclude_pk=None) -> str:
         n += 1
 
 
+def needs_named_manager(ctx, department_id) -> bool:
+    """A hiring manager (no all-jobs role) who creates or moves a post into a department outside
+    their own would lose sight of it (E05); they become its named hiring manager (AS-171)."""
+    if ctx.user is None or ctx.roles & {"technical_admin", "hr_admin", "recruiter"}:
+        return False
+    return "hiring_manager" in ctx.roles and department_id not in ctx.department_ids
+
+
 def lock_requisition(ctx, requisition_id, *, require_visible: bool = True) -> Requisition:
     """The requisition of this company, row-locked so two concurrent claims on its openings queue
     up (F03). Not visible to the user -> ``NOT_FOUND`` (never another company's)."""
@@ -99,6 +107,9 @@ def create_job(
                         slug=slug,
                         department=req.department,
                         openings=wanted,
+                        hiring_manager=(
+                            ctx.actor if needs_named_manager(ctx, req.department_id) else None
+                        ),
                         created_by=ctx.actor,
                         updated_by=ctx.actor,
                     )

@@ -14,7 +14,7 @@ from django.db.models.functions import Coalesce
 
 from apps.accounts.models import CompanyMembership
 from apps.applications.models import Application
-from apps.jobs.kernel import LIVE_STATES, job_readiness_missing
+from apps.jobs.kernel import LIVE_STATES, approval_blocked_reason, job_readiness_missing
 from apps.jobs.models import JOB_STATES, JobPost, JobReview
 from apps.jobs.scoping import job_permissions, staff_jobs, visible_jobs
 from apps.requisitions.models import Requisition
@@ -291,15 +291,11 @@ def allowed_actions(ctx, job: JobPost, keys: frozenset[str]) -> tuple[list[str],
     for action in ACTIONS_BY_STATE.get(job.state, ()):
         if ACTION_KEY[action] not in keys:
             continue
-        if (
-            action == "approve"
-            and job.created_by_id is not None
-            and ctx.user is not None
-            and job.created_by_id == ctx.user.pk
-            and not ctx.is_technical_admin
-        ):
-            notes["approve"] = "You wrote this post, so another person has to approve it."
-            continue
+        if action == "approve":
+            reason = approval_blocked_reason(job, ctx)
+            if reason:
+                notes["approve"] = reason
+                continue
         actions.append(action)
     if "clone" in ACTION_KEY and ACTION_KEY["clone"] in keys:
         actions.append("clone")
@@ -325,6 +321,10 @@ def job_detail(ctx, job: JobPost) -> dict:
         .first()
     )
     req = job.requisition
+    # A person who sits on the panel only (no jobs.view) sees what a candidate would: no budget
+    # or requisition data, and the salary only when it is shown publicly (CONTRACTS 6.3).
+    panel_only = "jobs.view" not in keys and is_panel_member(ctx, job)
+    show_pay = not panel_only or job.show_salary
     return {
         "id": str(job.pk),
         "company_slug": job.company.slug,
@@ -338,7 +338,7 @@ def job_detail(ctx, job: JobPost) -> dict:
                 "role_title": req.role_title,
                 "openings": req.openings,
             }
-            if req
+            if req and not panel_only
             else None
         ),
         "department": {"id": str(job.department_id), "name": job.department.name},
@@ -359,8 +359,8 @@ def job_detail(ctx, job: JobPost) -> dict:
         ),
         "openings": job.openings,
         "hired_count": job.hired_count,
-        "salary_min": job.salary_min,
-        "salary_max": job.salary_max,
+        "salary_min": job.salary_min if show_pay else None,
+        "salary_max": job.salary_max if show_pay else None,
         "show_salary": job.show_salary,
         "description": job.description,
         "responsibilities": job.responsibilities,
@@ -393,7 +393,7 @@ def job_detail(ctx, job: JobPost) -> dict:
         "action_notes": notes,
         "editable": editable,
         "read_only_reason": why_not,
-        "panel_only": "jobs.view" not in keys and is_panel_member(ctx, job),
+        "panel_only": panel_only,
     }
 
 

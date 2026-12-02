@@ -20,6 +20,7 @@ from apps.jobs.services.create_job import (
     SLUG_RE,
     check_openings,
     lock_requisition,
+    needs_named_manager,
     unique_slug,
 )
 from apps.masters.models import EmploymentType, Location
@@ -142,6 +143,8 @@ def update_job(ctx, job_id, changes: dict, *, expected_updated_at=None, request=
                 )
             job.requisition = req
             job.department = req.department
+            if needs_named_manager(ctx, req.department_id):
+                job.hiring_manager = ctx.actor  # keep the post visible to its editor (AS-171)
             requisition_changed = True
         if "openings" in changes:
             openings = changes["openings"]

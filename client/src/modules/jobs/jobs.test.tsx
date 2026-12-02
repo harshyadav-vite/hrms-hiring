@@ -137,6 +137,17 @@ describe("job builder shell", () => {
     expect(screen.queryByText("component of secret")).not.toBeInTheDocument();
   });
 
+  it("never mounts a section that asks for a key when the viewer sees the post only as a panel member", async () => {
+    mockJob(makeJob({ panelOnly: true, editable: false, actions: [], readOnlyReason: "View only." }));
+    renderBuilder([
+      fake({ id: "forms", tab: "details", permission: "jobs.view", Preview: () => <p>forms preview</p> }),
+      fake({ id: "open", tab: "details" }),
+    ]);
+    expect(await screen.findByText("component of open")).toBeInTheDocument();
+    expect(screen.queryByText("component of forms")).not.toBeInTheDocument();
+    expect(screen.queryByText("forms preview")).not.toBeInTheDocument();
+  });
+
   it("renders every registered Preview in the preview pane, below the job details", async () => {
     mockJob(makeJob({ showSalary: true }));
     renderBuilder([
