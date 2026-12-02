@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+import structlog
 from django.conf import settings
 
 
@@ -81,6 +82,7 @@ class DisabledWhatsAppProvider:
 
 
 _template_resolvers: list[Callable] = []
+_post_delivery: list[Callable] = []
 _sender_resolvers: list[Callable] = []
 _transports: dict[str, Callable] = {}
 _channels: dict[str, MessageChannel] = {"whatsapp": DisabledWhatsAppProvider()}
@@ -99,6 +101,28 @@ def register_sender_resolver(fn: Callable[[Any, Any], SenderCredentials | None])
 def register_transport(name: str, factory: Callable[[SenderCredentials], Any]) -> None:
     """``factory(credentials) -> transport`` with ``send(envelope) -> str`` (provider id)."""
     _transports[name] = factory
+
+
+def register_post_delivery(fn: Callable[[Any], dict | None]) -> None:
+    """``fn(message) -> dict | None``, called once a message is final (sent, or failed for good).
+
+    The dict, if any, names ``OutboundMessage`` fields to overwrite (``subject``, ``body_html``,
+    ``body_text``). U17 uses it to strip one-time codes and links from stored bodies."""
+    if fn not in _post_delivery:
+        _post_delivery.append(fn)
+
+
+def post_delivery_overrides(message) -> dict:
+    merged: dict = {}
+    for fn in list(_post_delivery):
+        try:
+            found = fn(message)
+        except Exception:  # noqa: BLE001 - a redactor must never undo a delivery
+            structlog.get_logger("hrms.messaging").error("messaging.post_delivery_failed")
+            continue
+        if found:
+            merged.update(found)
+    return merged
 
 
 def register_channel(channel: MessageChannel) -> None:
@@ -149,6 +173,7 @@ def get_channel(name: str) -> MessageChannel | None:
 def reset_for_tests() -> None:
     """Forget every registered provider except the built-ins (tests only)."""
     _template_resolvers.clear()
+    _post_delivery.clear()
     _sender_resolvers.clear()
     _transports.clear()
     from core.messaging import transports

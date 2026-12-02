@@ -12,7 +12,13 @@ from __future__ import annotations
 import contextlib
 import contextvars
 
-from core.messaging import RenderedTemplateSource, register_template_resolver, registry
+from core.events import record_event
+from core.messaging import (
+    RenderedTemplateSource,
+    register_post_delivery,
+    register_template_resolver,
+    registry,
+)
 
 _replay: contextvars.ContextVar[tuple | None] = contextvars.ContextVar(
     "hrms_messaging_replay", default=None
@@ -54,9 +60,36 @@ def resolve_db_template(company_id, email_type: str) -> RenderedTemplateSource |
     return RenderedTemplateSource(subject=row.subject, body_html=row.body_html)
 
 
+REDACTED_BODY = "<p>The one-time code or link in this message was removed after it was sent.</p>"
+
+
+def redact_stored_secret(message) -> dict | None:
+    """Post-delivery hook: for a type declared ``contains_secret`` (rules.TYPE_RULES) overwrite the
+    stored body (and digits in the subject) so the database and its backups hold no live code or
+    link. ``body_hash`` stays. A message that failed for good is redacted too."""
+    from apps.messaging.redaction import redact_subject
+    from apps.messaging.rules import contains_secret
+
+    if not contains_secret(message.email_type) or message.body_html == REDACTED_BODY:
+        return None
+    record_event(
+        event_type="messaging.message.body_redacted",
+        company=message.company,
+        subject=message,
+        source="celery",
+        payload={"email_type": message.email_type, "state": message.state},
+    )
+    return {
+        "subject": redact_subject(message.email_type, message.subject),
+        "body_html": REDACTED_BODY,
+        "body_text": "",
+    }
+
+
 def register_messaging() -> None:
     if resolve_db_template not in registry._template_resolvers:
         register_template_resolver(resolve_db_template)
+    register_post_delivery(redact_stored_secret)
 
 
 register_messaging()

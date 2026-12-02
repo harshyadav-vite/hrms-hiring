@@ -376,13 +376,13 @@ def test_recruiter_sees_masked_recipients_in_detail_and_history(world, api):
 
 
 @pytest.fixture
-def reset_mail(world, on_commit):
-    """A real staff password-reset email: made through the accounts service, token inside."""
+def reset_mail(world):
+    """A real staff password-reset email made through the accounts service, token inside. It is
+    not delivered (delivery would strip the token from the stored body: see test_secret_redaction)."""
     from apps.accounts.services.passwords import send_reset_link
 
     user = world.rec
-    with on_commit():
-        assert send_reset_link(user.email, "127.0.0.1")
+    assert send_reset_link(user.email, "127.0.0.1")
     row = OutboundMessage.objects.filter(email_type="staff_password_reset").latest("queued_at")
     token = re.search(r"/reset-password/([A-Za-z0-9_-]+)", row.body_html).group(1)
     return user, row, token
