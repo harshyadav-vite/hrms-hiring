@@ -25,7 +25,7 @@ import secrets
 from dataclasses import dataclass
 
 import structlog
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -82,6 +82,7 @@ def clean_email(raw: str) -> str:
         raise ValidationFailed(
             "Enter a valid email address.", field_errors={"email": ["Enter a valid email address."]}
         )
+    normalize_email(value)  # refuses an address whose international domain cannot be encoded
     return value
 
 
@@ -146,21 +147,24 @@ def request_otp(
         )
 
     eh = email_hash(email)
-    now = timezone.now()
-    latest = (
-        EmailOtp.objects.filter(email_hash=eh, purpose=purpose)
-        .order_by("-created_at", "-id")
-        .values_list("created_at", flat=True)
-        .first()
-    )
-    if latest is not None:
-        wait = RESEND_SECONDS - (now - latest).total_seconds()
-        if wait > 0:
-            raise access.OtpResendTooSoon(max(1, math.ceil(wait)))
-    check_or_raise(f"otp:email:{eh}", limit=MAX_PER_EMAIL_PER_HOUR, window_seconds=HOUR)
-
     code = _new_code()
     with transaction.atomic():
+        # One send at a time per address: two simultaneous requests would otherwise both pass the
+        # 60-second rule and leave two live codes. The second waits here, then sees the first's row.
+        _lock_address(eh)
+        now = timezone.now()
+        latest = (
+            EmailOtp.objects.filter(email_hash=eh, purpose=purpose)
+            .order_by("-created_at", "-id")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+        if latest is not None:
+            wait = RESEND_SECONDS - (now - latest).total_seconds()
+            if wait > 0:
+                raise access.OtpResendTooSoon(max(1, math.ceil(wait)))
+        check_or_raise(f"otp:email:{eh}", limit=MAX_PER_EMAIL_PER_HOUR, window_seconds=HOUR)
+
         # A new send kills the previous unconsumed code for this email and purpose.
         EmailOtp.objects.filter(email_hash=eh, purpose=purpose, consumed_at__isnull=True).update(
             consumed_at=now
@@ -188,6 +192,12 @@ def request_otp(
             request=request,
             source="public",
         )
+
+
+def _lock_address(eh: str) -> None:
+    """Transaction-scoped advisory lock on this address (released at commit or rollback)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"otp-send:{eh}"])
 
 
 def verify_otp(

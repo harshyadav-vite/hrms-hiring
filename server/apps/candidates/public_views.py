@@ -6,6 +6,8 @@ idempotency header (CONTRACTS 4.9) and protected by their own limits (``services
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from rest_framework.response import Response
 
 from apps.candidates import access, selectors
@@ -123,6 +125,31 @@ class OtpVerifyView(ProblemExtrasMixin, PublicAPIView):
 # --- careers API --------------------------------------------------------------------------------
 
 
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def normalise_origin(url: str) -> str:
+    """``scheme://host[:port]`` in lower case with a default port dropped (``https://x.in:443`` is
+    ``https://x.in``); ``""`` for anything that is not an origin. Both sides of a comparison go
+    through this, so how an origin was typed or stored does not matter."""
+    base = origin_of(url)
+    if not base:
+        return ""
+    parts = urlsplit(base)
+    try:
+        port = parts.port
+    except ValueError:
+        return ""
+    host = parts.hostname or ""
+    if not host:
+        return ""
+    if ":" in host:
+        host = f"[{host}]"
+    if port is None or port == _DEFAULT_PORTS.get(parts.scheme):
+        return f"{parts.scheme}://{host}"
+    return f"{parts.scheme}://{host}:{port}"
+
+
 def _enforce_company_origin(request, company) -> None:
     """The per-company CORS allow-list (C09).
 
@@ -134,8 +161,10 @@ def _enforce_company_origin(request, company) -> None:
     header = request.headers.get("Origin")
     if header is None:
         return
-    origin = origin_of(header)
-    allowed = {o for o in map(origin_of, company.allowed_origins or []) if o} | staff_origins()
+    origin = normalise_origin(header)
+    allowed = {
+        o for o in map(normalise_origin, [*(company.allowed_origins or []), *staff_origins()]) if o
+    }
     if not origin or origin not in allowed:
         raise Forbidden(
             "This website is not allowed to show these jobs.", code="ORIGIN_NOT_ALLOWED"

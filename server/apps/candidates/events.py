@@ -4,4 +4,5 @@ LABELS: dict[str, str] = {
     "candidates.otp.refused_blacklisted": (
         "Verification code refused (blocked address {masked_email})"
     ),
+    "candidates.device.forgotten": "Trusted browsers forgotten ({devices})",
 }

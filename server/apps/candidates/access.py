@@ -24,9 +24,10 @@ from uuid import UUID
 import jwt
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.candidates.models import CandidateDevice
+from apps.candidates.models import CandidateDevice, UsedFormToken
 from core.crypto import keyed_hash, new_token
 from core.errors import DomainError, RateLimited
 
@@ -35,7 +36,7 @@ DEVICE_COOKIE = "hrms_cd"
 DEVICE_COOKIE_PATH = "/api/v1/public"
 DEVICE_TRUST_DAYS = 30
 APPLY_TOKEN_HOURS = 2
-FORM_TOKEN_HOURS = 24  # an autosaved draft lives one day (G06)
+FORM_TOKEN_HOURS = 2  # short-lived: the page fetches a fresh one whenever the job is loaded
 APPLY_TOKEN_HEADER = "X-Apply-Token"
 APPLY_TYP = "apply"
 FORM_TYP = "form"
@@ -122,6 +123,17 @@ class JobNotAccepting(CandidateError):
 
     def __init__(self) -> None:
         super().__init__("This job is not accepting applications.")
+
+
+class FormTokenInvalid(CandidateError):
+    http_status = 400
+    code = "FORM_TOKEN_INVALID"
+    title = "This form has expired"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This form has expired or was already sent. Reload the page and try again."
+        )
 
 
 class ProblemExtrasMixin:
@@ -252,13 +264,17 @@ def apply_token_from_request(request, *, job_id=None) -> tuple[str, UUID]:
 class FormToken:
     job_id: UUID
     issued_at: dt.datetime
+    jti: str
 
 
 def issue_form_token(job_id) -> str:
-    """Signed ``{jobId, issuedAt}`` handed out with a job's detail (U20: no submit under 8 s)."""
+    """Signed ``{jobId, issuedAt, jti}`` handed out with a job's detail (U20: no submit under 8 s,
+    and single use through ``consume_form_token``). Two hours; each load of the job gets a
+    new one."""
     now = timezone.now()
     claims = {
         "typ": FORM_TYP,
+        "jti": new_token(16),
         "job": str(job_id),
         "iat": int(now.timestamp()),
         "exp": int((now + dt.timedelta(hours=FORM_TOKEN_HOURS)).timestamp()),
@@ -267,18 +283,41 @@ def issue_form_token(job_id) -> str:
 
 
 def read_form_token(raw: str) -> FormToken | None:
-    """The token's job and issue time, or ``None`` if missing, forged, expired or another kind."""
+    """The token's job, issue time and id, or ``None`` if missing, forged, expired or another kind.
+    Reading does not spend it."""
     if not raw or not isinstance(raw, str) or len(raw) > 2000:
         return None
     try:
         claims = jwt.decode(
-            raw, _key(), algorithms=[_ALGORITHM], options={"require": ["exp", "iat", "typ", "job"]}
+            raw,
+            _key(),
+            algorithms=[_ALGORITHM],
+            options={"require": ["exp", "iat", "typ", "job", "jti"]},
         )
-        if claims["typ"] != FORM_TYP:
+        if claims["typ"] != FORM_TYP or not isinstance(claims["jti"], str):
             return None
         return FormToken(
             job_id=UUID(str(claims["job"])),
             issued_at=dt.datetime.fromtimestamp(int(claims["iat"]), tz=dt.UTC),
+            jti=claims["jti"][:64],
         )
     except (jwt.InvalidTokenError, ValueError, TypeError):
         return None
+
+
+def consume_form_token(raw: str, job_id, email_hash: str) -> FormToken:
+    """Spend a form token on a submit: it must be valid, issued for ``job_id``, and not used before.
+    The jti is recorded (unique row) with the verified ``email_hash`` that used it, so a replayed or
+    shared token is refused (``FORM_TOKEN_INVALID``).
+
+    Call it **last inside the submit transaction** (after validation): a failed submit rolls the row
+    back and the same token can be used for the retry."""
+    token = read_form_token(raw)
+    if token is None or token.job_id != UUID(str(job_id)) or not email_hash:
+        raise FormTokenInvalid()
+    try:
+        with transaction.atomic():
+            UsedFormToken.objects.create(jti=token.jti, job_id=token.job_id, email_hash=email_hash)
+    except IntegrityError:
+        raise FormTokenInvalid() from None
+    return token
