@@ -4,10 +4,14 @@ import { http, HttpResponse } from "msw";
 import { getQueryClient } from "@/app/queryClient";
 import { registry } from "@/app/registry";
 import { useAuthStore } from "@/shared/auth/authStore";
-import { makeMe } from "@/test/fixtures";
+import { makeCompany, makeMe } from "@/test/fixtures";
 import { problem, sessionHandlers } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
+
+// The "Welcome to <company>" landing shows only when no menu item is open to the user. Modules keep
+// adding menu items (jobs.view opens Jobs), so these tests use a user who holds no screen keys.
+const meWithoutScreens = () => makeMe({ companies: [makeCompany({ permissions: [] })] });
 
 const GOOD = "correct horse battery";
 
@@ -78,7 +82,7 @@ describe("login page", () => {
 
   it("signs in and lands in the default company", async () => {
     const user = userEvent.setup();
-    const me = makeMe();
+    const me = meWithoutScreens();
     server.use(
       http.post("*/api/v1/auth/login", () =>
         HttpResponse.json({
@@ -107,7 +111,7 @@ describe("login page", () => {
           mustChangePassword: false,
         }),
       ),
-      http.get("*/api/v1/me", () => HttpResponse.json(makeMe())),
+      http.get("*/api/v1/me", () => HttpResponse.json(meWithoutScreens())),
     );
     renderApp(registry, { route: "/login" });
     await signIn(user);
@@ -145,7 +149,7 @@ describe("forced password change on first login (C08)", () => {
     const user = userEvent.setup();
     let changed = false;
     const me = () => {
-      const m = makeMe();
+      const m = meWithoutScreens();
       m.user.mustChangePassword = !changed;
       return m;
     };
