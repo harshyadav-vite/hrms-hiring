@@ -1,9 +1,10 @@
-"""C3 (U18): the permission matrix (CONTRACTS 4.6), checked two ways.
+"""C3 (U18): the permission matrix (CONTRACTS 4.6), checked three ways.
 
-1. The live registry against the contract table (``_matrix.W1_MATRIX``), for every W1 key.
-2. Over HTTP: every company endpoint and method of W1, with the allowed roles and the denied roles
-   from the matrix, through ``assert_permission_matrix``. Plus the W1 secrets rules, sender domain
-   refusals, and the import "same file twice creates nothing" rule.
+1. The live registry against the W1 contract table (``_matrix.W1_MATRIX``).
+2. Over HTTP: every swept route case (``route_spec.sweep_cases()``) with the roles its spec's access
+   type allows. For ``permission`` specs the allowed roles are read from the registry, so a new
+   endpoint needs only its spec; the matrix is never hand-copied for it.
+3. W1 secrets rules, sender domain refusals, and the import "same file twice creates nothing" rule.
 """
 
 from __future__ import annotations
@@ -14,8 +15,8 @@ from apps.companies.models import SenderAddress
 from apps.masters.models import Department
 from core.permissions import registry
 from core.testing.asserts import assert_permission_matrix
+from tests.integration.route_spec import sweep_cases, url_for
 from tests.integration.w1._matrix import ROLES, W1_MATRIX
-from tests.integration.w1._routes import company_routes, global_routes, is_signed_out
 
 # --- 1. the registry against the contract ----------------------------------------------------
 
@@ -47,47 +48,16 @@ def test_panel_keys_only_reach_roles_through_the_declared_also_grants():
     assert not (panel_perms & registry.PANEL_KEYS)
 
 
-@pytest.mark.django_db
 def test_w1_keys_are_not_panel_keys():
     assert not (set(W1_MATRIX) & registry.PANEL_KEYS)
 
 
 # --- 2. over HTTP ----------------------------------------------------------------------------
 
-MASTER_KIND = "masters/"
 
-
-def _key_for(route, method: str) -> str:
-    """Which contract key guards this route and method (W1 endpoints only)."""
-    p = route.pattern
-    if p.endswith("/senders/options") or p.endswith("/setup-status"):
-        return "member"
-    if "/documents/" in p:
-        if method == "GET" and p.endswith("/view"):
-            return "member"  # any member may view their company's logo (companies registration)
-        return "companies.manage"  # download and print of the logo need companies.manage
-    if "/senders" in p or p.endswith("/smtp") or p.endswith("/smtp/test"):
-        return "senders.manage"
-    if p.endswith("/settings") or "/settings/" in p or "/allowed-" in p:
-        return "companies.manage"
-    if MASTER_KIND in p:
-        return "masters.view" if method == "GET" else "masters.manage"
-    if "/imports/" in p:
-        return "masters.manage"  # every master-list import needs masters.manage
-    raise AssertionError(f"route not classified: {p}")
-
-
-def _users_for(key: str, cast: dict):
-    """(allowed, denied) users of company A for a contract key. The technical admin is always
-    allowed (every key, always, CONTRACTS 4.6)."""
-    if key == "member":
-        return [cast["tech_admin"], *cast.values()], []
-    allowed = [cast["tech_admin"]]
-    denied = []
-    for role in ROLES:
-        user = cast[role]
-        (allowed if W1_MATRIX[key][role] else denied).append(user)
-    return allowed, denied
+def roles_with(key: str) -> list[str]:
+    """Roles whose bundle holds the key, read from the live registry."""
+    return [role for role in ROLES if key in registry.roles_to_permissions([role])[1]]
 
 
 @pytest.fixture
@@ -101,53 +71,41 @@ def cast(tech_admin, hr_admin, recruiter, hiring_manager, panel_user):
     }
 
 
-CO_CASES = [(r, m) for r in company_routes() for m in r.methods]
-CO_IDS = [f"{m} /{r.pattern}" for r, m in CO_CASES]
+def expected(case, cast: dict) -> tuple[list, list]:
+    """(allowed, denied) users for a case, from its access type."""
+    everyone = list(cast.values())
+    admin = [cast["tech_admin"]]
+    if case.spec.access in ("signed_in", "member"):
+        return everyone, []
+    if case.spec.access == "technical_admin":
+        return admin, [cast[r] for r in ROLES]
+    # permission: the technical admin always; a role only when its bundle holds the key
+    held = set(roles_with(case.spec.permission))
+    allowed = admin + [cast[r] for r in ROLES if r in held]
+    denied = [cast[r] for r in ROLES if r not in held]
+    return allowed, denied
 
 
-def _url(route, co_a, objects) -> str:
-    values = {"company": co_a.slug, "entity": "departments"}
-    if "id" in route.params:
-        if "/senders/" in route.pattern:
-            values["id"] = objects["senders"]
-        elif "/documents/" in route.pattern:
-            values["id"] = objects["documents"]
-        else:
-            kind = route.pattern.split("masters/")[1].split("/")[0]
-            values["id"] = objects[kind]
-    return route.url(**values)
+MATRIX_CASES = [c for c in sweep_cases() if c.spec.access not in ("signed_out", "public")]
+MATRIX_IDS = [c.id for c in MATRIX_CASES]
 
 
-@pytest.mark.parametrize(("route", "method"), CO_CASES, ids=CO_IDS)
-def test_company_endpoint_matrix(route, method, cast, co_a, co_a_objects):
-    key = _key_for(route, method)
-    allowed, denied = _users_for(key, cast)
-    url = _url(route, co_a, co_a_objects)
-    assert_permission_matrix(url, method, allowed=allowed, denied=denied)
+@pytest.mark.parametrize("case", MATRIX_CASES, ids=MATRIX_IDS)
+def test_endpoint_matrix(case, cast, co_a, make_user):
+    allowed, denied = expected(case, cast)
+    if case.route.is_company:
+        url = url_for(case, co_a)
+    else:
+        url = url_for(case, co_a)
+    if not case.route.is_company and case.spec.access == "signed_in":
+        allowed, denied = everyone_signed_in(cast, make_user)
+    assert_permission_matrix(url, case.method, allowed=allowed, denied=denied)
 
 
-GLOBAL_TA_ONLY = [
-    (r, m)
-    for r in global_routes()
-    if not is_signed_out(r)
-    and r.name not in {"accounts:me", "accounts:password-change"}
-    and not r.name.startswith("notifications:")
-    for m in r.methods
-]
-GLOBAL_TA_IDS = [f"{m} /{r.pattern}" for r, m in GLOBAL_TA_ONLY]
-
-
-@pytest.mark.parametrize(("route", "method"), GLOBAL_TA_ONLY, ids=GLOBAL_TA_IDS)
-def test_global_admin_endpoints_are_technical_admin_only(route, method, cast, make_user, co_a):
-    # The technical admin's allowed call may change its target (deactivate, reset...), so the
-    # target is a throwaway account, never one of the users who are refused below.
-    victim = make_user()
-    values = {"entity": "users"}
-    if "id" in route.params:
-        values["id"] = str(victim.pk)
-    url = route.url(**values)
-    denied = [cast[role] for role in ROLES]
-    assert_permission_matrix(url, method, allowed=[cast["tech_admin"]], denied=denied)
+def everyone_signed_in(cast: dict, make_user):
+    """Signed-in routes: every user, with or without a company, may call them."""
+    loner = make_user()
+    return [*cast.values(), loner], []
 
 
 def test_notifications_are_open_to_every_signed_in_user(cast, api, co_a):
