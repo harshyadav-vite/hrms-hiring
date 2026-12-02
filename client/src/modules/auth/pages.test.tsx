@@ -9,11 +9,11 @@ import { problem, sessionHandlers } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
 
-const GOOD = "correct horse battery";
+// The "Welcome to <company>" landing shows only when no menu item is open to the user. Modules keep
+// adding menu items (jobs.view opens Jobs), so these tests use a user who holds no screen keys.
+const meWithoutScreens = () => makeMe({ companies: [makeCompany({ permissions: [] })] });
 
-// Landing tests use someone with no screen keys: with a key, "/" opens the first screen they may
-// use (AS-26) instead of the welcome page these tests look for.
-const noScreenKeysMe = () => makeMe({ companies: [makeCompany({ permissions: [] })] });
+const GOOD = "correct horse battery";
 
 // Deterministic under load: compile every lazily imported page once, up front, so no test waits on a
 // cold dynamic import; the longer per-file timeout is only a backstop.
@@ -82,7 +82,7 @@ describe("login page", () => {
 
   it("signs in and lands in the default company", async () => {
     const user = userEvent.setup();
-    const me = noScreenKeysMe();
+    const me = meWithoutScreens();
     server.use(
       http.post("*/api/v1/auth/login", () =>
         HttpResponse.json({
@@ -111,7 +111,7 @@ describe("login page", () => {
           mustChangePassword: false,
         }),
       ),
-      http.get("*/api/v1/me", () => HttpResponse.json(noScreenKeysMe())),
+      http.get("*/api/v1/me", () => HttpResponse.json(meWithoutScreens())),
     );
     renderApp(registry, { route: "/login" });
     await signIn(user);
@@ -149,7 +149,7 @@ describe("forced password change on first login (C08)", () => {
     const user = userEvent.setup();
     let changed = false;
     const me = () => {
-      const m = noScreenKeysMe();
+      const m = meWithoutScreens();
       m.user.mustChangePassword = !changed;
       return m;
     };
