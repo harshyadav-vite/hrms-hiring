@@ -23,8 +23,7 @@ from rest_framework.response import Response
 from apps.requisitions import selectors, services
 from apps.requisitions.models import Requisition
 from apps.requisitions.services._common import clean_comment
-from core.bulk import ASYNC_THRESHOLD, Rejected, resolve_selection, run_bulk
-from core.errors import ValidationFailed
+from core.bulk import resolve_selection, run_bulk
 from core.events import history_for
 from core.exporter import ExportColumn, ListExportView
 from core.filters import apply_filters
@@ -183,8 +182,17 @@ class RequisitionHistoryView(CompanyAPIView):
 
 
 def can_decide_row(item, ctx) -> bool:
-    """Module-level so a worker could re-apply it (CONTRACTS 13.1)."""
+    """Module-level so a worker can re-apply it (CONTRACTS 13.1)."""
     return ctx.has("requisitions.approve")
+
+
+def approve_row(item, ctx, *, request=None) -> None:
+    """Module-level row function: runs in the request, or in a worker above 500 rows."""
+    services.approve_requisition(ctx, item, request=request)
+
+
+def return_row(item, ctx, *, request=None, comment: str = "") -> None:
+    services.return_requisition(ctx, item, comment=comment, request=request)
 
 
 def _selection(request) -> tuple[list, dict]:
@@ -196,12 +204,6 @@ def _selection(request) -> tuple[list, dict]:
         queryset=selectors.listing(request.ctx),
         spec=selectors.FILTER_SPEC,
     )
-    # The request and the comment travel with the row function, which a worker could not carry,
-    # so these runs are always handled in the request.
-    if len([s for s in selection if not isinstance(s, Rejected)]) > ASYNC_THRESHOLD:
-        raise ValidationFailed(
-            f"Select at most {ASYNC_THRESHOLD} requisitions at a time.", code="TOO_MANY_ROWS"
-        )
     return selection, data
 
 
@@ -210,20 +212,16 @@ class RequisitionBulkApproveView(CompanyAPIView):
 
     def post(self, request, company):
         selection, _ = _selection(request)
-
-        def row(row_id, ctx):
-            services.approve_requisition(ctx, row_id, request=request)
-
-        return Response(
-            run_bulk(
-                selection,
-                row,
-                request.ctx,
-                "requisitions.requisition.bulk_approved",
-                row_permission=can_decide_row,
-                request=request,
-            )
+        result = run_bulk(
+            selection,
+            approve_row,
+            request.ctx,
+            "requisitions.requisition.bulk_approved",
+            row_permission=can_decide_row,
+            request=request,
+            params={},
         )
+        return Response(result, status=202 if result.get("jobRunId") else 200)
 
 
 class RequisitionBulkReturnView(CompanyAPIView):
@@ -232,21 +230,17 @@ class RequisitionBulkReturnView(CompanyAPIView):
     def post(self, request, company):
         selection, data = _selection(request)
         comment = clean_comment(data.get("comment"), required=True)
-
-        def row(row_id, ctx):
-            services.return_requisition(ctx, row_id, comment=comment, request=request)
-
-        return Response(
-            run_bulk(
-                selection,
-                row,
-                request.ctx,
-                "requisitions.requisition.bulk_returned",
-                row_permission=can_decide_row,
-                request=request,
-                extra={"comment": comment},
-            )
+        result = run_bulk(
+            selection,
+            return_row,
+            request.ctx,
+            "requisitions.requisition.bulk_returned",
+            row_permission=can_decide_row,
+            request=request,
+            extra={"comment": comment},
+            params={"comment": comment},
         )
+        return Response(result, status=202 if result.get("jobRunId") else 200)
 
 
 # --- export ---

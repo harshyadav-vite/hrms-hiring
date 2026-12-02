@@ -436,6 +436,14 @@ def test_decision_notifies_the_raiser(api, hr_admin, hm, company, department, ba
     assert not Notification.objects.filter(user=hr_admin).exists()
 
 
+def test_a_technical_admin_deciding_their_own_requisition_is_not_notified(
+    api, tech_admin, company, department, base
+):
+    own = make_req(company, department, tech_admin)
+    assert api(tech_admin).post(f"{base}/{own.pk}/approve", {}, format="json").status_code == 200
+    assert not Notification.objects.filter(type="requisition.decided").exists()
+
+
 # --- bulk ---
 
 
@@ -513,14 +521,33 @@ def test_bulk_permission_matrix(api, hr_admin, hm, recruiter, panel_user, outsid
         assert_other_company_denied(api(outsider), "post", f"{base}/bulk/{action}", data)
 
 
-def test_bulk_over_the_limit_is_refused(api, hr_admin, hm, company, department, base, monkeypatch):
-    monkeypatch.setattr("apps.requisitions.views.ASYNC_THRESHOLD", 1)
-    one, two = make_req(company, department, hm), make_req(company, department, hm)
-    resp = api(hr_admin).post(
-        f"{base}/bulk/approve", {"ids": [str(one.pk), str(two.pk)]}, format="json"
+def test_bulk_above_the_threshold_runs_in_a_worker_with_the_comment(
+    api, hr_admin, hm, company, department, base, monkeypatch
+):
+    from core import bulk
+    from core.models import JobRun
+
+    monkeypatch.setattr(bulk, "ASYNC_THRESHOLD", 1)
+    first, second = make_req(company, department, hm), make_req(company, department, hm)
+    third, fourth = make_req(company, department, hm), make_req(company, department, hm)
+    returned = api(hr_admin).post(
+        f"{base}/bulk/return",
+        {"ids": [str(first.pk), str(second.pk)], "comment": "Redo it"},
+        format="json",
     )
-    assert_problem(resp, 400, "TOO_MANY_ROWS")
-    assert Requisition.objects.filter(state="approved").count() == 0
+    assert returned.status_code == 202 and returned.json()["jobRunId"]
+    approved = api(hr_admin).post(
+        f"{base}/bulk/approve", {"ids": [str(third.pk), str(fourth.pk)]}, format="json"
+    )
+    assert approved.status_code == 202
+    for response in (returned, approved):
+        bulk.run_bulk_job(response.json()["jobRunId"])
+        assert JobRun.objects.get(pk=response.json()["jobRunId"]).state == "ok"
+    first.refresh_from_db(), third.refresh_from_db()
+    assert first.state == "returned" and first.decision_note == "Redo it"
+    assert third.state == "approved"
+    assert_event("requisitions.requisition.returned", count=2)
+    assert_event("requisitions.requisition.approved", count=2)
 
 
 # --- export ---

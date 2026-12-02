@@ -12,8 +12,16 @@ from __future__ import annotations
 from apps.masters import selectors as masters
 from apps.requisitions.models import Requisition
 from apps.requisitions.services import create_requisition
+from apps.requisitions.services._common import LIMITS
 from core.errors import ValidationFailed
 from core.importer import DuplicateRow, ImportColumn, ImportSpec
+
+# The import reads every text cell as at most 500 characters (core.importer); the form allows more.
+IMPORT_TEXT_MAX = 500
+JUSTIFICATION_HELP = (
+    f"Up to {min(IMPORT_TEXT_MAX, LIMITS['justification'])} characters in an import "
+    f"(the form allows {LIMITS['justification']:,})"
+)
 
 # Service field name -> import column key, so errors land on the right column.
 FIELD_TO_COLUMN = {
@@ -114,7 +122,7 @@ IMPORTS: list[ImportSpec] = [
                 "justification",
                 "Justification",
                 "text",
-                help="Up to 500 characters",
+                help=JUSTIFICATION_HELP,
                 example="New engagement",
             ),
             ImportColumn(

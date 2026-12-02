@@ -48,6 +48,8 @@ def notify_awaiting_approval(ctx, requisition: Requisition) -> int:
 
 
 def notify_decided(ctx, requisition: Requisition, *, decision: str, comment: str = "") -> int:
+    if ctx.actor is not None and ctx.actor.pk == requisition.raised_by_id:
+        return 0  # a technical admin deciding their own requisition (C14 override) needs no ping
     verb = "approved" if decision == "approved" else "returned"
     body = comment or f"{requisition.role_title} ({requisition.department.name})."
     return notify(

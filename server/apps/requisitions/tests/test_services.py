@@ -547,3 +547,17 @@ def test_every_state_action_pair(state, action, hm, hm_ctx, hr_ctx, company, dep
         assert Event.objects.filter(subject_id=req.pk).count() == 0
     else:
         assert ACTIONS[action](ctxs, req.pk).state == expected
+
+
+def test_the_number_year_follows_the_ist_calendar_at_the_year_end(hm_ctx, department):
+    """18:00 UTC on 31 December is 23:30 IST (still 2025); 19:00 UTC is 00:30 IST on 1 January."""
+    import time_machine
+
+    for moment, year in (
+        (dt.datetime(2025, 12, 31, 18, 0, tzinfo=dt.UTC), 2025),
+        (dt.datetime(2025, 12, 31, 19, 0, tzinfo=dt.UTC), 2026),
+    ):
+        with time_machine.travel(moment, tick=False):
+            req = services.create_requisition(hm_ctx, data(department))
+            req = services.submit_requisition(hm_ctx, req.pk)
+        assert req.number == f"REQ-VDTC-{year}-0001", (moment, req.number)
