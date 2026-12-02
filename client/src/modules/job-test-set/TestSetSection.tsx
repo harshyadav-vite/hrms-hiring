@@ -103,20 +103,24 @@ function Uploader({ kind, hasKey, disabled, busy, error, fieldErrors, onUpload }
     <div className="flex flex-wrap items-end gap-3">
       {isKey ? null : (
         <div className="flex min-w-48 flex-col gap-1">
-          <label htmlFor={`paper-label-${kind}`} className="text-sm font-medium">
+          <label
+            htmlFor={`paper-label-${kind}`}
+            className="flex flex-col gap-1 text-sm font-medium"
+          >
             Paper label
+            <input
+              id={`paper-label-${kind}`}
+              aria-label="Paper label"
+              value={label}
+              maxLength={LABEL_MAX}
+              disabled={disabled}
+              onChange={(e) => setLabel(e.target.value)}
+              aria-invalid={labelError ? true : undefined}
+              aria-describedby={labelError ? `paper-label-error-${kind}` : undefined}
+              placeholder="Set A"
+              className="rounded border border-[var(--color-border,#b8bec9)] px-3 py-2 font-normal"
+            />
           </label>
-          <input
-            id={`paper-label-${kind}`}
-            value={label}
-            maxLength={LABEL_MAX}
-            disabled={disabled}
-            onChange={(e) => setLabel(e.target.value)}
-            aria-invalid={labelError ? true : undefined}
-            aria-describedby={labelError ? `paper-label-error-${kind}` : undefined}
-            placeholder="Set A"
-            className="rounded border border-[var(--color-border,#b8bec9)] px-3 py-2"
-          />
           {labelError ? (
             <span
               id={`paper-label-error-${kind}`}
@@ -129,18 +133,20 @@ function Uploader({ kind, hasKey, disabled, busy, error, fieldErrors, onUpload }
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <label htmlFor={`paper-file-${kind}`} className="text-sm font-medium">
+        <label htmlFor={`paper-file-${kind}`} className="flex flex-col gap-1 text-sm font-medium">
           {isKey ? "Answer key (PDF)" : "Paper (PDF)"}
+          <input
+            id={`paper-file-${kind}`}
+            aria-label={isKey ? "Answer key (PDF)" : "Paper (PDF)"}
+            ref={input}
+            type="file"
+            accept="application/pdf,.pdf"
+            disabled={disabled}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            aria-describedby={fieldErrors.file ? `paper-file-error-${kind}` : undefined}
+            className="font-normal"
+          />
         </label>
-        <input
-          id={`paper-file-${kind}`}
-          ref={input}
-          type="file"
-          accept="application/pdf,.pdf"
-          disabled={disabled}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          aria-describedby={fieldErrors.file ? `paper-file-error-${kind}` : undefined}
-        />
         {fieldErrors.file ? (
           <span
             id={`paper-file-error-${kind}`}

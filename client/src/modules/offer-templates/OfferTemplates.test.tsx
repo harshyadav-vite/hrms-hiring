@@ -139,11 +139,11 @@ describe("UploadDialog", () => {
     const sent: { name: string | null; file: string | null }[] = [];
     server.use(
       http.post(BASE, async ({ request }) => {
-        const form = await request.formData();
-        const f = form.get("file");
+        // jsdom's File is not undici's, so request.formData() cannot parse it: read the raw body.
+        const raw = await request.text();
         sent.push({
-          name: form.get("name") as string | null,
-          file: f instanceof File ? f.name : null,
+          name: /name="name"\s+(\S[^\r\n]*)/.exec(raw)?.[1] ?? null,
+          file: /filename="([^"]*)"/.exec(raw)?.[1] ?? null,
         });
         return HttpResponse.json(row({ version: 2, versionCount: 2 }), { status: 201 });
       }),
@@ -341,7 +341,7 @@ describe("OfferTemplateSection (tab 6)", () => {
   it("only shows the choice to someone who cannot manage templates", async () => {
     mockJob({ template: row(), effective: row() });
     renderSection(["offers.view"]);
-    await screen.findByText("Standard offer", {}, WAIT);
+    await screen.findAllByText("Standard offer", {}, WAIT);
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Preview with sample data" })).toBeNull();
     expect(screen.queryByRole("link", { name: /Manage offer letter templates/ })).toBeNull();
@@ -350,7 +350,7 @@ describe("OfferTemplateSection (tab 6)", () => {
   it("is read-only when the job cannot be edited", async () => {
     mockJob({ template: row(), effective: row() });
     renderSection(["offer_templates.manage", "offers.view"], { readOnly: true });
-    await screen.findByText("Standard offer", {}, WAIT);
+    await screen.findAllByText("Standard offer", {}, WAIT);
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

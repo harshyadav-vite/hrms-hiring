@@ -50,36 +50,37 @@ export default function OfferTemplateSection({ company, jobId, readOnly }: JobBu
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <label htmlFor="job-offer-template" className="text-sm font-medium">
-          Offer letter template
-        </label>
         {canChoose ? (
-          <select
-            id="job-offer-template"
-            value={
-              template
-                ? (rows.find((r) => r.name.toLowerCase() === template.name.toLowerCase())?.id ??
-                  template.id)
-                : ""
-            }
-            disabled={set.isPending}
-            onChange={(e) => void pick(e.target.value)}
-            aria-describedby="job-offer-template-hint"
-            className="max-w-md rounded border border-[var(--color-border,#b8bec9)] px-3 py-2"
-          >
-            <option value="">No template chosen</option>
-            {!known && template ? <option value={template.id}>{template.name}</option> : null}
-            {rows.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-                {r.isDraftSeed ? " (draft placeholder)" : ""} · v{r.version}
-              </option>
-            ))}
-          </select>
+          <label htmlFor="job-offer-template" className="flex flex-col gap-1 text-sm font-medium">
+            Offer letter template
+            <select
+              id="job-offer-template"
+              value={
+                template
+                  ? (rows.find((r) => r.name.toLowerCase() === template.name.toLowerCase())?.id ??
+                    template.id)
+                  : ""
+              }
+              disabled={set.isPending}
+              onChange={(e) => void pick(e.target.value)}
+              aria-describedby="job-offer-template-hint"
+              className="max-w-md rounded border border-[var(--color-border,#b8bec9)] px-3 py-2 font-normal"
+            >
+              <option value="">No template chosen</option>
+              {!known && template ? <option value={template.id}>{template.name}</option> : null}
+              {rows.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                  {r.isDraftSeed ? " (draft placeholder)" : ""} · v{r.version}
+                </option>
+              ))}
+            </select>
+          </label>
         ) : (
-          <p className="text-sm" id="job-offer-template">
-            {template ? template.name : "No template chosen."}
-          </p>
+          <>
+            <span className="text-sm font-medium">Offer letter template</span>
+            <p className="text-sm">{template ? template.name : "No template chosen."}</p>
+          </>
         )}
         <span id="job-offer-template-hint" className="text-sm opacity-70">
           A job cannot be sent for review without one. Letters use the newest version of the

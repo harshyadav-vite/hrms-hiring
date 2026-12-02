@@ -191,7 +191,7 @@ describe("TestSetSection", () => {
     await user.clear(max);
     await user.type(max, "80");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    const dialog = await screen.findByRole("dialog", { name: "Create version 2?" }, WAIT);
+    const dialog = await screen.findByRole("alertdialog", { name: "Create version 2?" }, WAIT);
     expect(puts).toBe(0);
     await user.click(within(dialog).getByRole("button", { name: "Create version 2" }));
     await waitFor(() => expect(puts).toBe(1), WAIT);
@@ -202,12 +202,14 @@ describe("TestSetSection", () => {
     const seen: { label: string | null; kind: string | null; name: string | null }[] = [];
     server.use(
       http.post(`${URL_BASE}/files`, async ({ request }) => {
-        const form = await request.formData();
-        const upload = form.get("file");
+        // jsdom's File is not undici's, so request.formData() cannot parse it: read the raw body.
+        const raw = await request.text();
+        const field = (name: string) =>
+          new RegExp(`name="${name}"\r\n\r\n([^\r]*)`).exec(raw)?.[1] ?? null;
         seen.push({
-          label: form.get("label") as string,
-          kind: form.get("kind") as string,
-          name: upload instanceof File ? upload.name : null,
+          label: field("label"),
+          kind: field("kind"),
+          name: /filename="([^"]*)"/.exec(raw)?.[1] ?? null,
         });
         return HttpResponse.json(testSet({ papers: [file({ label: "Set B" })] }), { status: 201 });
       }),

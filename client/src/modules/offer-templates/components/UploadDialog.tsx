@@ -98,18 +98,19 @@ export function UploadDialog({ company, open, defaultName = "", onClose }: Uploa
           </details>
         ) : null}
         <div className="flex flex-col gap-1">
-          <label htmlFor="template-name" className="text-sm font-medium">
+          <label htmlFor="template-name" className="flex flex-col gap-1 text-sm font-medium">
             Template name
+            <input
+              id="template-name"
+              aria-label="Template name"
+              value={name}
+              maxLength={200}
+              onChange={(e) => setName(e.target.value)}
+              aria-describedby="template-name-hint"
+              aria-invalid={nameError ? true : undefined}
+              className="rounded border border-[var(--color-border,#b8bec9)] px-3 py-2 font-normal"
+            />
           </label>
-          <input
-            id="template-name"
-            value={name}
-            maxLength={200}
-            onChange={(e) => setName(e.target.value)}
-            aria-describedby="template-name-hint"
-            aria-invalid={nameError ? true : undefined}
-            className="rounded border border-[var(--color-border,#b8bec9)] px-3 py-2"
-          />
           <span id="template-name-hint" className="text-sm opacity-70">
             Leave blank to use the file name. A new upload under an existing name becomes its next
             version; letters already made keep the version they used.
@@ -121,16 +122,18 @@ export function UploadDialog({ company, open, defaultName = "", onClose }: Uploa
           ) : null}
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="template-file" className="text-sm font-medium">
+          <label htmlFor="template-file" className="flex flex-col gap-1 text-sm font-medium">
             Word file
+            <input
+              id="template-file"
+              aria-label="Word file"
+              ref={input}
+              type="file"
+              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="font-normal"
+            />
           </label>
-          <input
-            id="template-file"
-            ref={input}
-            type="file"
-            accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
         </div>
         {message ? (
           <Alert severity="error" role="alert">
