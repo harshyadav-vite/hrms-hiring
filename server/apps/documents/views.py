@@ -21,13 +21,14 @@ from apps.documents.serializers import (
     TemplateInputSerializer,
     TemplateUpdateSerializer,
 )
+from apps.forms.limits import BodyCapMixin
 from apps.jobs.scoping import get_job_for
 from core.errors import NotFound
 from core.permissions.drf import require_permission
 from core.views import CompanyAPIView
 
 
-class _ChecklistView(CompanyAPIView):
+class _ChecklistView(BodyCapMixin, CompanyAPIView):
     permission_classes = [require_permission("checklists.manage")]
 
 
@@ -48,7 +49,11 @@ class JobChecklistView(_ChecklistView):
                 request.ctx,
                 job,
                 data.validated_data["schema"],
-                expected_updated_at=data.validated_data.get("expected_updated_at"),
+                **(
+                    {"expected_updated_at": data.validated_data["expected_updated_at"]}
+                    if "expected_updated_at" in data.validated_data
+                    else {}
+                ),
                 request=request,
             )
         )

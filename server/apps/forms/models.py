@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from core.base_models import BaseModel, CompanyOwned
@@ -51,8 +52,10 @@ class FormTemplate(BaseModel, CompanyOwned):
 
     class Meta:
         constraints = [
+            # Names are compared ignoring capitals: two people saving "Standard" and "standard"
+            # at once cannot both win (the service pre-checks for a friendly message).
             models.UniqueConstraint(
-                fields=["company", "kind", "name"], name="formtemplate_unique_name"
+                "company", "kind", Lower("name"), name="formtemplate_unique_name_ci"
             ),
             models.CheckConstraint(
                 condition=Q(kind__in=["application", "checklist"]), name="formtemplate_kind_valid"

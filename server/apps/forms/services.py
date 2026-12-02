@@ -15,7 +15,7 @@ import copy
 
 from django.db import IntegrityError, transaction
 
-from apps.forms import drafts
+from apps.forms import audit, drafts
 from apps.forms.engine import default_application_schema
 from apps.forms.models import Form, FormTemplate, FormVersion
 from apps.forms.selectors import get_template, latest_version
@@ -104,19 +104,23 @@ def save_draft(ctx, job: JobPost, schema, *, expected_updated_at=None, request=N
             form.draft_schema = stored
             form.updated_by = ctx.actor
             form.save(update_fields=["draft_schema", "updated_by", "updated_at"])
-            record_event(
-                event_type="forms.form.draft_saved",
-                actor=ctx.actor,
-                company=ctx.company,
-                subject=form,
-                payload={
-                    "questions": drafts.question_count(stored),
-                    "before": {"questions": before},
-                    "after": {"questions": drafts.question_count(stored)},
-                },
-                request=request,
-                source=ctx.source,
-            )
+            # Autosave saves about once a second: record one event a minute per person (AS-147).
+            if not audit.recently_recorded(
+                event_type="forms.form.draft_saved", subject_id=form.pk, actor=ctx.actor
+            ):
+                record_event(
+                    event_type="forms.form.draft_saved",
+                    actor=ctx.actor,
+                    company=ctx.company,
+                    subject=form,
+                    payload={
+                        "questions": drafts.question_count(stored),
+                        "before": {"questions": before},
+                        "after": {"questions": drafts.question_count(stored)},
+                    },
+                    request=request,
+                    source=ctx.source,
+                )
     return draft_payload(ctx, job, form, notices)
 
 
@@ -249,7 +253,8 @@ def start_from_template(
     template = get_template(ctx.company, template_id)
     if template is None:
         raise NotFound("We could not find that template.")
-    schema = drafts.apply_default_block(template.schema, _declaration(ctx))
+    # A stored template may predate a rule: run the same hard checks as any save.
+    schema, _ = drafts.prepare(template.schema, kind=KIND, declaration_text=_declaration(ctx))
     ensure_form(ctx, job, request=request)
     with transaction.atomic():
         form = Form.objects.select_for_update().get(job_post=job)

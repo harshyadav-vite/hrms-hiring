@@ -88,7 +88,8 @@ def test_save_creates_version_one_then_edits_in_place(api, hr_admin, job):
     assert second.status_code == 200 and second.json()["versionNo"] == 1
     assert DocumentChecklist.objects.filter(job_post=job).count() == 1
     assert selectors.job_checklist(job).schema["sections"][0]["items"][1]["label"] == "PAN"
-    assert Event.objects.filter(event_type="documents.checklist.saved").count() == 2
+    # the second save is an in-place autosave right after the first: one event (AS-147)
+    assert Event.objects.filter(event_type="documents.checklist.saved").count() == 1
 
 
 def test_the_same_save_twice_changes_nothing(api, hr_admin, job):

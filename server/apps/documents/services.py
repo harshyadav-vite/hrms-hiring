@@ -12,14 +12,15 @@ from django.db import IntegrityError, transaction
 
 from apps.documents import selectors
 from apps.documents.models import ChecklistTemplate, DocumentChecklist
-from apps.forms import drafts
+from apps.forms import audit, drafts
 from apps.jobs.models import JobPost
 from core.base_models import check_unchanged
-from core.errors import Conflict, NotFound, StateNotAllowed, ValidationFailed
+from core.errors import Conflict, NotFound, StaleWrite, StateNotAllowed, ValidationFailed
 from core.events import record_event
 
 KIND = "checklist"
 NAME_MAX = 200
+UNSET = object()  # ``expected_updated_at`` not sent at all: no stale check
 
 
 def _require_editable(job: JobPost) -> None:
@@ -40,26 +41,41 @@ def checklist_payload(job: JobPost, checklist: DocumentChecklist | None) -> dict
     }
 
 
-def save_checklist(ctx, job: JobPost, schema, *, expected_updated_at=None, request=None) -> dict:
+def save_checklist(ctx, job: JobPost, schema, *, expected_updated_at=UNSET, request=None) -> dict:
     """Save the checklist. A broken schema (wrong item type, file limits, bad ids) is refused with
     ``fieldErrors`` keyed by schema path; blank labels are kept and reported as ``problems``.
-    The same body twice changes nothing."""
+    The same body twice changes nothing. ``expected_updated_at=None`` means "I saw no checklist
+    yet": if one exists by now (another tab saved first) the save is 409 ``STALE_WRITE``; leaving
+    it out skips the check."""
     _require_editable(job)
     stored, _ = drafts.prepare(schema, kind=KIND)
     with transaction.atomic():
         locked = JobPost.objects.select_for_update().get(pk=job.pk)
         current = selectors.job_checklist(locked)
         if current is None:
-            current = DocumentChecklist.objects.create(
-                job_post=locked,
-                schema=stored,
-                version_no=1,
-                created_by=ctx.actor,
-                updated_by=ctx.actor,
-            )
+            try:
+                with transaction.atomic():
+                    current = DocumentChecklist.objects.create(
+                        job_post=locked,
+                        schema=stored,
+                        version_no=1,
+                        created_by=ctx.actor,
+                        updated_by=ctx.actor,
+                    )
+            except IntegrityError:  # (job_post, version_no) is unique: someone else got there
+                raise StaleWrite(
+                    "The checklist was created by someone else while you were editing. "
+                    "Refresh to see it, then try again."
+                ) from None
             _record(ctx, current, before=None, request=request)
         else:
-            check_unchanged(current, expected_updated_at)
+            if expected_updated_at is None:
+                raise StaleWrite(
+                    "The checklist was created by someone else while you were editing. "
+                    "Refresh to see it, then try again."
+                )
+            if expected_updated_at is not UNSET:
+                check_unchanged(current, expected_updated_at)
             if current.schema != stored:
                 before = current.schema
                 if selectors.has_requests(locked):
@@ -70,11 +86,18 @@ def save_checklist(ctx, job: JobPost, schema, *, expected_updated_at=None, reque
                         created_by=ctx.actor,
                         updated_by=ctx.actor,
                     )
+                    _record(ctx, current, before=before, request=request)
                 else:
                     current.schema = stored
                     current.updated_by = ctx.actor
                     current.save(update_fields=["schema", "updated_by", "updated_at"])
-                _record(ctx, current, before=before, request=request)
+                    # In-place autosaves: one event a minute per person (AS-147).
+                    if not audit.recently_recorded(
+                        event_type="documents.checklist.saved",
+                        subject_id=current.pk,
+                        actor=ctx.actor,
+                    ):
+                        _record(ctx, current, before=before, request=request)
     return checklist_payload(locked, current)
 
 

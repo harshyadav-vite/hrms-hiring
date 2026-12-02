@@ -40,6 +40,8 @@ def templates_for(company, kind: str = "application"):
 
 def get_template(company, template_id) -> FormTemplate | None:
     try:
-        return FormTemplate.objects.filter(company=company, pk=template_id).first()
+        return FormTemplate.objects.filter(
+            company=company, kind="application", pk=template_id
+        ).first()
     except (ValueError, TypeError):
         return None

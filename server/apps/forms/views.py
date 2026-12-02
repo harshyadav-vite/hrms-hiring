@@ -17,6 +17,7 @@ from django.http import HttpResponse
 from rest_framework.response import Response
 
 from apps.forms import form_import, selectors, services
+from apps.forms.limits import BodyCapMixin
 from apps.forms.serializers import (
     DraftInputSerializer,
     FromTemplateInputSerializer,
@@ -32,7 +33,7 @@ from core.views import CompanyAPIView
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-class _JobFormView(CompanyAPIView):
+class _JobFormView(BodyCapMixin, CompanyAPIView):
     permission_classes = [require_permission("forms.edit")]
 
     def job(self, request, job_id):
@@ -82,7 +83,7 @@ class FormFromTemplateView(_JobFormView):
         )
 
 
-class FormTemplateListCreateView(CompanyAPIView):
+class FormTemplateListCreateView(BodyCapMixin, CompanyAPIView):
     def get_permissions(self):
         if self.request.method == "POST":
             return [require_permission("forms.templates.manage")()]
@@ -118,10 +119,11 @@ class FormTemplateDetailView(CompanyAPIView):
         return Response(services.template_payload(template, with_schema=True, ctx=request.ctx))
 
 
-class _ImportView(CompanyAPIView):
+class _ImportView(BodyCapMixin, CompanyAPIView):
     """The same sheet format builds forms and checklists: ``kind`` picks the key that is needed."""
 
     permission_classes = [require_any_permission("forms.edit", "checklists.manage")]
+    max_body_bytes = form_import.MAX_FILE_BYTES + 100_000  # the file plus multipart framing
 
     def kind(self, request) -> str:
         source = request.data if request.method == "POST" else request.query_params
