@@ -303,7 +303,9 @@ def add_file(
                 )
         document = storage.put_file(
             data=data,
-            filename=upload.name or "paper.pdf",
+            # The answer key is stored under a fixed name: its own name could hint at its content,
+            # and the upload event (read by people without the key) records the file name.
+            filename="answer-key.pdf" if kind == "answer_key" else (upload.name or "paper.pdf"),
             allowed={"pdf"},
             max_bytes=FILE_MAX_BYTES,
             owner_type=owner,
@@ -333,24 +335,26 @@ def add_file(
             company=locked_job.company,
             subject=target,
             request=request,
-            payload={
-                "kind": kind,
-                "kind_label": "answer key" if kind == "answer_key" else "paper",
-                "label": clean_label,
-                "filename": document.original_filename,
-                "version_no": target.version_no,
-            },
+            payload=_file_event_payload(
+                kind, clean_label, document.original_filename, target.version_no
+            ),
         )
         return target, item, versioned
 
 
+def _file_event_payload(kind: str, label: str, filename: str, version_no: int) -> dict:
+    """What a file event records. The answer key's label and file name stay out of events: the
+    event log is read by people who may not see the key (L7)."""
+    if kind == "answer_key":
+        return {"kind": kind, "kind_label": "answer key", "label": "", "version_no": version_no}
+    payload = {"kind": kind, "kind_label": "paper", "label": label, "version_no": version_no}
+    if filename:
+        payload["filename"] = filename
+    return payload
+
+
 def _remove_row(item: AssessmentFile, ctx, *, job: JobPost, request) -> None:
-    payload = {
-        "kind": item.kind,
-        "kind_label": "answer key" if item.kind == "answer_key" else "paper",
-        "label": item.label,
-        "version_no": item.assessment.version_no,
-    }
+    payload = _file_event_payload(item.kind, item.label, "", item.assessment.version_no)
     item.delete()
     record_event(
         event_type="assessments.file.removed",

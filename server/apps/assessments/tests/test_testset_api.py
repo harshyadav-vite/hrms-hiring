@@ -186,7 +186,10 @@ def test_add_papers_and_answer_key_and_view_them(api, w):
     add_file(api, w.hr, w.j1, label="Set B", name="b.pdf")
     key = add_file(api, w.hr, w.j1, kind="answer_key", label="", name="key.pdf").json()
     assert [p["label"] for p in key["papers"]] == ["Set A", "Set B"]
-    assert key["answerKey"]["fileName"] == "key.pdf" and key["answerKey"]["label"] == "Answer key"
+    assert (
+        key["answerKey"]["fileName"] == "answer-key.pdf"
+        and key["answerKey"]["label"] == "Answer key"
+    )
     paper_doc = key["papers"][0]["documentId"]
     resp = api(w.hr).get(f"/api/v1/c/vdtc/documents/{paper_doc}/view")
     assert resp.status_code == 200 and resp["Content-Type"] == "application/pdf"
@@ -232,7 +235,7 @@ def test_second_answer_key_replaces_the_first(api, w):
     make_set(api, w.hr, w.j1)
     add_file(api, w.hr, w.j1, kind="answer_key", label="", name="k1.pdf")
     body = add_file(api, w.hr, w.j1, kind="answer_key", label="", name="k2.pdf").json()
-    assert body["answerKey"]["fileName"] == "k2.pdf"
+    assert body["answerKey"]["fileName"] == "answer-key.pdf"
     assert AssessmentFile.objects.filter(kind="answer_key").count() == 1
 
 
@@ -300,7 +303,7 @@ def test_answer_key_visible_to_hr_admin_and_hiring_manager(api, w, company):
     key_doc = str(AssessmentFile.objects.get(kind="answer_key").document_id)
     for user in (w.hr, w.hm):
         payload = api(user).get(url(w.j1)).json()
-        assert payload["answerKey"]["fileName"] == "key.pdf" and payload["canViewAnswerKey"]
+        assert payload["answerKey"]["fileName"] == "answer-key.pdf" and payload["canViewAnswerKey"]
         assert doc(api(user), company, key_doc).status_code == 200
     assert_problem(doc(api(w.rec), company, key_doc), 403, "FORBIDDEN")
 
@@ -361,7 +364,7 @@ def test_change_after_a_score_exists_makes_a_new_version(api, w, scored):
     body = make_set(api, w.hr, w.j1, max_marks=80, pass_marks=30, instructions="Changed")
     assert body["versionNo"] == 2 and body["versioned"] is True and body["maxMarks"] == 80.0
     assert [p["label"] for p in body["papers"]] == ["Set A", "Set B"]  # files copied
-    assert body["answerKey"]["fileName"] == "key.pdf"
+    assert body["answerKey"]["fileName"] == "answer-key.pdf"
     assert body["scored"] is False  # nothing scored against version 2 yet
     v1 = Assessment.objects.get(job_post=w.j1, version_no=1)
     assert v1.max_marks == 50 and v1.instructions == "Answer all." and v1.locked is True
@@ -457,3 +460,31 @@ def test_clone_hook_copies_latest_version_and_is_safe_to_repeat(api, w, scored, 
     # the copy is its own: editing it does not touch the source
     make_set(api, w.hr, w.j2, max_marks=10, pass_marks=None)
     assert Assessment.objects.get(job_post=w.j1, version_no=2).max_marks == 80
+
+
+# --- the answer key stays out of events (L7) ---------------------------------------------------------
+
+
+def test_answer_key_events_carry_neither_label_nor_file_name(api, w):
+    make_set(api, w.hr, w.j1)
+    add_file(api, w.hr, w.j1, kind="answer_key", label="Secret label", name="solutions-v7.pdf")
+    key = AssessmentFile.objects.get(kind="answer_key")
+    api(w.hr).delete(url(w.j1, f"/files/{key.pk}"))
+    rows = Event.objects.filter(
+        event_type__in=[
+            "assessments.file.added",
+            "assessments.file.removed",
+            "document.uploaded",
+        ]
+    )
+    assert rows.count() >= 3
+    blob = " ".join(str(e.payload) for e in rows)
+    assert "solutions-v7" not in blob and "Secret label" not in blob
+    assert key.document.original_filename == "answer-key.pdf"
+
+
+def test_paper_events_still_name_the_paper(api, w):
+    make_set(api, w.hr, w.j1)
+    add_file(api, w.hr, w.j1, label="Set A", name="set-a.pdf")
+    event = Event.objects.get(event_type="assessments.file.added")
+    assert event.payload["label"] == "Set A" and event.payload["filename"] == "set-a.pdf"

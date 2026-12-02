@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -33,11 +34,28 @@ FAKE = textwrap.dedent(
     args = sys.argv[1:]
     outdir = Path(args[args.index("--outdir") + 1])
     src = Path(args[-1])
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    uri = next(a for a in args if a.startswith("-env:UserInstallation="))
+    profile = Path(url2pathname(urlparse(uri.split("=", 1)[1]).path))
+    xcu = profile / "user" / "registrymodifications.xcu"
     with LOG.open("a") as fh:
         fh.write(json.dumps({{"event": "start", "t": time.time(), "pid": os.getpid(),
                               "args": args, "cwd": os.getcwd(),
-                              "env_keys": sorted(os.environ)}}) + "\\n")
+                              "env_keys": sorted(os.environ),
+                              "xcu": xcu.read_text(encoding="utf-8") if xcu.exists() else None}}) + "\\n")
     PDF = Path({pdf!r}).read_bytes()
+    if MODE == "flood":
+        chunk = "x" * 65536
+        for _ in range(400):
+            sys.stdout.write(chunk)
+            sys.stderr.write(chunk)
+        sys.stdout.flush()
+        sys.stderr.flush()
+    if MODE == "grow":
+        for index in range(60):
+            (Path(os.environ["TMP"]) / f"grow{{index}}.bin").write_bytes(b"0" * 1024 * 1024)
+            time.sleep(0.2)
     if MODE == "sleep":
         time.sleep(120)
     elif MODE == "slow":
@@ -191,6 +209,60 @@ def test_timeout_kills_the_process_tree_and_raises(tmp_path):
 def test_non_positive_timeout_is_a_programming_error():
     with pytest.raises(ValueError):
         docx_to_pdf(h.make_docx(), timeout=0)
+
+
+# --- the locked-down profile (H3) and the output limits (M6) ---------------------------------------
+
+
+def test_the_private_profile_is_seeded_with_the_lockdown_settings_before_soffice_starts(tmp_path):
+    exe, log = make_fake(tmp_path, "ok")
+    with override_settings(SOFFICE_PATH=exe):
+        docx_to_pdf(h.make_docx(["hello"]))
+    xcu = events(log)[0]["xcu"]
+    assert xcu is not None, "the profile had no registrymodifications.xcu when soffice started"
+    for needle in (
+        'oor:name="MacroSecurityLevel"',
+        'oor:name="DisableMacrosExecution"',
+        'oor:name="BlockUntrustedRefererLinks"',
+        'oor:name="Link"',  # update links when loading: never
+        'oor:name="ooInetProxyType"',
+    ):
+        assert needle in xcu, needle
+    assert re.search(r'MacroSecurityLevel"[^>]*><value>3</value>', xcu)
+    assert re.search(r'DisableMacrosExecution"[^>]*><value>true</value>', xcu)
+    assert re.search(r'BlockUntrustedRefererLinks"[^>]*><value>true</value>', xcu)
+    assert re.search(r'Writer/Content/Update"><prop oor:name="Link"[^>]*><value>0</value>', xcu)
+    assert re.search(r'ooInetHTTPProxyName"[^>]*><value>127\.0\.0\.1</value>', xcu)
+    assert re.search(r'ooInetHTTPProxyPort"[^>]*><value>9</value>', xcu)
+
+
+def test_the_profile_settings_are_well_formed_xml():
+    from lxml import etree
+
+    root = etree.fromstring(convert.profile_settings_xml().encode())
+    assert len(root) == len(convert.PROFILE_SETTINGS)
+
+
+def test_soffice_output_is_not_kept_and_cannot_block_it(tmp_path):
+    exe, log = make_fake(tmp_path, "flood")  # 50 MB on stdout and stderr
+    with override_settings(SOFFICE_PATH=exe):
+        pdf = docx_to_pdf(h.make_docx(["hello"]), timeout=60)
+    assert is_valid_pdf(pdf)
+    assert events(log)[-1]["event"] == "end"
+
+
+def test_a_conversion_that_writes_too_much_is_stopped_and_cleaned_up(tmp_path, monkeypatch):
+    exe, log = make_fake(tmp_path, "grow")
+    monkeypatch.setattr(convert, "MAX_WORK_BYTES", 3 * 1024 * 1024)
+    before = leftover_dirs()
+    started = time.monotonic()
+    with override_settings(SOFFICE_PATH=exe):
+        with pytest.raises(convert.PdfConversionFailed) as err:
+            docx_to_pdf(h.make_docx(["hello"]), timeout=60)
+    assert "more data" in err.value.detail
+    assert time.monotonic() - started < 40
+    assert events(log)[-1]["event"] == "start"  # never reached its end
+    assert leftover_dirs() == before
 
 
 # --- the lock -----------------------------------------------------------------------------------

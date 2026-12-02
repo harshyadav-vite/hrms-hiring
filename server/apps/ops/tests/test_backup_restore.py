@@ -340,7 +340,9 @@ def test_restore_with_wrong_passphrase_fails_cleanly_and_creates_no_database(
     with pytest.raises(crypto.WrongPassphrase):
         restore_backup(backup_env / result["file"], target_db=target)
     with _admin() as admin:
-        assert admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", [target]).fetchone() is None
+        assert (
+            admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", [target]).fetchone() is None
+        )
 
 
 @pytest.mark.slow
@@ -355,7 +357,9 @@ def test_tampered_backup_aborts_restore_and_drops_the_scratch_database(backup_en
     with pytest.raises(crypto.BackupCorrupt):
         restore_backup(path, target_db=target)
     with _admin() as admin:
-        assert admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", [target]).fetchone() is None
+        assert (
+            admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", [target]).fetchone() is None
+        )
     with pytest.raises(crypto.BackupCorrupt):
         verify_backup_file(path, PASS)
 

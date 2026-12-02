@@ -6,8 +6,10 @@ goes out (a designation or a name could carry the words in).
 
 The list is the plan's (salary, CTC, compensation, remuneration, stipend, LPA, per annum, the
 rupee sign, ``Rs.`` or ``INR`` next to a number) plus I04 (allowance, gross, basic pay, take-home,
-lakh). Matching is case-insensitive and word-bounded, on text with zero-width characters removed
-and compatibility forms folded (NFKC), so ``S\\u200balary`` and full-width letters do not slip by.
+lakh). Matching is case-insensitive and word-bounded, on text folded so that invisible and format
+characters (zero-width, bidi controls, the tag block), accents, full-width forms and Cyrillic or
+Greek look-alike letters do not hide a word, and read a second time with letter-spacing and
+in-word hyphens removed (``S A L A R Y``, ``sal-ary``).
 
 Beyond the list, and logged as AS-147: plurals of those words, ``lac``/``lacs``, ``rupee(s)``,
 dotted ``C.T.C.`` / ``L.P.A.``, a number followed by ``Rs``/``INR`` (``50,000 INR``) and the
@@ -20,7 +22,55 @@ import re
 import unicodedata
 
 MAX_LINE_CHARS = 300
-_INVISIBLE = dict.fromkeys(map(ord, "​‌‍⁠﻿­᠎"), None)
+
+# Look-alike letters (Cyrillic, Greek and a few others) mapped to the Latin letter they imitate.
+_CONFUSABLES = {
+    ord(a): b
+    for a, b in zip(
+        "аеорсухіјѕһкмтвнԁԍɑοανρκτιυχΑΒΕΖΗΙΚΜΝΟΡΤΥΧАВЕКМНОРСТУХІЈЅ",
+        "aeopcyxijshkmtbhdgaoavpktiuxABEZHIKMNOPTYXABEKMHOPCTYXIJS",
+        strict=True,
+    )
+}
+_KEEP_SPACE = {"\t", "\n", "\r", "\x0b", "\x0c"}
+
+
+def _strip_marks(text: str) -> str:
+    """Drop format characters (zero-width, bidi controls, the tag block, soft hyphen), combining
+    marks and control characters; spaces of any kind become one plain space."""
+    out: list[str] = []
+    for ch in text:
+        category = unicodedata.category(ch)
+        if category in ("Cf", "Mn", "Me") or (category == "Cc" and ch not in _KEEP_SPACE):
+            continue
+        out.append(" " if category in ("Zs", "Zl", "Zp") or ch in _KEEP_SPACE else ch)
+    return "".join(out)
+
+
+def normalise(text: str) -> str:
+    """The text as it is shown back to the user: compatibility forms folded (NFKC), invisible and
+    format characters removed, spaces collapsed."""
+    return re.sub(r"\s+", " ", _strip_marks(unicodedata.normalize("NFKC", text))).strip()
+
+
+def fold(text: str) -> str:
+    """The text as it is *matched*: decomposed (NFKD) so accents and compatibility forms fall away,
+    marks removed, look-alike letters mapped to Latin, spaces collapsed."""
+    folded = _strip_marks(unicodedata.normalize("NFKD", text)).translate(_CONFUSABLES)
+    return re.sub(r"\s+", " ", folded).strip()
+
+
+# Letter-spacing and hyphenation: "S A L A R Y", "sal-ary", "sal- ary", "s.a.l.a.r.y".
+_SPACED_LETTERS = re.compile(r"(?<![A-Za-z])(?:[A-Za-z] ){2,}[A-Za-z](?![A-Za-z])")
+_INNER_BREAK = re.compile(r"(?<=[A-Za-z])(?:[-._*~·•]|-\s)(?=[A-Za-z])")
+
+
+def collapse(folded: str) -> str:
+    """``folded`` with letter-spacing and in-word hyphens or dots removed, to catch disguises such
+    as ``S A L A R Y`` and ``sal-ary``. Only used as a second reading of the same text."""
+    joined = _SPACED_LETTERS.sub(lambda m: m.group(0).replace(" ", ""), folded)
+    return _INNER_BREAK.sub("", joined)
+
 
 _WORDS = (
     r"salar(?:y|ies)",
@@ -51,16 +101,15 @@ _SLASH_DASH = re.compile(r"\d\s*/-(?!\w)")
 _PATTERNS = (_WORD_RE, _SYMBOL_RE, _CURRENCY_FIRST, _CURRENCY_LAST, _SLASH_DASH)
 
 
-def normalise(text: str) -> str:
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text).translate(_INVISIBLE)).strip()
-
-
 def salary_terms(text: str) -> list[str]:
-    """The salary wording found in ``text`` (as written, de-duplicated, in order)."""
-    clean = normalise(text)
+    """The salary wording found in ``text`` (de-duplicated, in order). The text is read folded
+    (accents, look-alike letters, invisible characters) and again with letter-spacing and in-word
+    hyphens removed; a term found in either reading counts."""
+    folded = fold(text)
     found: list[tuple[int, str]] = []
-    for pattern in _PATTERNS:
-        found.extend((m.start(), m.group(0).strip()) for m in pattern.finditer(clean))
+    for reading in dict.fromkeys((folded, collapse(folded))):
+        for pattern in _PATTERNS:
+            found.extend((m.start(), m.group(0).strip()) for m in pattern.finditer(reading))
     seen: set[str] = set()
     out: list[str] = []
     for _pos, term in sorted(found):

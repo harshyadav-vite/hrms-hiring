@@ -98,7 +98,11 @@ def test_prod_forces_prod_settings_and_container_tool_paths():
 def test_redis_is_broker_only_and_database_gets_no_app_secrets():
     services = load(PROD)["services"]
     assert "env_file" not in services["db"] and "env_file" not in services["redis"]
-    assert set(services["db"]["environment"]) == {"POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"}
+    assert set(services["db"]["environment"]) == {
+        "POSTGRES_DB",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD",
+    }
 
 
 @pytest.mark.parametrize("path", [PROD, DEV, ROOT / ".env.prod.example"], ids=lambda p: p.name)
@@ -110,7 +114,9 @@ def test_no_secret_values_in_tracked_deploy_files(path):
             continue
         key, _, value = stripped.partition("=")
         value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
-        if re.search(r"(SECRET|PASSWORD|PASSPHRASE|KEY)", key) and not key.endswith(("_PATH", "_PREFIX")):
+        if re.search(r"(SECRET|PASSWORD|PASSPHRASE|KEY)", key) and not key.endswith(
+            ("_PATH", "_PREFIX")
+        ):
             assert value == "" or value.startswith("$"), f"{path.name}: {key} has a value"
     assert not re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY", text)
 
@@ -179,8 +185,8 @@ def test_nginx_has_tls_security_headers_and_limits():
     assert "$request_uri" not in log_format and "$args" not in log_format  # no query in logs
     for needle in (
         "Strict-Transport-Security",
-        "X-Frame-Options \"DENY\"",
-        "X-Content-Type-Options \"nosniff\"",
+        'X-Frame-Options "DENY"',
+        'X-Content-Type-Options "nosniff"',
         "Referrer-Policy",
         "default-src 'self'",
         "worker-src 'self' blob:",
@@ -196,7 +202,7 @@ def test_entrypoint_does_not_migrate():
     text = (ROOT / "docker" / "entrypoint.sh").read_text(encoding="utf-8")
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     assert "migrate" not in code
-    assert "exec \"$@\"" in text
+    assert 'exec "$@"' in text
 
 
 def test_deploy_sh_steps_in_order():
@@ -289,7 +295,11 @@ def test_backups_volume_only_in_worker_and_read_only_in_api():
 def test_nginx_tls_hardening():
     conf = (ROOT / "docker" / "nginx.conf").read_text(encoding="utf-8")
     assert "ssl_reject_handshake on" in conf
-    catch_all = conf[conf.index("server_name _;") : conf.index("server_name hrms.vdtc.co.in;", conf.index("server_name _;"))]
+    catch_all = conf[
+        conf.index("server_name _;") : conf.index(
+            "server_name hrms.vdtc.co.in;", conf.index("server_name _;")
+        )
+    ]
     assert "ssl_certificate" not in catch_all and "return 444" not in catch_all
     assert "ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256" in conf
     assert "ECDHE-RSA-CHACHA20-POLY1305" in conf and "ssl_prefer_server_ciphers off" in conf
@@ -315,7 +325,7 @@ def test_backup_staleness_threshold_is_the_same_in_code_and_adr():
     from apps.ops import selectors
 
     assert selectors.BACKUP_STALE_AFTER == dt.timedelta(hours=26)
-    adr = (ROOT.parents[1] / "hrms-docs" / "adr" / "ADR-U10-01-backup-via-celery.md")
+    adr = ROOT.parents[1] / "hrms-docs" / "adr" / "ADR-U10-01-backup-via-celery.md"
     if adr.exists():  # the ADR lives outside the repository (ROOT\hrms-docs in the full checkout)
         assert "26 hours" in adr.read_text(encoding="utf-8")
 

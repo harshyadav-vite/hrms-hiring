@@ -113,7 +113,7 @@ _CT_PREFIXES = (
 )
 _XML_EXT = (".xml", ".rels", ".psmdcp", ".vml")
 _URL_IN_VALUE = re.compile(
-    r"(?i)\b(?:https?|ftp|ftps|file|smb|gopher|ldap|jar|sftp)://[^\s\"']+|\\\\\\\\[^\s]+"
+    r"(?i)\b(?:https?|ftp|ftps|file|smb|gopher|ldap|jar|sftp)://[^\s\"']+|\\\\[^\s]+"
 )
 _SCHEMA_HOSTS = (
     "schemas.openxmlformats.org",

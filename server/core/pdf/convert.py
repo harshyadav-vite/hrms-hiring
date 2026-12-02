@@ -40,6 +40,8 @@ LOCK_NAME = "hrms.soffice"
 DEFAULT_TIMEOUT = 120
 LOCK_WAIT_SECONDS = 300  # how long a request waits its turn before giving up
 MAX_PDF_BYTES = 50 * 1024 * 1024
+MAX_WORK_BYTES = 400 * 1024 * 1024  # everything LibreOffice may write for one conversion
+POLL_SECONDS = 0.5
 _ENV_KEEP = (
     "PATH",
     "SYSTEMROOT",
@@ -143,7 +145,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
     except OSError:
         pass
     try:
-        proc.communicate(timeout=10)
+        proc.wait(timeout=10)
     except Exception:  # noqa: BLE001
         pass
 
@@ -165,6 +167,82 @@ def _remove_tree(path: str) -> None:
     log.warning("pdf.tempdir_not_removed")
 
 
+# LibreOffice settings written into every private profile before it starts (H3). The conversion
+# never needs macros, links, OLE updates or the network, so all of them are switched off; the
+# proxy points at a port nothing listens on, so a fetch that slips through fails at once. The
+# real network control is the container (ADR-U14-01: run conversion with no network).
+PROFILE_SETTINGS: tuple[tuple[str, str, str, str], ...] = (
+    ("/org.openoffice.Office.Common/Security/Scripting", "MacroSecurityLevel", "int", "3"),
+    (
+        "/org.openoffice.Office.Common/Security/Scripting",
+        "DisableMacrosExecution",
+        "boolean",
+        "true",
+    ),
+    (
+        "/org.openoffice.Office.Common/Security/Scripting",
+        "BlockUntrustedRefererLinks",
+        "boolean",
+        "true",
+    ),
+    ("/org.openoffice.Office.Common/Security/Scripting", "CheckDocumentEvents", "boolean", "false"),
+    ("/org.openoffice.Office.Writer/Content/Update", "Link", "int", "0"),
+    ("/org.openoffice.Office.Writer/Content/Update", "Field", "boolean", "false"),
+    ("/org.openoffice.Office.Writer/Content/Update", "Chart", "boolean", "false"),
+    ("/org.openoffice.Office.Common/Load", "UpdateDocMode", "int", "0"),
+    ("/org.openoffice.Office.Common/Misc", "CrashReport", "boolean", "false"),
+    ("/org.openoffice.Inet/Settings", "ooInetProxyType", "int", "2"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPProxyName", "string", "127.0.0.1"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPProxyPort", "int", "9"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPSProxyName", "string", "127.0.0.1"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPSProxyPort", "int", "9"),
+    ("/org.openoffice.Inet/Settings", "ooInetFTPProxyName", "string", "127.0.0.1"),
+    ("/org.openoffice.Inet/Settings", "ooInetFTPProxyPort", "int", "9"),
+    ("/org.openoffice.Inet/Settings", "ooInetNoProxy", "string", ""),
+)
+
+
+def profile_settings_xml() -> str:
+    """The ``registrymodifications.xcu`` that locks the profile down."""
+    items = "".join(
+        f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse" oor:type="xs:{kind}">'
+        f"<value>{value}</value></prop></item>"
+        for path, name, kind, value in PROFILE_SETTINGS
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+        'xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' + items + "</oor:items>"
+    )
+
+
+def seed_profile(profile: Path) -> None:
+    user = profile / "user"
+    user.mkdir(parents=True, exist_ok=True)
+    (user / "registrymodifications.xcu").write_text(profile_settings_xml(), encoding="utf-8")
+
+
+def _tree_size(path: str) -> int:
+    """Bytes under ``path`` (best effort: files that vanish while walking are skipped)."""
+    total = 0
+    stack = [path]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        else:
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return total
+
+
 def _run_soffice(exe: str, src: Path, out_dir: Path, profile: Path, tmp: str, timeout: int) -> None:
     args = [
         exe,
@@ -173,6 +251,7 @@ def _run_soffice(exe: str, src: Path, out_dir: Path, profile: Path, tmp: str, ti
         "--nologo",
         "--nodefault",
         "--nolockcheck",
+        "--nofirststartwizard",
         f"-env:UserInstallation={profile.as_uri()}",
         "--convert-to",
         "pdf",
@@ -181,24 +260,37 @@ def _run_soffice(exe: str, src: Path, out_dir: Path, profile: Path, tmp: str, ti
         str(src),
     ]
     started = time.monotonic()
+    # No pipes: nothing LibreOffice prints is kept (it could be large) and nothing can block on it.
     proc = subprocess.Popen(  # noqa: S603 - argument list, shell=False
         args,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         cwd=tmp,
         env=_child_env(tmp),
         shell=False,
         **_spawn_kwargs(),
     )
     try:
-        proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _kill_tree(proc)
-        log.error("pdf.conversion_timeout", timeout=timeout)
-        raise _failed("Making the PDF took too long and was stopped.") from None
+        while True:
+            try:
+                proc.wait(timeout=POLL_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if time.monotonic() - started >= timeout:
+                _kill_tree(proc)
+                log.error("pdf.conversion_timeout", timeout=timeout)
+                raise _failed("Making the PDF took too long and was stopped.")
+            if _tree_size(tmp) > MAX_WORK_BYTES:
+                _kill_tree(proc)
+                log.error("pdf.conversion_output_too_large")
+                raise _failed(
+                    "The document produced far more data than a letter should and was stopped."
+                )
     except BaseException:
-        _kill_tree(proc)
+        if proc.poll() is None:
+            _kill_tree(proc)
         raise
     if proc.returncode != 0:
         log.error("pdf.conversion_exit", returncode=proc.returncode)
@@ -224,6 +316,7 @@ def docx_to_pdf(docx: bytes, *, timeout: int = DEFAULT_TIMEOUT) -> bytes:
         profile = Path(tmp) / f"lo-{run_id}"
         out_dir.mkdir()
         profile.mkdir()
+        seed_profile(profile)
         src.write_bytes(docx)
         with _SofficeLock():
             _run_soffice(exe, src, out_dir, profile, tmp, timeout)
