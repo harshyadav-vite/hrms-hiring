@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+import structlog
 from django.conf import settings
 
 
@@ -20,6 +21,10 @@ class RenderedTemplateSource:
     subject: str
     body_html: str
     body_text: str = ""
+    # When set, the provider renders itself: ``renderer(context) -> (subject, html, text)`` and the
+    # three strings above are only informative. U17 uses this so company templates never go
+    # through the Django template engine.
+    renderer: Callable[[dict], tuple[str, str, str]] | None = None
 
 
 @dataclass
@@ -81,6 +86,8 @@ class DisabledWhatsAppProvider:
 
 
 _template_resolvers: list[Callable] = []
+_post_delivery: list[Callable] = []
+_render_guards: list[Callable] = []
 _sender_resolvers: list[Callable] = []
 _transports: dict[str, Callable] = {}
 _channels: dict[str, MessageChannel] = {"whatsapp": DisabledWhatsAppProvider()}
@@ -99,6 +106,42 @@ def register_sender_resolver(fn: Callable[[Any, Any], SenderCredentials | None])
 def register_transport(name: str, factory: Callable[[SenderCredentials], Any]) -> None:
     """``factory(credentials) -> transport`` with ``send(envelope) -> str`` (provider id)."""
     _transports[name] = factory
+
+
+def register_post_delivery(fn: Callable[[Any], dict | None]) -> None:
+    """``fn(message) -> dict | None``, called once a message is final (sent, or failed for good).
+
+    The dict, if any, names ``OutboundMessage`` fields to overwrite (``subject``, ``body_html``,
+    ``body_text``). U17 uses it to strip one-time codes and links from stored bodies."""
+    if fn not in _post_delivery:
+        _post_delivery.append(fn)
+
+
+def register_render_guard(fn: Callable[[str, str, str], tuple[str, str]]) -> None:
+    """``fn(email_type, subject, html) -> (subject, html)`` runs on every rendered email before it
+    is stored or sent. It may clean the html or raise ``ValidationFailed`` to refuse it (U17:
+    sanitise candidate emails again and cap their size, whatever a template tried to build)."""
+    if fn not in _render_guards:
+        _render_guards.append(fn)
+
+
+def apply_render_guards(email_type: str, subject: str, html: str) -> tuple[str, str]:
+    for guard in list(_render_guards):
+        subject, html = guard(email_type, subject, html)
+    return subject, html
+
+
+def post_delivery_overrides(message) -> dict:
+    merged: dict = {}
+    for fn in list(_post_delivery):
+        try:
+            found = fn(message)
+        except Exception:  # noqa: BLE001 - a redactor must never undo a delivery
+            structlog.get_logger("hrms.messaging").error("messaging.post_delivery_failed")
+            continue
+        if found:
+            merged.update(found)
+    return merged
 
 
 def register_channel(channel: MessageChannel) -> None:
@@ -149,6 +192,8 @@ def get_channel(name: str) -> MessageChannel | None:
 def reset_for_tests() -> None:
     """Forget every registered provider except the built-ins (tests only)."""
     _template_resolvers.clear()
+    _post_delivery.clear()
+    _render_guards.clear()
     _sender_resolvers.clear()
     _transports.clear()
     from core.messaging import transports
