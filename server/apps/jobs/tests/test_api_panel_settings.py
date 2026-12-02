@@ -329,3 +329,10 @@ def test_settings_edits_of_a_live_post_do_not_send_it_back(company, hr_admin, ap
     )
     assert resp.status_code == 200 and resp.json()["state"] == "published"
     assert not JobReview.objects.filter(job_post=job).exists()
+
+
+def test_an_unknown_job_is_404_before_the_body_is_judged(hr_admin, api):
+    missing = "00000000-0000-4000-8000-00000000beef"
+    assert_problem(
+        api(hr_admin).put(f"{BASE}/{missing}/panel", {}, format="json"), 404, "NOT_FOUND"
+    )

@@ -130,6 +130,7 @@ class JobPanelView(CompanyAPIView):
     permission_classes = [*CompanyAPIView.permission_classes, CanCreate]
 
     def put(self, request, company, id):
+        get_job_for(request.ctx, id, need="jobs.create")  # 404 / 403 before the body is judged
         data = JobPanelSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
