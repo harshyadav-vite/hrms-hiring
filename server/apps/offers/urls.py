@@ -3,25 +3,25 @@ from django.urls import path
 from apps.offers import views
 
 company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
-    path("offer-templates", views.TemplateListCreateView.as_view(), name="offer-templates"),
+    path("offer-templates", views.TemplateListCreateView.as_view(), name="offers:templates"),
     path(
-        "offer-templates/fields", views.TemplateFieldsView.as_view(), name="offer-template-fields"
+        "offer-templates/fields", views.TemplateFieldsView.as_view(), name="offers:template-fields"
     ),
-    path("offer-templates/<uuid:id>", views.TemplateDetailView.as_view(), name="offer-template"),
+    path("offer-templates/<uuid:id>", views.TemplateDetailView.as_view(), name="offers:template"),
     path(
         "offer-templates/<uuid:id>/check",
         views.TemplateCheckView.as_view(),
-        name="offer-template-check",
+        name="offers:template-check",
     ),
     path(
         "offer-templates/<uuid:id>/preview",
         views.TemplatePreviewView.as_view(),
-        name="offer-template-preview",
+        name="offers:template-preview",
     ),
     path(
         "jobs/<uuid:job_id>/offer-template",
         views.JobOfferTemplateView.as_view(),
-        name="job-offer-template",
+        name="offers:job-template",
     ),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/

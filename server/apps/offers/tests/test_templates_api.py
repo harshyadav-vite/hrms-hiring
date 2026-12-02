@@ -108,8 +108,9 @@ def test_same_name_again_is_the_next_version_and_old_versions_stay(api, hr_admin
 
 def test_upload_twice_with_the_same_idempotency_key_runs_once(api, hr_admin):
     key = str(uuid.uuid4())
-    one = upload(api, hr_admin, name="Standard", HTTP_IDEMPOTENCY_KEY=key)
-    two = upload(api, hr_admin, name="Standard", HTTP_IDEMPOTENCY_KEY=key)
+    data = docx()  # a replay carries the same bytes (a new docx embeds a new timestamp)
+    one = upload(api, hr_admin, data, name="Standard", HTTP_IDEMPOTENCY_KEY=key)
+    two = upload(api, hr_admin, data, name="Standard", HTTP_IDEMPOTENCY_KEY=key)
     assert one.status_code == two.status_code == 201
     assert one.json()["id"] == two.json()["id"] and OfferTemplate.objects.count() == 1
     assert_event("offers.template.uploaded", count=1)
@@ -118,8 +119,10 @@ def test_upload_twice_with_the_same_idempotency_key_runs_once(api, hr_admin):
 def test_version_bump_runs_once_per_idempotency_key(api, hr_admin):
     upload(api, hr_admin, name="Standard")
     key = str(uuid.uuid4())
+    data = docx(CLEAN + ["Welcome aboard."])
     for _ in range(2):
-        assert upload(api, hr_admin, name="Standard", HTTP_IDEMPOTENCY_KEY=key).status_code == 201
+        resp = upload(api, hr_admin, data, name="Standard", HTTP_IDEMPOTENCY_KEY=key)
+        assert resp.status_code == 201
     assert sorted(OfferTemplate.objects.values_list("version", flat=True)) == [1, 2]
 
 
@@ -521,9 +524,12 @@ def test_job_template_permissions(api, w, company, outsider):
     assert put(w.hr).status_code == 200 and put(w.hm).status_code == 200
     assert_problem(put(w.rec), 403, "FORBIDDEN")  # the recruiter reads but does not choose
     assert api(w.rec).get(job_url(w.j1)).status_code == 200
-    for user in (w.panel_user, w.nobody):
-        assert_problem(api(user).get(job_url(w.j1)), 404, "NOT_FOUND")
-        assert_problem(put(user), 404, "NOT_FOUND")
+    for user in (
+        w.panel_user,
+        w.nobody,
+    ):  # no offers key at all: refused before the job is looked up
+        assert_problem(api(user).get(job_url(w.j1)), 403, "FORBIDDEN")
+        assert_problem(put(user), 403, "FORBIDDEN")
     assert_problem(api(w.hm).get(job_url(w.j2)), 404, "NOT_FOUND")  # another department's job
     assert_other_company_denied(api(outsider), "get", job_url(w.j1))
     assert_other_company_denied(api(outsider), "put", job_url(w.j1), {"templateId": None})

@@ -27,6 +27,7 @@ from core.permissions.drf import require_any_permission, require_permission
 from core.views import CompanyAPIView
 
 CanManage = require_permission("offer_templates.manage")
+CanView = require_permission("offers.view")
 CanRead = require_any_permission("offer_templates.manage", "offers.view")
 
 
@@ -116,6 +117,10 @@ class TemplatePreviewView(CompanyAPIView):
 
 
 class JobOfferTemplateView(CompanyAPIView):
+    def get_permissions(self):
+        # The key is checked first (403); the job is then resolved in the caller's scope (404).
+        return [(CanView if self.request.method == "GET" else CanManage)()]
+
     def get(self, request, company, job_id):
         job = get_job_for(request.ctx, job_id, need="offers.view")
         return Response(selectors.job_template_payload(job))

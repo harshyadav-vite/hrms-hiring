@@ -14,11 +14,15 @@ core document endpoints, whose ``document_access`` provider is in ``registration
 from __future__ import annotations
 
 from rest_framework import serializers
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.assessments import selectors, services
 from apps.jobs.scoping import get_job_for, job_permissions
+from core.permissions.drf import require_permission
 from core.views import CompanyAPIView
+
+CanManage = require_permission("assessments.manage")
 
 
 class _Marks(serializers.JSONField):
@@ -46,6 +50,10 @@ def _payload(job, ctx) -> dict:
 
 
 class JobAssessmentView(CompanyAPIView):
+    def get_permissions(self):
+        # GET is panel-capable: the job-level check (``get_job_for``) decides. Writes need the key.
+        return [IsAuthenticated()] if self.request.method == "GET" else [CanManage()]
+
     def get(self, request, company, job_id):
         job = get_job_for(request.ctx, job_id, need="assessments.view")
         return Response(_payload(job, request.ctx))
@@ -65,6 +73,8 @@ class JobAssessmentView(CompanyAPIView):
 
 
 class JobAssessmentFilesView(CompanyAPIView):
+    permission_classes = [CanManage]
+
     def post(self, request, company, job_id):
         job = get_job_for(request.ctx, job_id, need="assessments.manage")
         body = FileInputSerializer(data=request.data)
@@ -84,6 +94,8 @@ class JobAssessmentFilesView(CompanyAPIView):
 
 
 class JobAssessmentFileView(CompanyAPIView):
+    permission_classes = [CanManage]
+
     def delete(self, request, company, job_id, file_id):
         job = get_job_for(request.ctx, job_id, need="assessments.manage")
         _assessment, versioned = services.remove_file(

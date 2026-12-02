@@ -52,6 +52,23 @@ def job_in(company, author):
     return build
 
 
+@pytest.fixture(autouse=True)
+def _kernel_providers_only():
+    """Other apps register readiness providers (test set, checklist, offer template) and clone
+    hooks. These tests are about the state machine, so they run with only the panel provider and
+    no clone hooks; each test that needs more registers its own."""
+    saved_ready = dict(registries.job_readiness._items)
+    saved_hooks = dict(registries.job_clone_hooks._items)
+    registries.job_readiness._items.clear()
+    registries.job_readiness._items.update({k: v for k, v in saved_ready.items() if k == "jobs"})
+    registries.job_clone_hooks._items.clear()
+    yield
+    registries.job_readiness._items.clear()
+    registries.job_readiness._items.update(saved_ready)
+    registries.job_clone_hooks._items.clear()
+    registries.job_clone_hooks._items.update(saved_hooks)
+
+
 @pytest.fixture
 def readiness():
     """Snapshot and restore the job_readiness registry so a test can add fake providers."""
