@@ -28,17 +28,19 @@ def test_links_keep_safe_schemes_only():
         assert sanitize_html(f'<a href="{bad}">x</a>') == "<a>x</a>", bad
 
 
-def test_merge_fields_survive_and_may_be_a_whole_link():
+def test_placeholders_survive_when_a_template_is_saved_and_may_be_a_whole_link():
     src = '<p>Dear {{ candidate_name }},</p><a href="{{ status_link }}">{{ status_link }}</a>'
-    assert sanitize_html(src) == src
-    # a merge field glued to other text could build any scheme
-    assert sanitize_html('<a href="{{ x }}javascript:1">y</a>') == "<a>y</a>"
-    assert sanitize_html('<a href="{% if a %}javascript:1{% endif %}">y</a>') == "<a>y</a>"
+    assert sanitize_html(src, placeholders=True) == src
+    # a placeholder glued to other text could build any scheme
+    assert sanitize_html('<a href="{{ x }}javascript:1">y</a>', placeholders=True) == "<a>y</a>"
+    assert sanitize_html('<a href="{{ x }}">y</a>') == "<a>y</a>"  # rendered output: plain text
 
 
-def test_template_tags_with_angle_brackets_are_kept_whole():
-    src = "{% if a > 1 %}<p>big</p>{% endif %}"
-    assert sanitize_html(src) == src
+def test_braces_are_plain_text_outside_template_mode_and_never_special():
+    src = "{{ candidate_name }} {% debug %} {# x #} <b>x</b>"
+    out = sanitize_html(src)
+    assert out == "{{ candidate_name }} {% debug %} {# x #} x"
+    assert sanitize_html('{{ "{{<img src=x onerror=alert(1)>}" }}') == '{{ "{{}" }}'
 
 
 def test_tables_lists_and_unbalanced_markup():

@@ -94,7 +94,7 @@ def preview(ctx, email_type: str, *, subject: str, body_html: str) -> dict:
     checked = templating.check_source(email_type, subject, body_html)
     context = sample_context(email_type, company_name=ctx.company.name)
     rendered_subject, rendered_html = templating.render_preview(
-        checked.subject, checked.body_html, context
+        email_type, checked.subject, checked.body_html, context
     )
     return {
         "subject": rendered_subject,

@@ -3,9 +3,9 @@
 Email bodies are written by staff but read in every mail client and in the staff preview, so the
 saved text keeps only a small set of tags and attributes: p, br, strong, em, ul, ol, li, a[href],
 and basic tables. Scripts, styles, event handlers, ``javascript:`` links, forms, frames and
-comments are removed. Django template syntax (``{{ x }}``, ``{% if x %}``) is set aside before the
-HTML is parsed and put back afterwards, so merge fields survive; a link may only point at a plain
-merge field (``href="{{ status_link }}"``) or at a ``http``, ``https`` or ``mailto`` address.
+comments are removed. When a template is saved, ``{{ name }}`` placeholders are set aside before
+the HTML is parsed and put back afterwards, so merge fields survive; a link may only point at a
+bare placeholder (``href="{{ status_link }}"``) or at a ``http``, ``https`` or ``mailto`` address.
 
 ``sanitize_html`` is also used on the *rendered* body for previews and the message detail, so a
 value merged into a template (a candidate's name, a typed meeting link) can never add markup.
@@ -37,9 +37,9 @@ ALLOWED_ATTRS: dict[str, frozenset[str]] = {
 }
 SAFE_SCHEMES = ("http://", "https://", "mailto:")
 
-_TOKEN = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.DOTALL)
+_PLACEHOLDER_TOKEN = re.compile(r"\{\{\s*[a-z_]+\s*\}\}")  # the only template syntax there is
 _PLACEHOLDER = re.compile("(\\d+)")
-_PURE_VARIABLE = re.compile(r"^\{\{\s*[A-Za-z_][A-Za-z0-9_.]*\s*\}\}$")
+_PURE_VARIABLE = re.compile(r"^\{\{\s*[a-z_]+\s*\}\}$")
 _CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f​-‏  ﻿]")
 _ENTITY = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,31}$")
 _CHARREF = re.compile(r"^(?:[0-9]{1,7}|[xX][0-9a-fA-F]{1,6})$")
@@ -48,7 +48,7 @@ _CHARREF = re.compile(r"^(?:[0-9]{1,7}|[xX][0-9a-fA-F]{1,6})$")
 def _safe_href(value: str, tokens: list[str]) -> str | None:
     """The link as it may be kept, or None to drop it."""
     restored = _PLACEHOLDER.sub(lambda m: tokens[int(m.group(1))], value).strip()
-    if _PURE_VARIABLE.match(restored):
+    if tokens and _PURE_VARIABLE.match(restored):  # only a placeholder set aside on save
         return restored
     if "" in value:  # a merge field mixed with other text could build any scheme
         return None
@@ -154,20 +154,22 @@ class _Sanitizer(HTMLParser):
         return "".join(self.out)
 
 
-def sanitize_html(source: str) -> str:
-    """Return ``source`` reduced to the allow-list, keeping Django template syntax intact."""
+def sanitize_html(source: str, *, placeholders: bool = False) -> str:
+    """Return ``source`` reduced to the allow-list.
+
+    ``placeholders=True`` (a template being saved) sets ``{{ name }}`` placeholders aside so they
+    survive, and lets a link point at a bare placeholder. Otherwise (rendered output, stored
+    bodies) nothing is special: ``{{ ... }}`` is plain text and is escaped like any other text.
+    """
     text = (source or "").replace("", "").replace("", "")
     tokens: list[str] = []
 
     def stash(match: re.Match) -> str:
-        token = match.group(0)
-        if token.startswith("{#"):
-            return ""  # template comments are dropped
-        tokens.append(token)
+        tokens.append(match.group(0))
         return f"{len(tokens) - 1}"
 
     parser = _Sanitizer(tokens)
-    parser.feed(_TOKEN.sub(stash, text))
+    parser.feed(_PLACEHOLDER_TOKEN.sub(stash, text) if placeholders else text)
     parser.close()
     cleaned = parser.finish()
     return _PLACEHOLDER.sub(lambda m: tokens[int(m.group(1))], cleaned)

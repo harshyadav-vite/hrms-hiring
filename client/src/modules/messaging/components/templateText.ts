@@ -29,17 +29,9 @@ export function insertAt(text: string, start: number, end: number, snippet: stri
   return { text: next, start: caret, end: caret };
 }
 
-/** What the picker inserts: `{{ key }}`, or a ready-made loop for a list field. */
+/** What the picker inserts: the placeholder. Templates hold only text and `{{ name }}` fields. */
 export function mergeSnippet(field: MergeField): string {
-  if (field.kind !== "list") return `{{ ${field.key} }}`;
-  const row =
-    field.itemKeys && field.itemKeys.length > 0
-      ? field.itemKeys.map((k, i) =>
-          i === 0 ? `<strong>{{ item.${k} }}</strong>` : `{{ item.${k} }}`,
-        )
-      : ["{{ item }}"];
-  const text = field.itemKeys && field.itemKeys.length > 1 ? row.join(": ") : (row[0] ?? "");
-  return `<ul>{% for item in ${field.key} %}<li>${text}</li>{% endfor %}</ul>`;
+  return `{{ ${field.key} }}`;
 }
 
 export type Format = "bold" | "italic" | "bullets" | "paragraph" | "link";

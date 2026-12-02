@@ -44,7 +44,7 @@ const detail = (over: Partial<TemplateDetail> = {}): TemplateDetail => ({
   mergeFields: [
     { key: "candidate_name", label: "Candidate's name", kind: "text" },
     { key: "job_title", label: "Job title", kind: "text" },
-    { key: "items", label: "Documents", kind: "list" },
+    { key: "items_html", label: "Documents", kind: "html" },
   ],
   versions: [
     {
@@ -302,16 +302,11 @@ describe("template text helpers", () => {
     expect(insertAt("ab", 1, 1, "{{ x }}")).toEqual({ text: "a{{ x }}b", start: 8, end: 8 });
   });
 
-  it("builds a loop for list fields", () => {
+  it("inserts a plain placeholder for every kind of field", () => {
     expect(mergeSnippet({ key: "candidate_name", label: "", kind: "text" })).toBe(
       "{{ candidate_name }}",
     );
-    expect(mergeSnippet({ key: "items", label: "", kind: "list" })).toBe(
-      "<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>",
-    );
-    expect(
-      mergeSnippet({ key: "items", label: "", kind: "list", itemKeys: ["label", "reason"] }),
-    ).toContain("{{ item.reason }}");
+    expect(mergeSnippet({ key: "items_html", label: "", kind: "html" })).toBe("{{ items_html }}");
   });
 });
 

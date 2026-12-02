@@ -14,6 +14,7 @@ from apps.messaging.merge_fields import (
 from apps.messaging.models import EmailTemplate
 from apps.messaging.seeds import SEEDS
 from apps.messaging.services import templates as services
+from core.errors import ValidationFailed
 from core.messaging import send_email
 from core.models import Event, OutboundMessage
 from core.testing.asserts import (
@@ -149,7 +150,7 @@ def test_seed_wording_renders_with_sample_values_and_is_clean(email_type, compan
     assert checked.unknown_variables == [], checked.unknown_variables
     context = sample_context(email_type, company_name=company.name)
     rendered_subject, rendered_html = templating.render_preview(
-        checked.subject, checked.body_html, context
+        email_type, checked.subject, checked.body_html, context
     )
     assert "{{" not in rendered_subject + rendered_html and "{%" not in rendered_html
     assert "reply" not in rendered_html.lower().split()
@@ -277,29 +278,21 @@ def test_save_validates_input(ctx, subject, body, field):
     assert field in caught.value.field_errors
 
 
-def test_unknown_variables_are_warnings_not_errors(ctx):
-    out = services.preview(
-        ctx, "rejection", subject="Hi {{ candidate_name }}",
-        body_html="<p>{{ candidate_name }} {{ nonsense }} {% if other %}x{% endif %}</p>",
-    )  # fmt: skip
-    assert out["unknown_variables"] == ["nonsense", "other"]
-    assert [w["variable"] for w in out["warnings"]] == ["nonsense", "other"]
-    assert "Asha Verma" in out["body_html"]
-    assert "nonsense" not in out["body_html"]  # unknown renders empty
-    row, _ = services.save_template(
-        ctx, "rejection", subject="S", body_html="<p>{{ nonsense }}</p>",
-        expected_version=None, request=None,
-    )  # fmt: skip
-    assert row.version == 1
+def test_an_unknown_merge_field_is_refused_at_save_and_in_the_preview(ctx):
+    for call in (
+        lambda: save(ctx, "S", "<p>{{ nonsense }}</p>"),
+        lambda: services.preview(ctx, "rejection", subject="S", body_html="<p>{{ nonsense }}</p>"),
+    ):
+        with pytest.raises(ValidationFailed) as caught:
+            call()
+        assert "nonsense" in caught.value.field_errors["bodyHtml"][0]
+    assert not EmailTemplate.objects.exists()
 
 
-def test_loop_variables_are_not_unknown():
-    checked = templating.check_source(
-        "documents_reupload",
-        "S",
-        "<ul>{% for item in items %}<li>{{ item.label }}: {{ item.reason|default:'-' }}</li>{% endfor %}</ul>",
+def save(ctx, subject, body):
+    return services.save_template(
+        ctx, "rejection", subject=subject, body_html=body, expected_version=None, request=None
     )
-    assert checked.unknown_variables == []
 
 
 def test_merge_fields_per_type_match_the_contract():
@@ -307,9 +300,13 @@ def test_merge_fields_per_type_match_the_contract():
     assert {"date_long", "time", "mode", "venue", "meeting_link", "round_name", "confirm_link"} <= (
         allowed_keys("interview_invitation")
     )
-    assert {"change_kind", "old_date_long", "old_time"} <= allowed_keys("interview_changed")
-    assert {"kind"} <= allowed_keys("interview_reminder")
-    assert {"due_date_long", "items"} <= allowed_keys("documents_requested")
+    assert {"where_html", "signature_html"} <= allowed_keys("interview_invitation")
+    assert {"change_kind", "old_date_long", "old_time", "details_html"} <= allowed_keys(
+        "interview_changed"
+    )
+    assert {"reminder_subject", "reminder_intro_html"} <= allowed_keys("interview_reminder")
+    assert {"due_date_long", "items_html", "items_text"} <= allowed_keys("documents_requested")
+    assert {"items_html"} <= allowed_keys("documents_reupload")
     assert {"reference_no", "accept_by_long", "joining_date_long"} <= allowed_keys("offer_letter")
     for email_type in CANDIDATE_TYPES:
         assert not any("salary" in k for k in allowed_keys(email_type))
@@ -419,23 +416,28 @@ def test_save_event_is_recorded(seeded, company, hr_admin, api):
     assert event.company_id == company.id and event.payload["version"] == 2
 
 
-def test_preview_endpoint_shows_warnings_and_sanitised_html(seeded, hr_admin, api):
+def test_preview_endpoint_renders_sample_values_and_cleans_markup(seeded, hr_admin, api):
     resp = api(hr_admin).post(
         url("/rejection/preview"),
         {
             "subject": "Hi {{ candidate_name }}",
-            "bodyHtml": "<p>{{ candidate_name }} {{ wat }}</p><script>x</script>",
+            "bodyHtml": "<p>{{ candidate_name }}</p><script>x</script>",
         },
         format="json",
     )
     assert resp.status_code == 200
     body = resp.json()
     assert body["subject"] == "Hi Asha Verma" and "<script" not in body["bodyHtml"]
-    assert (
-        body["warnings"][0]["variable"] == "wat"
-        and body["warnings"][0]["code"] == "UNKNOWN_VARIABLE"
-    )
+    assert body["warnings"] == [] and body["unknownVariables"] == []
     assert EmailTemplate.objects.filter(email_type="rejection").count() == 2  # nothing saved
+
+
+def test_preview_endpoint_refuses_an_unknown_merge_field(seeded, hr_admin, api):
+    resp = api(hr_admin).post(
+        url("/rejection/preview"), {"subject": "S", "bodyHtml": "<p>{{ wat }}</p>"}, format="json"
+    )
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "wat" in body["fieldErrors"]["bodyHtml"][0]
 
 
 def test_preview_of_a_broken_draft_is_a_field_error(seeded, hr_admin, api):

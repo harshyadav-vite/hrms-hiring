@@ -1,13 +1,17 @@
-"""The merge fields of each candidate email type (CONTRACTS 4.16) and sample values for previews.
+"""The merge fields of each candidate email type and sample values for previews.
 
-The template context is a plain dict of strings (lists of strings or of small dicts for
-``items``), never a model instance. Dates read ``30 Nov 2026`` and times ``02:30 PM`` (D01, D02).
-Negotiated salary is in no context: no email type carries it.
+A company template is HTML plus placeholders ``{{ name }}`` where ``name`` is one of the fields
+listed here for the email type (no tags, no filters, no logic). A field is ``text`` (plain, escaped
+when put into the message, raw in a subject) or ``html`` (built by code from the send context into
+fixed, escaped markup: lists, optional lines). The *send context* (CONTRACTS 4.16: plain strings,
+lists for ``items``) is what callers pass to ``send_email``; ``placeholders.build_values`` turns it
+into these fields. Dates read ``30 Nov 2026`` and times ``02:30 PM`` (D01, D02). Negotiated salary
+is in no context: no email type carries it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from django.conf import settings
 
@@ -36,8 +40,7 @@ TYPE_LABELS: dict[str, str] = {
 class MergeField:
     key: str
     label: str
-    kind: str = "text"  # "text" or "list"
-    item_keys: tuple[str, ...] = field(default_factory=tuple)  # for a list of small records
+    kind: str = "text"  # "text" or "html" (an html field cannot be used in the subject)
 
 
 _COMMON = [
@@ -46,11 +49,13 @@ _COMMON = [
     MergeField("job_title", "Job title"),
     MergeField("application_number", "Application number"),
     MergeField("status_link", "Link to the candidate's status page"),
-    MergeField("sender_name", "Name of the sending mailbox (signature)"),
+    MergeField("sender_name", "Name of the sending mailbox"),
+    MergeField("signature_html", "Signature: sender name and company name", "html"),
 ]
 _OTP = [
     MergeField("company_name", "Company name"),
-    MergeField("sender_name", "Name of the sending mailbox (signature)"),
+    MergeField("sender_name", "Name of the sending mailbox"),
+    MergeField("signature_html", "Signature: sender name and company name", "html"),
 ]
 
 _SPECIFIC: dict[str, list[MergeField]] = {
@@ -67,6 +72,7 @@ _SPECIFIC: dict[str, list[MergeField]] = {
         MergeField("meeting_link", "Meeting link (virtual)"),
         MergeField("round_name", "Round name"),
         MergeField("confirm_link", "Link to confirm or say you cannot attend"),
+        MergeField("where_html", "Venue and meeting link lines, only those that apply", "html"),
     ],
     "interview_changed": [
         MergeField("change_kind", "rescheduled, postponed or cancelled"),
@@ -76,20 +82,25 @@ _SPECIFIC: dict[str, list[MergeField]] = {
         MergeField("old_time", "Earlier time"),
         MergeField("venue", "Venue"),
         MergeField("meeting_link", "Meeting link"),
+        MergeField("details_html", "The new details, or the cancellation note", "html"),
     ],
     "interview_reminder": [
         MergeField("date_long", "Interview date"),
         MergeField("time", "Interview time"),
         MergeField("venue", "Venue"),
         MergeField("meeting_link", "Meeting link"),
-        MergeField("kind", "evening_before or nudge"),
+        MergeField("reminder_subject", "Subject wording (reminder, or please confirm)"),
+        MergeField("reminder_intro_html", "Opening lines (reminder, or please confirm)", "html"),
+        MergeField("where_html", "Venue and meeting link lines, only those that apply", "html"),
     ],
     "documents_requested": [
         MergeField("due_date_long", "Due date"),
-        MergeField("items", "Documents asked for (one per line)", kind="list"),
+        MergeField("items_html", "The documents asked for, as a list", "html"),
+        MergeField("items_text", "The documents asked for, in one line"),
     ],
     "documents_reupload": [
-        MergeField("items", "Documents sent back", kind="list", item_keys=("label", "reason")),
+        MergeField("items_html", "The documents sent back with reasons, as a list", "html"),
+        MergeField("items_text", "The documents sent back, in one line"),
     ],
     "documents_reminder": [MergeField("due_date_long", "Due date")],
     "offer_letter": [
@@ -110,20 +121,17 @@ def allowed_keys(email_type: str) -> set[str]:
     return {f.key for f in merge_fields(email_type)}
 
 
+def text_keys(email_type: str) -> set[str]:
+    """The fields usable in a subject: plain text only."""
+    return {f.key for f in merge_fields(email_type) if f.kind == "text"}
+
+
 def merge_fields_payload(email_type: str) -> list[dict]:
-    return [
-        {
-            "key": f.key,
-            "label": f.label,
-            "kind": f.kind,
-            **({"itemKeys": list(f.item_keys)} if f.item_keys else {}),
-        }
-        for f in merge_fields(email_type)
-    ]
+    return [{"key": f.key, "label": f.label, "kind": f.kind} for f in merge_fields(email_type)]
 
 
 def sample_context(email_type: str, *, company_name: str, sender_name: str = "") -> dict:
-    """Sample values for the preview and the test send. The links go nowhere on purpose."""
+    """A sample send context for the preview and the test send. The links go nowhere on purpose."""
     base = settings.PUBLIC_URL.rstrip("/")
     values: dict = {
         "candidate_name": "Asha Verma",
@@ -157,5 +165,4 @@ def sample_context(email_type: str, *, company_name: str, sender_name: str = "")
             {"label": "Aadhaar card", "reason": "The photo was not clear."},
             {"label": "Degree certificate", "reason": "Page 2 is missing."},
         ]
-    allowed = allowed_keys(email_type)
-    return {k: v for k, v in values.items() if k in allowed}
+    return values

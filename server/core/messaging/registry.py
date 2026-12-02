@@ -21,6 +21,10 @@ class RenderedTemplateSource:
     subject: str
     body_html: str
     body_text: str = ""
+    # When set, the provider renders itself: ``renderer(context) -> (subject, html, text)`` and the
+    # three strings above are only informative. U17 uses this so company templates never go
+    # through the Django template engine.
+    renderer: Callable[[dict], tuple[str, str, str]] | None = None
 
 
 @dataclass

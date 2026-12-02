@@ -21,8 +21,8 @@ export interface TemplateSummary {
 export interface MergeField {
   key: string;
   label: string;
-  kind: "text" | "list";
-  itemKeys?: string[];
+  /** "html" fields are built by the server from fixed, escaped markup; not for the subject. */
+  kind: "text" | "html";
 }
 
 export interface TemplateVersion {

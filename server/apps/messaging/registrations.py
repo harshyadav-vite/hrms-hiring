@@ -25,11 +25,17 @@ _replay: contextvars.ContextVar[tuple | None] = contextvars.ContextVar(
     "hrms_messaging_replay", default=None
 )
 
-REPLAY_SOURCE = RenderedTemplateSource(
-    subject="{{ replay_subject }}",
-    body_html="{{ replay_body|safe }}",  # the stored body, sanitised again by the caller
-    body_text="{{ replay_text }}",
-)
+
+def _replay_render(context: dict) -> tuple[str, str, str]:
+    """The stored message exactly as it went out (Resend): no template, nothing is evaluated."""
+    return (
+        str(context.get("replay_subject", "")),
+        str(context.get("replay_body", "")),
+        str(context.get("replay_text", "")),
+    )
+
+
+REPLAY_SOURCE = RenderedTemplateSource(subject="", body_html="", renderer=_replay_render)
 
 
 @contextlib.contextmanager
@@ -40,6 +46,15 @@ def replaying(company_id, email_type: str):
         yield
     finally:
         _replay.reset(token)
+
+
+def _render_company_template(email_type: str, row, context: dict) -> tuple[str, str, str]:
+    """Single-pass placeholder substitution: values escaped, nothing evaluated."""
+    from apps.messaging import placeholders
+
+    values = placeholders.build_values(email_type, context)
+    html = placeholders.render_html(row.body_html, email_type, values)
+    return placeholders.render_subject(row.subject, values), html, ""
 
 
 def resolve_db_template(company_id, email_type: str) -> RenderedTemplateSource | None:
@@ -58,7 +73,11 @@ def resolve_db_template(company_id, email_type: str) -> RenderedTemplateSource |
     )
     if row is None:
         return None
-    return RenderedTemplateSource(subject=row.subject, body_html=row.body_html)
+    return RenderedTemplateSource(
+        subject=row.subject,
+        body_html=row.body_html,
+        renderer=lambda context: _render_company_template(email_type, row, context),
+    )
 
 
 REDACTED_BODY = "<p>The one-time code or link in this message was removed after it was sent.</p>"
