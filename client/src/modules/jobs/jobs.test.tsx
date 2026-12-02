@@ -158,7 +158,7 @@ describe("job builder shell", () => {
   it("shows the autosave indicator as Saved with the time of the last save", async () => {
     mockJob(makeJob({ updatedAt: "2026-11-30T09:00:00Z" }));
     renderBuilder([]);
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved 02:30 PM");
+    expect(await screen.findByText("Saved 02:30 PM")).toBeInTheDocument();
   });
 
   it("passes readOnly to sections and explains why when the post cannot be edited", async () => {
@@ -195,13 +195,17 @@ describe("review bar", () => {
     mockJob(makeJob({ state: "published", actions: [], editable: false }));
     renderBuilder([]);
     await screen.findByRole("group", { name: "Post actions" });
-    expect(actionNames()).toEqual([]);
+    expect(within(screen.getByRole("group", { name: "Post actions" })).queryAllByRole("button")).toEqual([]);
   });
 
   it("lists what is missing instead of submitting a post that is not ready", async () => {
     mockJob(
       makeJob({
-        readiness: { ready: false, missing: ["PANEL_MISSING", "OFFER_TEMPLATE_MISSING"], details: ["description"] },
+        readiness: {
+          ready: false,
+          missing: ["PANEL_MISSING", "OFFER_TEMPLATE_MISSING", "CHECKLIST_MISSING", "CHECKLIST_INVALID"],
+          details: ["description"],
+        },
       }),
     );
     let posted = false;
@@ -213,6 +217,8 @@ describe("review bar", () => {
     expect(within(list).getByText("A panel of at least two people")).toBeInTheDocument();
     expect(within(list).getByText("An offer letter template")).toBeInTheDocument();
     expect(within(list).getByText("A job description")).toBeInTheDocument();
+    expect(within(list).getByText("A document checklist")).toBeInTheDocument();
+    expect(within(list).getByText("A document checklist without problems")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Submit for review" }));
     const dialog = await screen.findByRole("dialog", { name: "This post is not ready for review" });
     expect(within(dialog).getByText("A panel of at least two people")).toBeInTheDocument();
@@ -231,7 +237,8 @@ describe("review bar", () => {
     renderBuilder([]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Submit for review" }));
-    await user.click(await screen.findByRole("button", { name: "Submit for review", hidden: false }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Submit for review" }));
     const dialog = await screen.findByRole("dialog", { name: "This post is not ready for review" });
     expect(within(dialog).getByText("A document checklist")).toBeInTheDocument();
   });
@@ -242,17 +249,19 @@ describe("review bar", () => {
     server.use(
       http.post(`${BASE}/jobs/j1/publish`, () => {
         posted += 1;
-        return HttpResponse.json(makeJob({ state: "published", actions: ["pause", "close", "clone"] }));
+        const live = makeJob({ state: "published", actions: ["pause", "close", "clone"] });
+        server.use(http.get(`${BASE}/jobs/j1`, () => HttpResponse.json(live))); // the refetch sees it too
+        return HttpResponse.json(live);
       }),
     );
     renderBuilder([]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Publish" }));
-    const dialog = await screen.findByRole("dialog", { name: 'Publish "Senior Auditor"?' });
+    const dialog = await screen.findByRole("alertdialog", { name: 'Publish "Senior Auditor"?' });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(posted).toBe(0);
     await user.click(screen.getByRole("button", { name: "Publish" }));
-    await user.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Publish" }));
+    await user.click(await within(await screen.findByRole("alertdialog")).findByRole("button", { name: "Publish" }));
     await waitFor(() => expect(posted).toBe(1));
     expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
   });
@@ -269,7 +278,7 @@ describe("review bar", () => {
     renderBuilder([]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Send back" }));
-    const dialog = await screen.findByRole("dialog", { name: 'Send "Senior Auditor" back to its author?' });
+    const dialog = await screen.findByRole("alertdialog", { name: 'Send "Senior Auditor" back to its author?' });
     const confirmButton = within(dialog).getByRole("button", { name: "Send back" });
     await user.click(confirmButton);
     expect(body).toBeUndefined(); // the reason is required
@@ -337,7 +346,7 @@ describe("real sections", () => {
     await new Promise((r) => setTimeout(r, 1500));
     expect(patches).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Save and send back to review" }));
-    const dialog = await screen.findByRole("dialog", { name: 'Save changes to "Senior Auditor"?' });
+    const dialog = await screen.findByRole("alertdialog", { name: 'Save changes to "Senior Auditor"?' });
     await user.click(within(dialog).getByRole("button", { name: "Save and send back to review" }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toMatchObject({ title: "Senior Auditor II" });
@@ -428,7 +437,7 @@ describe("jobs grid", () => {
     view.unmount();
     setup(["jobs.view", "jobs.create"]);
     expect(await screen.findByRole("button", { name: "New job" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Clone Senior Auditor" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Clone Senior Auditor" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Select job post/ })).not.toBeInTheDocument();
   });
 

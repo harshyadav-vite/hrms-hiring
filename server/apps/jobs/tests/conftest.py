@@ -28,3 +28,25 @@ def clone_hooks():
     yield registries.job_clone_hooks
     registries.job_clone_hooks._items.clear()
     registries.job_clone_hooks._items.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def only_jobs_readiness(request):
+    """Scope the readiness registry to U12's own ``jobs`` provider, so a test is not at the mercy of
+    providers other units register (forms, documents, offers: a bare draft is "not ready" for them).
+    Tests that want every registered provider ask for the ``all_readiness_providers`` fixture."""
+    if "all_readiness_providers" in request.fixturenames:
+        yield
+        return
+    saved = dict(registries.job_readiness._items)
+    registries.job_readiness._items.clear()
+    registries.job_readiness._items.update({k: v for k, v in saved.items() if k == "jobs"})
+    yield
+    registries.job_readiness._items.clear()
+    registries.job_readiness._items.update(saved)
+
+
+@pytest.fixture
+def all_readiness_providers():
+    """Marker fixture: leave every registered ``job_readiness`` provider in place."""
+    return None

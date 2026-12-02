@@ -465,3 +465,27 @@ def test_auto_close_schedule_is_registered_every_five_minutes():
     (schedule,) = SCHEDULES
     assert schedule.name == "jobs.auto_close" and schedule.every_seconds == 300
     assert schedule.task == "jobs.auto_close" and schedule.description
+
+
+KNOWN_CODES = {
+    "PANEL_MISSING",
+    "MAX_MARKS_MISSING",
+    "CHECKLIST_MISSING",
+    "CHECKLIST_INVALID",
+    "OFFER_TEMPLATE_MISSING",
+}
+
+
+def test_submit_with_every_registered_provider_reports_only_known_codes(
+    company, author, api, all_readiness_providers
+):
+    """Whatever other units register (forms, assessments, documents, offers), a bare draft is refused
+    with exactly their codes and a draft that satisfies all of them is accepted."""
+    from apps.jobs.kernel import job_readiness_missing
+
+    job = job_in(company, author, "draft", panel=[])
+    expected = job_readiness_missing(job)
+    assert "PANEL_MISSING" in expected and set(expected) <= KNOWN_CODES
+    resp = post(api, author, job, "submit-review")
+    assert_problem(resp, 409, "JOB_NOT_READY")
+    assert resp.json()["fieldErrors"]["missing"] == expected

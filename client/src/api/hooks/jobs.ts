@@ -22,6 +22,7 @@ export type ReadinessCode =
   | "PANEL_MISSING"
   | "MAX_MARKS_MISSING"
   | "CHECKLIST_MISSING"
+  | "CHECKLIST_INVALID"
   | "OFFER_TEMPLATE_MISSING";
 
 export type JobAction =

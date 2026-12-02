@@ -106,5 +106,7 @@ export function sectionsForTab(
   tab: JobBuilderTab,
   allowed: (permission: string | string[] | undefined) => boolean,
 ): JobBuilderSection[] {
-  return sections.filter((s) => s.tab === tab && allowed(s.permission));
+  return sections
+    .filter((s) => s.tab === tab && allowed(s.permission))
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
