@@ -12,9 +12,18 @@ import pytest
 from apps.companies.models import Company
 from apps.jobs.factories import JobPostFactory
 from apps.jobs.kernel import transition_job
+from core import registries
 from core.errors import DomainError
 from core.models import Event
 from core.tenancy import build_context
+
+
+@pytest.fixture(autouse=True)
+def _no_job_readiness_providers(monkeypatch):
+    """These tests are about the company set-up gate, not job readiness: publish also re-runs every
+    readiness provider (forms, checklist, test set, offer template — covered by their own units), so
+    a bare factory job would fail for an unrelated reason."""
+    monkeypatch.setattr(registries.job_readiness, "_items", {})
 
 SMTP_BODY = {
     "smtp": {

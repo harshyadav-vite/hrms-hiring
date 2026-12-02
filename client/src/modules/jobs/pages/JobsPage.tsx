@@ -1,0 +1,219 @@
+import { Button } from "@mui/material";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
+import { toastApiError } from "@/api/errors";
+import { bulkJobs, useCloneJob, type JobRow } from "@/api/hooks/jobs";
+import { useCurrentCompany, usePermission } from "@/shared/auth";
+import { selectionBody } from "@/shared/components/bulk/types";
+import { useConfirm } from "@/shared/components/confirm";
+import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
+import { Icon, IconAction } from "@/shared/components/feedback";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { formatDate } from "@/shared/utils/format";
+import { NewJobDialog } from "../components/NewJobDialog";
+import { JobStateChip, STATE_OPTIONS } from "../components/StateChip";
+
+const CLOSABLE = ["published", "paused"];
+
+/** The job grid: every post in the user's scope, with new, clone and bulk close / pause. */
+export default function JobsPage() {
+  const company = useCurrentCompany();
+  const slug = company?.slug ?? "";
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const canCreate = usePermission("jobs.create");
+  const canPublish = usePermission("jobs.publish");
+  const clone = useCloneJob(slug);
+  const [creating, setCreating] = useState(false);
+
+  const openBuilder = (id: string) => navigate(`/c/${slug}/jobs/${id}/build`);
+
+  const cloneRow = async (row: JobRow) => {
+    const ok = await confirm({
+      title: `Clone "${row.title}"?`,
+      body: "A draft copy is created with the same details, panel and scoring. Dates and the requisition are not copied.",
+      confirmLabel: "Create copy",
+    });
+    if (!ok) return;
+    try {
+      const copy = await clone.mutateAsync({ id: row.id });
+      toast.success(`Created a draft copy of ${row.title}`);
+      openBuilder(copy.id);
+    } catch (e) {
+      toastApiError(e, "Could not clone this post");
+    }
+  };
+
+  const columns = useMemo<ColumnDef<JobRow>[]>(
+    () => [
+      { key: "title", header: "Title", sortable: true, searchable: true, render: (r) => r.title },
+      {
+        key: "state",
+        header: "State",
+        sortable: true,
+        width: 120,
+        filter: { type: "enum", options: STATE_OPTIONS },
+        render: (r) => <JobStateChip value={r.state} />,
+      },
+      {
+        key: "department",
+        header: "Department",
+        sortable: true,
+        searchable: true,
+        filter: { type: "relation", endpoint: "/masters/departments" },
+        render: (r) => r.departmentName,
+      },
+      {
+        key: "location",
+        header: "Locations",
+        filter: { type: "relation", endpoint: "/masters/locations" },
+        render: (r) => (r.locations.length > 0 ? r.locations.join(", ") : "—"),
+      },
+      {
+        key: "openings",
+        header: "Openings",
+        sortable: true,
+        align: "right",
+        width: 100,
+        filter: { type: "numberRange" },
+        render: (r) => r.openings,
+      },
+      {
+        key: "hiredCount",
+        header: "Hired",
+        sortable: true,
+        align: "right",
+        width: 80,
+        render: (r) => r.hiredCount,
+      },
+      {
+        key: "hiringManager",
+        header: "Hiring manager",
+        render: (r) => r.hiringManagerName ?? "—",
+      },
+      {
+        key: "closing",
+        header: "Closing date",
+        sortable: true,
+        width: 130,
+        filter: { type: "dateRange" },
+        render: (r) => (r.closingDate ? formatDate(r.closingDate) : "—"),
+      },
+      {
+        key: "applicationsCount",
+        header: "Applications",
+        sortable: true,
+        align: "right",
+        width: 120,
+        render: (r) => r.applicationsCount,
+      },
+      {
+        key: "updatedAt",
+        header: "Last updated",
+        sortable: true,
+        hiddenByDefault: true,
+        width: 160,
+        render: (r) => formatDate(r.updatedAt),
+      },
+      ...(canCreate
+        ? [
+            {
+              key: "actions",
+              header: "Actions",
+              exportable: false,
+              width: 80,
+              align: "center" as const,
+              render: (r: JobRow) => (
+                <IconAction
+                  icon="Copy"
+                  label={`Clone ${r.title}`}
+                  onClick={() => void cloneRow(r)}
+                />
+              ),
+            },
+          ]
+        : []),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cloneRow only reads stable hooks
+    [canCreate],
+  );
+
+  const bulkActions: BulkAction<JobRow>[] = canPublish
+    ? [
+        {
+          id: "pause",
+          label: "Pause",
+          permission: "jobs.publish",
+          confirm: (n) => `Pause ${n} job post${n === 1 ? "" : "s"}? They leave the careers page.`,
+          disabledReason: (rows) =>
+            rows.length > 0 && rows.every((r) => r.state !== "published")
+              ? "Only published posts can be paused"
+              : null,
+          run: (sel, opts) => bulkJobs(slug, "pause", selectionBody(sel), opts?.idempotencyKey),
+        },
+        {
+          id: "close",
+          label: "Close",
+          permission: "jobs.publish",
+          tone: "danger",
+          confirm: (n) =>
+            `Close ${n} job post${n === 1 ? "" : "s"}? They stop accepting applications.`,
+          disabledReason: (rows) =>
+            rows.length > 0 && rows.every((r) => !CLOSABLE.includes(r.state))
+              ? "Only published or paused posts can be closed"
+              : null,
+          run: (sel, opts) => bulkJobs(slug, "close", selectionBody(sel), opts?.idempotencyKey),
+        },
+      ]
+    : [];
+
+  return (
+    <>
+      <PageHeader
+        title="Jobs"
+        subtitle="Job posts from draft to published. Open one to build it."
+        actions={
+          canCreate ? (
+            <Button
+              variant="contained"
+              startIcon={<Icon name="Plus" size={15} decorative />}
+              onClick={() => setCreating(true)}
+            >
+              New job
+            </Button>
+          ) : null
+        }
+      />
+      <DataTable<JobRow>
+        id="jobs"
+        endpoint="/jobs"
+        columns={columns}
+        getRowId={(r) => r.id}
+        searchPlaceholder="Search by title or department"
+        defaultSort="-updatedAt"
+        emptyMessage={{
+          noData: canCreate
+            ? "No job posts yet. Create one from an approved requisition."
+            : "No job posts yet",
+          noMatch: "No job posts match your filters",
+        }}
+        onRowOpen={(r) => openBuilder(r.id)}
+        exportScreen="Jobs"
+        selectable={bulkActions.length > 0}
+        getRowLabel={(r) => `Select job post ${r.title}`}
+        bulkActions={bulkActions}
+      />
+      <NewJobDialog
+        company={slug}
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(id) => {
+          setCreating(false);
+          toast.success("Draft created");
+          openBuilder(id);
+        }}
+      />
+    </>
+  );
+}
