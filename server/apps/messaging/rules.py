@@ -51,6 +51,10 @@ def rule_for(email_type: str) -> TypeRule:
     return TYPE_RULES.get(email_type, TypeRule(contains_secret=True, resend=REFUSE))
 
 
+def secret_types() -> list[str]:
+    return [t for t, r in TYPE_RULES.items() if r.contains_secret]
+
+
 def contains_secret(email_type: str) -> bool:
     return rule_for(email_type).contains_secret
 

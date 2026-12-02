@@ -1,11 +1,13 @@
+import datetime as dt
 import hashlib
 import hmac
 import json
+import time
 
 import pytest
 import structlog.testing
 
-from apps.messaging.models import WhatsAppConfig, WhatsAppTemplate
+from apps.messaging.models import WebhookReceipt, WhatsAppConfig, WhatsAppTemplate
 from apps.messaging.whatsapp import expected_signature, get_provider, verify_signature
 from core.messaging import DisabledWhatsAppProvider
 from core.models import Event, OutboundMessage
@@ -24,8 +26,20 @@ URL = "/api/v1/c/vdtc/whatsapp"
 HOOK = "/api/v1/public/webhooks/whatsapp/acmewa"
 
 
-def sign(body: bytes, secret=SECRET) -> str:
-    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+_clock = {"offset": 0}
+
+
+def now_ts(shift: int = 0) -> str:
+    """A fresh unix timestamp each call, so two requests never share a signature by accident."""
+    _clock["offset"] += 1
+    return str(int(time.time()) + shift + _clock["offset"] % 5)
+
+
+def sign(body: bytes, secret=SECRET, ts: str | None = None) -> str:
+    ts = ts or now_ts()
+    return (
+        "sha256=" + hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+    )
 
 
 @pytest.fixture
@@ -198,22 +212,32 @@ def test_the_only_adapter_is_disabled_and_sends_nothing():
     assert provider.parse_status(object()) == []
 
 
-def test_signature_check_is_hmac_and_strict():
-    body = b'{"x":1}'
-    good = expected_signature(SECRET, body)
-    assert verify_signature(SECRET, body, "sha256=" + good) and verify_signature(SECRET, body, good)
-    assert not verify_signature(SECRET, body, "sha256=" + "0" * 64)
-    assert not verify_signature(SECRET, body + b" ", "sha256=" + good)
-    assert not verify_signature(SECRET, body, None) and not verify_signature("", body, good)
-    assert not verify_signature("other", body, good)
+def test_signature_check_is_hmac_over_timestamp_and_body_and_strict():
+    body, ts = b'{"x":1}', "1790000000"
+    good = expected_signature(SECRET, body, ts)
+    assert verify_signature(SECRET, body, "sha256=" + good, ts)
+    assert verify_signature(SECRET, body, good, ts)
+    assert not verify_signature(SECRET, body, "sha256=" + "0" * 64, ts)
+    assert not verify_signature(SECRET, body + b" ", "sha256=" + good, ts)
+    assert not verify_signature(SECRET, body, good, "1790000001")  # the timestamp is signed
+    assert not verify_signature(SECRET, body, None, ts) and not verify_signature("", body, good, ts)
+    assert not verify_signature("other", body, good, ts)
+    assert not verify_signature(SECRET, body, good, "")
 
 
 # --- webhook ---------------------------------------------------------------------------------
 
 
-def post(client, body: bytes, signature=None, url=HOOK, header="HTTP_X_HUB_SIGNATURE_256"):
+def post(client, body: bytes, signature=None, url=HOOK, header="HTTP_X_HUB_SIGNATURE_256", ts=None):
     extra = {header: signature} if signature else {}
+    if ts is not None:
+        extra["HTTP_X_WEBHOOK_TIMESTAMP"] = ts
     return client.post(url, body, content_type="application/json", **extra)
+
+
+def signed_post(client, body: bytes, *, secret=SECRET, ts=None, **kw):
+    ts = ts or now_ts()
+    return post(client, body, sign(body, secret, ts), ts=ts, **kw)
 
 
 def test_webhook_without_a_signature_is_401_and_logged(configured, anon_api):
@@ -226,7 +250,7 @@ def test_webhook_without_a_signature_is_401_and_logged(configured, anon_api):
 
 def test_webhook_with_a_bad_signature_is_401_and_logged(configured, anon_api):
     body = b'{"a":1}'
-    assert_problem(post(anon_api, body, sign(body, "wrong-secret")), 401, "SIGNATURE_INVALID")
+    assert_problem(signed_post(anon_api, body, secret="wrong-secret"), 401, "SIGNATURE_INVALID")
     event = Event.objects.get(event_type="messaging.whatsapp.webhook_rejected")
     assert event.payload["reason"] == "bad_signature"
     assert not Event.objects.filter(event_type="messaging.whatsapp.webhook_received").exists()
@@ -234,7 +258,7 @@ def test_webhook_with_a_bad_signature_is_401_and_logged(configured, anon_api):
 
 def test_webhook_for_an_unconfigured_provider_looks_the_same(configured, anon_api):
     body = b'{"a":1}'
-    resp = post(anon_api, body, sign(body), url="/api/v1/public/webhooks/whatsapp/unknown")
+    resp = signed_post(anon_api, body, url="/api/v1/public/webhooks/whatsapp/unknown")
     assert_problem(resp, 401, "SIGNATURE_INVALID")
 
 
@@ -246,7 +270,7 @@ def test_webhook_with_a_good_signature_is_logged_by_size_and_changes_nothing(
     ).encode()
     before = (OutboundMessage.objects.count(), WhatsAppConfig.objects.get().updated_at)
     with structlog.testing.capture_logs() as logs:
-        resp = post(anon_api, body, sign(body))
+        resp = signed_post(anon_api, body)
     assert resp.status_code == 200
     payload = resp.json()
     assert payload == {"received": True}
@@ -264,26 +288,82 @@ def test_webhook_with_a_good_signature_is_logged_by_size_and_changes_nothing(
 
 def test_webhook_signature_header_variants_and_case_of_provider(configured, anon_api):
     body = b'{"ok":true}'
-    assert post(anon_api, body, sign(body), header="HTTP_X_SIGNATURE_256").status_code == 200
+    assert signed_post(anon_api, body, header="HTTP_X_SIGNATURE_256").status_code == 200
     other = "/api/v1/public/webhooks/whatsapp/AcmeWA"
-    assert post(anon_api, body, sign(body), url=other).status_code == 200
+    assert signed_post(anon_api, body, url=other).status_code == 200
 
 
 def test_webhook_needs_no_idempotency_key_and_is_rate_limited(configured, anon_api):
     body = b"{}"
     anon_api.auto_key = False
-    assert post(anon_api, body, sign(body)).status_code == 200
+    assert signed_post(anon_api, body).status_code == 200
     codes = {post(anon_api, body, "sha256=bad").status_code for _ in range(70)}
     assert 429 in codes  # per-IP limit, so signature guessing is throttled
 
 
 def test_webhook_rejects_an_oversized_body(configured, anon_api):
     body = b"x" * (1024 * 1024 + 1)
-    resp = post(anon_api, body, sign(body))
+    resp = signed_post(anon_api, body)
     assert resp.status_code == 400 and resp.json()["code"] == "REQUEST_TOO_LARGE"
 
 
 def test_a_config_without_a_secret_cannot_be_matched(company, tech_admin, api, anon_api):
     api(tech_admin).put(URL, {"providerName": "acmewa"}, format="json")  # no webhook secret
     body = b"{}"
-    assert_problem(post(anon_api, body, sign(body, "")), 401, "SIGNATURE_INVALID")
+    assert_problem(signed_post(anon_api, body, secret=""), 401, "SIGNATURE_INVALID")
+
+
+# --- replay protection -----------------------------------------------------------------------
+
+
+def test_webhook_needs_a_fresh_timestamp(configured, anon_api):
+    body = b'{"a":1}'
+    now = int(time.time())
+    # missing timestamp header
+    assert_problem(post(anon_api, body, sign(body, SECRET, str(now))), 401, "SIGNATURE_INVALID")
+    reasons = lambda: list(  # noqa: E731
+        Event.objects.filter(event_type="messaging.whatsapp.webhook_rejected").values_list(
+            "payload__reason", flat=True
+        )
+    )
+    assert reasons() == ["stale_timestamp"]
+    for ts in (str(now - 600), str(now + 600), "yesterday", "-5"):  # too old, too new, junk
+        resp = signed_post(anon_api, body, ts=ts)
+        assert_problem(resp, 401, "SIGNATURE_INVALID")
+    assert set(reasons()) == {"stale_timestamp"}
+    assert signed_post(anon_api, body, ts=str(now - 200)).status_code == 200  # inside +-5 minutes
+    assert signed_post(anon_api, body, ts=str(now + 200)).status_code == 200
+
+
+def test_the_timestamp_is_part_of_the_signature(configured, anon_api):
+    body = b'{"a":1}'
+    now = int(time.time())
+    sig = sign(body, SECRET, str(now - 100))
+    assert_problem(post(anon_api, body, sig, ts=str(now)), 401, "SIGNATURE_INVALID")  # swapped
+    assert post(anon_api, body, sig, ts=str(now - 100)).status_code == 200
+
+
+def test_a_signature_cannot_be_reused(configured, anon_api):
+    body = b'{"a":1}'
+    ts = str(int(time.time()))
+    sig = sign(body, SECRET, ts)
+    assert post(anon_api, body, sig, ts=ts).status_code == 200
+    again = post(anon_api, body, sig, ts=ts)
+    assert_problem(again, 401, "SIGNATURE_INVALID")
+    payloads = Event.objects.filter(event_type="messaging.whatsapp.webhook_rejected")
+    assert [e.payload["reason"] for e in payloads] == ["replayed"]
+    assert Event.objects.filter(event_type="messaging.whatsapp.webhook_received").count() == 1
+    # only a hash of the signature is kept
+    assert sig.removeprefix("sha256=") not in repr(list(WebhookReceipt.objects.values()))
+
+
+def test_old_receipts_are_purged_when_a_new_request_arrives(configured, anon_api):
+    from django.utils import timezone
+
+    old = WebhookReceipt.objects.create(signature_hash="a" * 64)
+    WebhookReceipt.objects.filter(pk=old.pk).update(
+        received_at=timezone.now() - dt.timedelta(hours=2)
+    )
+    assert signed_post(anon_api, b"{}").status_code == 200
+    assert not WebhookReceipt.objects.filter(signature_hash="a" * 64).exists()
+    assert WebhookReceipt.objects.count() == 1

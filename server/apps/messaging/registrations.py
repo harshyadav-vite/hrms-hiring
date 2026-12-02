@@ -16,6 +16,7 @@ from core.events import record_event
 from core.messaging import (
     RenderedTemplateSource,
     register_post_delivery,
+    register_render_guard,
     register_template_resolver,
     registry,
 )
@@ -86,10 +87,29 @@ def redact_stored_secret(message) -> dict | None:
     }
 
 
+def guard_rendered_email(email_type: str, subject: str, html: str) -> tuple[str, str]:
+    """Render guard (defence in depth): whatever a template and its merge values produced, a
+    candidate email is cleaned to the allow-list again and refused if it is oversized."""
+    from apps.messaging.merge_fields import CANDIDATE_TYPES
+    from apps.messaging.sanitizer import sanitize_html
+    from apps.messaging.templating import RENDER_MAX_BYTES
+    from core.errors import ValidationFailed
+
+    if email_type not in CANDIDATE_TYPES:
+        return subject, html
+    if len(html.encode()) > RENDER_MAX_BYTES:
+        raise ValidationFailed(
+            "This email is too long once its details are filled in, so it was not queued.",
+            code="EMAIL_TOO_LARGE",
+        )
+    return subject[:300], sanitize_html(html)
+
+
 def register_messaging() -> None:
     if resolve_db_template not in registry._template_resolvers:
         register_template_resolver(resolve_db_template)
     register_post_delivery(redact_stored_secret)
+    register_render_guard(guard_rendered_email)
 
 
 register_messaging()

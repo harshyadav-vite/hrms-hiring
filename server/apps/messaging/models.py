@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from core.base_models import BaseModel, CompanyOwned
 from core.crypto import EncryptedTextField
@@ -62,6 +63,14 @@ class WhatsAppConfig(BaseModel, CompanyOwned):
             models.UniqueConstraint(fields=["company"], name="whatsappconfig_one_per_company"),
             models.CheckConstraint(condition=Q(active=False), name="whatsappconfig_off"),
         ]
+
+
+class WebhookReceipt(models.Model):
+    """A webhook signature already accepted (hash only), so a captured request cannot be replayed
+    inside its validity window. Rows older than an hour are purged as new ones arrive."""
+
+    signature_hash = models.CharField(max_length=64, unique=True)
+    received_at = models.DateTimeField(default=timezone.now, db_index=True)
 
 
 class WhatsAppTemplate(BaseModel, CompanyOwned):

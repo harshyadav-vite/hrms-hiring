@@ -49,6 +49,7 @@ def render_email(company_id, email_type: str, context: dict) -> tuple[str, str, 
     subject = _engine.from_string(source.subject).render(Context(context, autoescape=False))
     subject = " ".join(subject.split())  # a subject is one line, whatever the context held
     html = _engine.from_string(source.body_html).render(Context(context, autoescape=True))
+    subject, html = registry.apply_render_guards(email_type, subject, html)  # may refuse
     text = source.body_text and _engine.from_string(source.body_text).render(
         Context(context, autoescape=False)
     )

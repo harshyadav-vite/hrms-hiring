@@ -15,6 +15,9 @@ from apps.messaging.seeds import SEEDS
 from core.errors import NotFound, StaleWrite, StateNotAllowed, ValidationFailed
 from core.events import record_event
 from core.messaging import EMAIL_TYPES, send_email
+from core.ratelimit import check_or_raise
+
+TEST_SENDS_PER_HOUR = 10
 
 
 def require_editable_type(email_type: str) -> str:
@@ -148,6 +151,10 @@ def send_test(ctx, email_type: str, *, sender_id, request):
 
     require_editable_type(email_type)
     require_setup_complete(ctx.company)
+    if ctx.user is not None:  # a test send is real mail: keep it from being used to flood
+        check_or_raise(
+            f"template-test-send:{ctx.user.pk}", limit=TEST_SENDS_PER_HOUR, window_seconds=3600
+        )
     if ctx.user is None or not ctx.user.email:
         raise ValidationFailed("Your account has no email address to send the test to.")
     senders = list_senders(ctx.company)

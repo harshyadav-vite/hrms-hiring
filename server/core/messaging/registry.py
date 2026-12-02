@@ -83,6 +83,7 @@ class DisabledWhatsAppProvider:
 
 _template_resolvers: list[Callable] = []
 _post_delivery: list[Callable] = []
+_render_guards: list[Callable] = []
 _sender_resolvers: list[Callable] = []
 _transports: dict[str, Callable] = {}
 _channels: dict[str, MessageChannel] = {"whatsapp": DisabledWhatsAppProvider()}
@@ -110,6 +111,20 @@ def register_post_delivery(fn: Callable[[Any], dict | None]) -> None:
     ``body_text``). U17 uses it to strip one-time codes and links from stored bodies."""
     if fn not in _post_delivery:
         _post_delivery.append(fn)
+
+
+def register_render_guard(fn: Callable[[str, str, str], tuple[str, str]]) -> None:
+    """``fn(email_type, subject, html) -> (subject, html)`` runs on every rendered email before it
+    is stored or sent. It may clean the html or raise ``ValidationFailed`` to refuse it (U17:
+    sanitise candidate emails again and cap their size, whatever a template tried to build)."""
+    if fn not in _render_guards:
+        _render_guards.append(fn)
+
+
+def apply_render_guards(email_type: str, subject: str, html: str) -> tuple[str, str]:
+    for guard in list(_render_guards):
+        subject, html = guard(email_type, subject, html)
+    return subject, html
 
 
 def post_delivery_overrides(message) -> dict:
@@ -174,6 +189,7 @@ def reset_for_tests() -> None:
     """Forget every registered provider except the built-ins (tests only)."""
     _template_resolvers.clear()
     _post_delivery.clear()
+    _render_guards.clear()
     _sender_resolvers.clear()
     _transports.clear()
     from core.messaging import transports

@@ -19,7 +19,6 @@ from apps.messaging.services import resend as resend_service
 from core.errors import ValidationFailed
 from core.events import record_event
 from core.exporter import ExportColumn, ListExportView
-from core.filters import apply_filters
 from core.messaging import EMAIL_TYPES
 from core.pagination import paginate
 from core.permissions.drf import require_any_permission, require_permission
@@ -31,9 +30,9 @@ CanResend = require_permission("messages.resend")
 CanOpenMessage = require_any_permission("messages.log.view", "messages.history.view")
 
 
-def _note_contact_view(request, *, rows: int, message_id=None) -> None:
+def _note_contact_view(request, *, rows: int, message_id=None, screen: str = "Send log") -> None:
     """C12: showing unmasked contact details is logged."""
-    payload = {"screen": "Send log", "rows": rows}
+    payload = {"screen": screen, "rows": rows}
     if message_id:
         payload["message_id"] = str(message_id)
     record_event(
@@ -50,9 +49,7 @@ class MessageListView(CompanyAPIView):
     def get(self, request, company):
         ctx = request.ctx
         unmask = history.can_see_contact(ctx)
-        qs = apply_filters(
-            history.log_queryset(ctx.company), request.query_params, history.LOG_FILTERS
-        )
+        qs = history.filtered_log(history.log_queryset(ctx.company), request.query_params)
         page = paginate(
             qs, request.query_params, to_payload=lambda m: history.row_payload(m, unmask=unmask)
         )
@@ -105,6 +102,18 @@ class MessageExportView(ListExportView):
 
     def get_queryset(self, ctx):
         return history.log_queryset(ctx.company)
+
+    def queryset_for(self, ctx, params):
+        return history.filtered_log(self.get_queryset(ctx), params)
+
+    def get(self, request, company):
+        response = super().get(request, company)
+        ctx = request.ctx
+        if history.can_see_contact(ctx) and response.status_code in (200, 202):
+            # an export with unmasked recipients is a contact view too (C12)
+            count = self.queryset_for(ctx, request.query_params).order_by().count()
+            _note_contact_view(request, rows=count, screen="Send log export")
+        return response
 
     def row(self, obj, ctx) -> dict:
         row = history.row_payload(obj, unmask=history.can_see_contact(ctx))

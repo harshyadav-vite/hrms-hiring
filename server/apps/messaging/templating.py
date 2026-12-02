@@ -11,6 +11,7 @@ Unknown variables render empty and are reported as warnings (they never block a 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 
 from django.template import Context, Engine, TemplateSyntaxError
@@ -22,6 +23,8 @@ from core.errors import ValidationFailed
 
 SUBJECT_MAX = 200
 BODY_MAX = 50_000
+RENDER_MAX_BYTES = 200 * 1024  # a rendered email larger than this is refused (AS-172)
+LITERAL_MAX = 60  # longest quoted text inside a template tag or variable
 
 # The same engine settings as ``core.messaging.rendering``: no loaders, so ``include`` and
 # ``extends`` find nothing; only the hrms_format filters.
@@ -33,6 +36,23 @@ _engine = Engine(
     builtins=["core.templatetags.hrms_format"],
 )
 
+# Filters a template may use: the hrms_format set plus a few text helpers. Everything else is
+# refused, notably safe/safeseq/escape tricks, pprint, ljust/rjust/center, stringformat, make_list,
+# truncate*, and anything that can pad or build large output (AS-172).
+ALLOWED_FILTERS = frozenset(
+    {"date", "date_long", "time12", "datetime", "inr"}
+    | {
+        "default",
+        "default_if_none",
+        "upper",
+        "lower",
+        "title",
+        "capfirst",
+        "length",
+        "yesno",
+        "join",
+    }
+)
 ALLOWED_BLOCK_TAGS = frozenset(
     {"if", "elif", "else", "endif", "for", "empty", "endfor", "with", "endwith", "load"}
 )
@@ -96,7 +116,30 @@ def used_variables(*sources: str) -> list[str]:
     return [n for n in names if n not in local and not (n in seen or seen.add(n))]
 
 
+_FILTER_NAME = re.compile(r"\|\s*([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _refuse(field: str, message: str) -> ValidationFailed:
+    return ValidationFailed(
+        "Please correct the highlighted fields.", field_errors={field: [message]}
+    )
+
+
+def _check_filters_and_literals(source: str, field: str) -> None:
+    """Only allow-listed filters, and no long quoted text, inside any ``{{ }}`` or ``{% %}``."""
+    for match in _TAG.finditer(source):
+        inner = match.group("block") or match.group("var") or ""
+        for literal in re.findall(r"\"([^\"]*)\"|'([^']*)'", inner):
+            if len(literal[0] or literal[1]) > LITERAL_MAX:
+                raise _refuse(field, f"Text inside a tag may be at most {LITERAL_MAX} characters.")
+        bare = _QUOTED.sub('""', inner)
+        for name in _FILTER_NAME.findall(bare):
+            if name not in ALLOWED_FILTERS:
+                raise _refuse(field, f"The filter '{name}' is not allowed.")
+
+
 def _check_tags(source: str, field: str) -> None:
+    _check_filters_and_literals(source, field)
     for match in _BLOCK.finditer(source):
         words = match.group(1).split()
         tag = words[0] if words else ""
@@ -141,6 +184,15 @@ def check_source(email_type: str, subject: str, body_html: str) -> Checked:
     _check_tags(subject, "subject")
     _check_tags(body, "bodyHtml")
     clean_body = sanitize_html(body)
+    # Nothing may be assembled by the sanitiser: removing markup must not create a tag or a
+    # variable (``{<i></i>% debug %}``), and a second pass must change nothing.
+    _check_tags(clean_body, "bodyHtml")
+    if Counter(_TAG.findall(clean_body)) - Counter(_TAG.findall(body)) or (
+        sanitize_html(clean_body) != clean_body
+    ):
+        raise _refuse(
+            "bodyHtml", "Merge fields and tags must not be split by formatting. Rewrite that part."
+        )
     if not strip_tags(clean_body).strip():
         raise ValidationFailed(
             "Please correct the highlighted fields.",
@@ -154,8 +206,11 @@ def check_source(email_type: str, subject: str, body_html: str) -> Checked:
 
 
 def render_preview(subject: str, body_html: str, context: dict) -> tuple[str, str]:
-    """(subject, sanitised html) for a template source and a plain context."""
+    """(subject, sanitised html) for a template source and a plain context. Refuses output over
+    the size cap, exactly as delivery does."""
     rendered_subject = _engine.from_string(subject).render(Context(context, autoescape=False))
     rendered_subject = " ".join(rendered_subject.split())  # one line, as at delivery
     html = _engine.from_string(body_html).render(Context(context, autoescape=True))
+    if len(html.encode()) > RENDER_MAX_BYTES:
+        raise _refuse("bodyHtml", "The message is too long once its merge fields are filled in.")
     return rendered_subject, sanitize_html(html)

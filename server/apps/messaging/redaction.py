@@ -7,8 +7,8 @@ detail dialog, (i) list, export) and never to what is stored or delivered:
 
 * types declared ``contains_secret`` in ``rules.TYPE_RULES``: the body is replaced by a
   notice, and long digit runs in the subject are masked (a code in a subject is still a code).
-* every other message: anything shaped like a token in a link (a long path segment such as
-  ``/status/<token>``, or ``?token=``) is masked, so a status or confirm link cannot be used
+* every other message: the token in a known link pattern (``/status/<token>``,
+  ``/reset-password/<token>``, ``?token=``) is masked, so a status or confirm link cannot be used
   from the log.
 * Resend never replays a secret-bearing body (see ``services.resend``).
 """
@@ -25,7 +25,11 @@ HIDDEN_NOTICE = (
 )
 MASK = "••••••"
 
-_TOKEN_SEGMENT = re.compile(r"(/)([A-Za-z0-9_-]{20,})(?=[/?#\"'<>&\s]|$)")
+# Only links that are known to carry a token: /status/<token>, /reset-password/<token>, ...
+_TOKEN_SEGMENT = re.compile(
+    r"(/(?:status|reset-password|confirm|apply|verify|offer|documents)/)"
+    r"([A-Za-z0-9_-]{8,})(?=[/?#\"'<>&\s]|$)"
+)
 _TOKEN_QUERY = re.compile(r"([?&;](?:token|t|key|code|sig|signature|otp)=)[^&\"'<>\s]+", re.I)
 _DIGITS = re.compile(r"\b\d{4,10}\b")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")

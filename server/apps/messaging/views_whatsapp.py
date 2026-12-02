@@ -10,13 +10,25 @@ POST /api/v1/public/webhooks/whatsapp/<provider>
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import time
+
 import structlog
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
-from apps.messaging.models import WhatsAppConfig
+from apps.messaging.models import WebhookReceipt, WhatsAppConfig
 from apps.messaging.services import whatsapp as services
-from apps.messaging.whatsapp import signature_from, verify_signature
+from apps.messaging.whatsapp import (
+    REPLAY_WINDOW_SECONDS,
+    signature_from,
+    timestamp_from,
+    timestamp_is_fresh,
+    verify_signature,
+)
 from core.errors import DomainError, Unauthenticated
 from core.events import record_event
 from core.permissions.drf import require_permission
@@ -67,6 +79,19 @@ class WhatsAppSettingsView(CompanyAPIView):
         )
 
 
+def _first_use(signature: str) -> bool:
+    """Remember an accepted signature (as a hash). False if it was already used: a replay."""
+    digest = hashlib.sha256(signature.strip().lower().removeprefix("sha256=").encode()).hexdigest()
+    cutoff = timezone.now() - dt.timedelta(seconds=REPLAY_WINDOW_SECONDS)
+    WebhookReceipt.objects.filter(received_at__lt=cutoff).delete()
+    try:
+        with transaction.atomic():
+            WebhookReceipt.objects.create(signature_hash=digest)
+    except IntegrityError:
+        return False
+    return True
+
+
 class SignatureInvalid(Unauthenticated):
     code = "SIGNATURE_INVALID"
     title = "Signature not valid"
@@ -87,16 +112,21 @@ class WhatsAppWebhookView(PublicAPIView):
         if len(body) > MAX_WEBHOOK_BYTES:
             raise DomainError("The request is too large.", code="REQUEST_TOO_LARGE")
         supplied = signature_from(request.headers)
+        stamp = timestamp_from(request.headers)
         match = None
-        if supplied:
+        reason = "missing_signature" if not supplied else "bad_signature"
+        if supplied and not timestamp_is_fresh(stamp, now=time.time()):
+            reason = "stale_timestamp"  # missing, malformed or outside the +-5 minute window
+        elif supplied:
             for config in WhatsAppConfig.objects.filter(
                 provider_name__iexact=provider, webhook_secret__isnull=False
             ).select_related("company"):
-                if verify_signature(config.webhook_secret or "", body, supplied):
+                if verify_signature(config.webhook_secret or "", body, supplied, stamp or ""):
                     match = config
                     break
+            if match is not None and not _first_use(supplied):
+                match, reason = None, "replayed"
         if match is None:
-            reason = "missing_signature" if not supplied else "bad_signature"
             record_event(
                 event_type="messaging.whatsapp.webhook_rejected",
                 request=request,

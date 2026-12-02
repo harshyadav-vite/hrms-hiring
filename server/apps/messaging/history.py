@@ -21,10 +21,10 @@ from apps.messaging.redaction import (
     redact_body,
     redact_subject,
 )
-from apps.messaging.rules import resend_block_reason
+from apps.messaging.rules import resend_block_reason, secret_types
 from apps.messaging.sanitizer import sanitize_html
 from core.errors import NotFound
-from core.filters import DateRangeFilter, EnumFilter, FilterSpec
+from core.filters import DateRangeFilter, EnumFilter, FilterSpec, apply_filters
 from core.masking import mask_email
 from core.messaging import EMAIL_TYPES
 from core.models import OutboundMessage
@@ -44,7 +44,7 @@ LOG_FILTERS = FilterSpec(
         "channel": EnumFilter("channel", choices=("email", "whatsapp")),
         "queuedAt": DateRangeFilter("queued_at"),
     },
-    search=["subject", "from_email"],  # recipients are never searchable: they are masked for most
+    search=[],  # see ``filtered_log``: recipients are never searchable (masked for most viewers)
     sort={
         "queuedAt": "queued_at",
         "sentAt": "sent_at",
@@ -75,6 +75,19 @@ def _addresses(values, *, unmask: bool) -> list[str]:
 
 def log_queryset(company):
     return OutboundMessage.objects.filter(company=company).select_related("triggered_by")
+
+
+def filtered_log(qs, params):
+    """Filters, sort and search over the log. Search looks in the sender, and in the subject of
+    messages that hold no secret (a code or link in a subject must not be findable)."""
+    qs = apply_filters(qs, params, LOG_FILTERS)
+    raw = (params.get("search") or "").strip()[:100]
+    for word in raw.split()[:5]:  # every word must match somewhere
+        qs = qs.filter(
+            Q(from_email__icontains=word)
+            | (Q(subject__icontains=word) & ~Q(email_type__in=secret_types()))
+        )
+    return qs
 
 
 def row_payload(message: OutboundMessage, *, unmask: bool) -> dict:
