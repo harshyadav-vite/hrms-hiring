@@ -169,7 +169,7 @@ export function useBoard(
     queryKey: keys.board(company, jobId ?? ""),
     queryFn: () =>
       api
-        .get<BoardPayload>(cpath(company, "/applications/board"), { params: { job: jobId } })
+        .get<BoardPayload>(cpath(company, `/applications/board/${jobId}`))
         .then((r) => r.data),
     enabled: Boolean(jobId),
     staleTime: 10_000,

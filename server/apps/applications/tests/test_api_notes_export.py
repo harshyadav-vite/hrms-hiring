@@ -98,7 +98,7 @@ def test_panel_member_may_note_on_a_panel_job_only(w, api):
 def test_notes_permissions_and_company(w, api, outsider, foreign):
     url = f"{BASE}/applications/{w.a1.pk}/notes"
     assert_permission_matrix(url, "get", allowed=[w.hr, w.rec, w.hm], denied=[])
-    assert_problem(api(w.nobody).get(url), 404, "NOT_FOUND")  # nothing in scope: not even visible
+    assert_problem(api(w.nobody).get(url), 403, "FORBIDDEN")  # no notes key, no panel seat
     assert_other_company_denied(api(outsider), "get", url)
     assert_problem(
         post(api(w.hr), f"applications/{foreign.pk}/notes", {"body": "x"}), 404, "NOT_FOUND"
@@ -225,7 +225,7 @@ def test_history_is_gated_by_the_registry_and_scoping(w, api, outsider, foreign)
     assert_problem(api(w.hr).get(f"{BASE}/history/nothing/{w.a1.pk}"), 404, "NOT_FOUND")
     assert_problem(api(w.hr).get(f"{BASE}/history/application/{foreign.pk}"), 404, "NOT_FOUND")
     assert_other_company_denied(api(outsider), "get", url)
-    assert_problem(api(w.nobody).get(url), 404, "NOT_FOUND")
+    assert_problem(api(w.nobody).get(url), 403, "FORBIDDEN")
 
 
 # --- resume files ----------------------------------------------------------------------------
@@ -330,7 +330,7 @@ def test_export_permissions_and_scope(w, api, outsider):
 
 
 def test_board_columns_counts_and_scoping(w, api):
-    body = api(w.hr).get(f"{BASE}/applications/board?job={w.jp.pk}").json()
+    body = api(w.hr).get(f"{BASE}/applications/board/{w.jp.pk}").json()
     stages = [c["stage"] for c in body["columns"]]
     assert stages == [
         "applied",
@@ -345,6 +345,5 @@ def test_board_columns_counts_and_scoping(w, api):
     assert by["applied"]["movable"] and not by["interview"]["movable"]
     assert by["interview"]["count"] == 1 and by["applied"]["count"] == 1
     assert by["applied"]["cards"][0]["number"] == w.ap_none.number
-    assert api(w.hm).get(f"{BASE}/applications/board?job={w.j2.pk}").status_code == 404
-    assert api(w.panel_user).get(f"{BASE}/applications/board?job={w.jp.pk}").status_code == 403
-    assert api(w.hr).get(f"{BASE}/applications/board").status_code == 400
+    assert api(w.hm).get(f"{BASE}/applications/board/{w.j2.pk}").status_code == 404
+    assert api(w.panel_user).get(f"{BASE}/applications/board/{w.jp.pk}").status_code == 403

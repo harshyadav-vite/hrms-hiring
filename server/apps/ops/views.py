@@ -99,9 +99,7 @@ class FailedJobListView(GlobalAPIView):
                 parts |= Q(resolved_at__isnull=False)
             qs = qs.filter(parts)
         qs = apply_filters(qs, request.query_params, FAILED_JOB_SPEC)
-        return Response(
-            paginate(qs, request.query_params, to_payload=selectors.failed_job_payload)
-        )
+        return Response(paginate(qs, request.query_params, to_payload=selectors.failed_job_payload))
 
 
 class FailedJobRetryView(GlobalAPIView):
@@ -251,4 +249,3 @@ class EventExportView(GlobalAPIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
-

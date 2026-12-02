@@ -79,7 +79,7 @@ describe("board rules (H02)", () => {
 
 function setup(board = makeBoard()) {
   const log = mockPipeline([]);
-  server.use(http.get("*/api/v1/c/vdtc/applications/board", () => HttpResponse.json(board)));
+  server.use(http.get("*/api/v1/c/vdtc/applications/board/:jobId", () => HttpResponse.json(board)));
   const me = makeMe({ companies: [makeCompany({ permissions: ALL_PERMISSIONS })] });
   renderWithProviders(<JobBoardPage actions={applicantActions} />, {
     me,
@@ -108,7 +108,7 @@ describe("JobBoardPage", () => {
     const log = setup();
     let current = makeBoard();
     server.use(
-      http.get("*/api/v1/c/vdtc/applications/board", () => HttpResponse.json(current)),
+      http.get("*/api/v1/c/vdtc/applications/board/:jobId", () => HttpResponse.json(current)),
       http.post("*/api/v1/c/vdtc/applications/app-1/move", () => {
         current = applyMove(current, "app-1", "shortlisted");
         log.posts.push({

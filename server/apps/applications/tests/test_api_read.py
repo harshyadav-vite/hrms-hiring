@@ -165,7 +165,7 @@ def test_other_company_denied_on_every_read_endpoint(w, api, outsider, foreign):
         f"applications/{foreign.pk}",
         f"applications/{foreign.pk}/answers",
         f"history/application/{foreign.pk}",
-        f"applications/board?job={foreign.job_post_id}",
+        f"applications/board/{foreign.job_post_id}",
     ):
         assert client.get(f"{BASE}/{path}").status_code == 404, path
     other = api(outsider)

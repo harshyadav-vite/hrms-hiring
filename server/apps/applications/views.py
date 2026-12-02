@@ -11,7 +11,7 @@ GET    applications/<id>/notes · POST       internal notes (append-only)       
 POST   applications/<id>/tags {name} · DELETE applications/<id>/tags/<tagId>     tags
 GET    tags                                 company tags                         read | read_panel
 GET    applications/job-options             jobs for the filters                 read | read_panel
-GET    applications/board?job=<id>          kanban columns                       read
+GET    applications/board/<jobId>           kanban columns                       read
 POST   applications/bulk/move|reject|tag    BulkResult                           move|reject|tags
 GET    applications/export                  xlsx / csv, masked per viewer        export
 GET    history/<subjectType>/<id>           history, gated by the registry       registry
@@ -48,6 +48,24 @@ from core.filters import apply_filters
 from core.pagination import paginate
 from core.permissions.drf import require_permission
 from core.views import CompanyAPIView
+
+
+def _holds_or_sits_on_panel(key: str) -> type[BasePermission]:
+    class HoldsOrPanel(BasePermission):
+        message = "You do not have permission to do this."
+
+        def has_permission(self, request, view) -> bool:
+            ctx = request.ctx
+            if ctx.has(key) or panel_jobs(ctx).exists():
+                return True
+            raise Forbidden(self.message)
+
+    HoldsOrPanel.__name__ = f"HoldsOrPanel[{key}]"
+    return HoldsOrPanel
+
+
+# Notes are a panel-also key: staff hold it by role, a panel member on the job they sit on.
+CanNotes = _holds_or_sits_on_panel("applications.notes")
 
 
 class CanRead(BasePermission):
@@ -167,11 +185,8 @@ class BoardView(CompanyAPIView):
         require_permission("applications.read"),
     ]
 
-    def get(self, request, company):
+    def get(self, request, company, job_id):
         ctx = request.ctx
-        job_id = request.query_params.get("job")
-        if not job_id:
-            raise ValidationFailed("Choose a job.", field_errors={"job": ["Required."]})
         job = get_job_for(ctx, job_id, need="applications.read")
         return Response(selectors.board_payload(ctx, job, Viewer(ctx)))
 
@@ -268,6 +283,8 @@ def _note_payload(note: Note) -> dict:
 
 
 class NotesView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanNotes]
+
     def get(self, request, company, id):
         application = get_application_for(request.ctx, id, need="applications.notes")
         rows = (
@@ -287,6 +304,11 @@ class NotesView(CompanyAPIView):
 
 
 class ApplicationTagsView(CompanyAPIView):
+    permission_classes = [
+        *CompanyAPIView.permission_classes,
+        require_permission("applications.tags"),
+    ]
+
     def post(self, request, company, id):
         _gate(request, id, "applications.tags")
         data = TagInputSerializer(data=request.data)
@@ -296,6 +318,11 @@ class ApplicationTagsView(CompanyAPIView):
 
 
 class ApplicationTagDetailView(CompanyAPIView):
+    permission_classes = [
+        *CompanyAPIView.permission_classes,
+        require_permission("applications.tags"),
+    ]
+
     def delete(self, request, company, id, tag_id):
         notes.remove_tag(request.ctx, id, tag_id, request=request)
         return Response({"tags": _tags_of(id)})
@@ -536,6 +563,8 @@ def _application_history(items: list[dict], viewer: Viewer) -> list[dict]:
 
 
 class HistoryView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanRead]
+
     def get(self, request, company, subject_type, id):
         can_view = registries.history_subjects.get(subject_type)
         if can_view is None or not can_view(request.ctx, id):

@@ -83,7 +83,7 @@ export function mockPipeline(rows: ApplicationRow[]): ApiLog {
         ],
       }),
     ),
-    http.get("*/api/v1/c/vdtc/applications/board", () => HttpResponse.json(emptyBoard())),
+    http.get("*/api/v1/c/vdtc/applications/board/:jobId", () => HttpResponse.json(emptyBoard())),
     http.get("*/api/v1/c/vdtc/applications/:id/notes", () => HttpResponse.json({ results: [] })),
     http.get("*/api/v1/c/vdtc/applications/:id/answers", () => HttpResponse.json(emptyAnswers())),
     http.get("*/api/v1/c/vdtc/applications/:id/messages", () => HttpResponse.json({ results: [] })),
