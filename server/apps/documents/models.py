@@ -8,6 +8,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from core.base_models import BaseModel, CompanyOwned
 
@@ -42,7 +43,9 @@ class ChecklistTemplate(BaseModel, CompanyOwned):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["company", "name"], name="checklisttemplate_unique")
+            models.UniqueConstraint(
+                "company", Lower("name"), name="checklisttemplate_unique_name_ci"
+            )
         ]
 
     def save(self, *args, **kwargs):

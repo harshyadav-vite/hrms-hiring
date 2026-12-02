@@ -411,12 +411,16 @@ def test_require_re_review_runs_twice_without_a_second_row(job_in, actx):
     assert JobReview.objects.filter(job_post=job).count() == 1
 
 
-def test_a_re_reviewed_post_can_be_approved_and_published_again(job_in, actx):
+def test_a_re_reviewed_post_can_be_approved_and_published_again(job_in, actx, company):
     job = job_in("published")
     first_published = job.published_at
     require_re_review(job_id=job.pk, reason="Salary changed", ctx=actx)
-    go(job, "approved", actx)
-    done = go(job, "published", actx)
+    # the editor may not approve their own re-review (C14, review M1): another HR admin does
+    with pytest.raises(Forbidden):
+        go(job, "approved", actx)
+    other = build_context(member(company, ["hr_admin"]), company)
+    go(job, "approved", other)
+    done = go(job, "published", other)
     assert done.published_at == first_published
 
 
