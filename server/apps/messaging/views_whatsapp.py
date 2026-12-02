@@ -73,7 +73,7 @@ class SignatureInvalid(Unauthenticated):
 
 
 class WhatsAppWebhookView(PublicAPIView):
-    """A machine endpoint: no Idempotency-Key, no cookies, the body's signature is the credential."""
+    """A machine endpoint: no Idempotency-Key or cookies; the body's signature is the credential."""
 
     idempotent = False
 

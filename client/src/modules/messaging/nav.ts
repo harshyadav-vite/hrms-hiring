@@ -21,4 +21,14 @@ export const navItems: NavItem[] = [
     icon: "ScrollText",
     permission: "messages.log.view",
   },
+  {
+    id: "setup-whatsapp",
+    label: "WhatsApp",
+    to: "settings/whatsapp",
+    area: "company",
+    section: "Setup",
+    order: 60,
+    icon: "MessageSquare",
+    permission: "whatsapp.manage",
+  },
 ];

@@ -5,8 +5,8 @@ secret: a staff password-reset link, or a verification code. Anyone who can open
 (i) list must never be able to read one. Rules, applied everywhere a message is shown (log grid,
 detail dialog, (i) list, export) and never to what is stored or delivered:
 
-* types declared ``contains_secret`` in ``rules.TYPE_RULES``: the body is replaced by a notice, and long digit runs in the subject are
-  masked (a code in a subject line is still a code).
+* types declared ``contains_secret`` in ``rules.TYPE_RULES``: the body is replaced by a
+  notice, and long digit runs in the subject are masked (a code in a subject is still a code).
 * every other message: anything shaped like a token in a link (a long path segment such as
   ``/status/<token>``, or ``?token=``) is masked, so a status or confirm link cannot be used
   from the log.
@@ -18,7 +18,6 @@ from __future__ import annotations
 import re
 
 from apps.messaging.rules import contains_secret
-
 
 HIDDEN_NOTICE = (
     "<p>This message holds a one-time link or code, so its text is hidden here. "

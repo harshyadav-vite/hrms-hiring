@@ -619,3 +619,12 @@ def test_resend_uses_the_default_sender_when_the_original_sender_is_gone(world, 
     resp = api(world.hr).post(url(f"outbound-messages/{original.id}/resend"), {}, format="json")
     assert resp.status_code == 201
     assert OutboundMessage.objects.get(pk=resp.json()["id"]).sender_id is None
+
+
+def test_history_list_hides_codes_in_subjects_and_never_has_bodies(world, api):
+    make_message(
+        world.company, application=world.a1, email_type="otp_code",
+        subject="Your verification code is 482913", body_html="<p>Code 482913</p>",
+    )  # fmt: skip
+    text = api(world.rec).get(url(f"applications/{world.a1.pk}/messages")).content.decode()
+    assert "482913" not in text and "bodyHtml" not in text

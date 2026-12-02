@@ -472,3 +472,106 @@ describe("send log screen", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 });
+
+// --- WhatsApp screen (C4) --------------------------------------------------------------------
+
+import type { WhatsAppSettings } from "@/api/hooks/messages";
+
+const TA_ME = makeMe({
+  user: { ...makeMe().user, isTechnicalAdmin: true },
+  companies: [makeCompany({ permissions: ["whatsapp.manage"], roles: ["technical_admin"] })],
+});
+
+const waSettings = (over: Partial<WhatsAppSettings> = {}): WhatsAppSettings => ({
+  providerName: "acmewa",
+  apiBaseUrl: "https://api.acmewa.example/v1",
+  senderNumber: "+919876543210",
+  accessTokenSet: true,
+  webhookSecretSet: true,
+  active: false,
+  lockedReason: "No provider connected",
+  templates: [
+    {
+      emailType: "rejection",
+      label: "Rejection",
+      providerTemplate: "rejected_v1",
+      params: ["candidate_name"],
+    },
+    {
+      emailType: "interview_invitation",
+      label: "Interview invitation",
+      providerTemplate: "",
+      params: [],
+    },
+  ],
+  updatedAt: "2026-12-01T09:00:00Z",
+  ...over,
+});
+
+async function renderWhatsApp() {
+  const saves: Array<Record<string, unknown>> = [];
+  server.use(
+    ...sessionHandlers(TA_ME),
+    http.get("*/api/v1/c/vdtc/whatsapp", () => HttpResponse.json(waSettings())),
+    http.put("*/api/v1/c/vdtc/whatsapp", async ({ request }) => {
+      saves.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json(waSettings());
+    }),
+  );
+  const { default: Page } = await import("./pages/WhatsAppPage");
+  const view = renderWithProviders(<Page />, {
+    route: "/c/vdtc/settings/whatsapp",
+    path: "/c/:company/settings/whatsapp",
+    me: TA_ME,
+  });
+  return { saves, ...view };
+}
+
+describe("WhatsApp screen", () => {
+  it("locks the On switch with the reason and never shows a stored secret", async () => {
+    await renderWhatsApp();
+    expect(await screen.findByRole("heading", { level: 1, name: "WhatsApp" })).toBeInTheDocument();
+    const toggle = await screen.findByRole("switch", { name: "WhatsApp is on" });
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toBeChecked();
+    expect(screen.getAllByText(/No provider connected/).length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: "Replace" })).toHaveLength(2);
+  });
+
+  it("sends a secret only when one was typed, and the template map", async () => {
+    const user = userEvent.setup();
+    const { saves } = await renderWhatsApp();
+    const params = await screen.findByLabelText("Rejection: parameters");
+    await user.clear(params);
+    await user.type(params, "candidate_name, job_title");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    const first = saves[0] as { templates: Array<Record<string, unknown>> } & Record<
+      string,
+      unknown
+    >;
+    expect("accessToken" in first).toBe(false);
+    expect("webhookSecret" in first).toBe(false);
+    expect("active" in first).toBe(false);
+    expect(first.templates[0]).toEqual({
+      emailType: "rejection",
+      providerTemplate: "rejected_v1",
+      params: ["candidate_name", "job_title"],
+    });
+    await user.click(screen.getAllByRole("button", { name: "Replace" })[0]!);
+    await user.type(
+      document.querySelector<HTMLInputElement>('input[type="password"]')!,
+      "new-token",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]?.accessToken).toBe("new-token");
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = await renderWhatsApp();
+    await screen.findByRole("switch", { name: "WhatsApp is on" });
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});

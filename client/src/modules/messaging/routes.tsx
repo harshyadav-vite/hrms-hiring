@@ -17,4 +17,11 @@ export const routes: ModuleRoute[] = [
     title: "Send log",
     load: () => import("./pages/SendLogPage"),
   },
+  {
+    path: "settings/whatsapp",
+    area: "company",
+    permission: "whatsapp.manage",
+    title: "WhatsApp",
+    load: () => import("./pages/WhatsAppPage"),
+  },
 ];

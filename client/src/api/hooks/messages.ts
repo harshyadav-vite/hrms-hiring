@@ -196,3 +196,58 @@ export function useResendMessage(company: string) {
     },
   });
 }
+
+// --- WhatsApp settings (built, switched off) ---------------------------------------------------
+
+export interface WhatsAppTemplateRow {
+  emailType: string;
+  label: string;
+  providerTemplate: string;
+  params: string[];
+}
+
+export interface WhatsAppSettings {
+  providerName: string;
+  apiBaseUrl: string;
+  senderNumber: string;
+  /** The secrets are never sent to the browser: only whether one is stored. */
+  accessTokenSet: boolean;
+  webhookSecretSet: boolean;
+  active: false;
+  lockedReason: string;
+  templates: WhatsAppTemplateRow[];
+  updatedAt: string | null;
+}
+
+export interface WhatsAppInput {
+  providerName: string;
+  apiBaseUrl: string;
+  senderNumber: string;
+  /** Left out when empty: the stored secret is kept. */
+  accessToken?: string;
+  webhookSecret?: string;
+  templates: Array<{ emailType: string; providerTemplate: string; params: string[] }>;
+  expectedUpdatedAt?: string | null;
+}
+
+const whatsappKey = (c: string) => ["whatsapp", c, "detail", "/whatsapp"] as const;
+
+export function useWhatsAppSettings(company: string) {
+  return useQuery({
+    queryKey: whatsappKey(company),
+    queryFn: async () => (await api.get<WhatsAppSettings>(cpath(company, "/whatsapp"))).data,
+  });
+}
+
+export function useSaveWhatsApp(company: string) {
+  const qc = useQueryClient();
+  return useIdempotentMutation<WhatsAppInput, WhatsAppSettings>({
+    mutationFn: async (input, ctx) =>
+      (
+        await api.put<WhatsAppSettings>(cpath(company, "/whatsapp"), input, {
+          idempotencyKey: ctx.idempotencyKey,
+        })
+      ).data,
+    onSuccess: (data) => qc.setQueryData(whatsappKey(company), data),
+  });
+}
