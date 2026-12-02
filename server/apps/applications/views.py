@@ -127,6 +127,7 @@ class UnmaskCompensationView(CompanyAPIView):
     ]
 
     def post(self, request, company, id):
+        _gate(request, id, "applications.compensation.view")
         data = UnmaskInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         result = access.unmask_compensation(
@@ -178,6 +179,12 @@ class BoardView(CompanyAPIView):
 # --- single actions ---------------------------------------------------------------------------
 
 
+def _gate(request, application_id, need: str) -> None:
+    """Look the application up first: an id outside the user's scope is 404 before anything about
+    the body is judged (no hint to a caller who may not see it)."""
+    get_application_for(request.ctx, application_id, need=need)
+
+
 def _application_response(ctx, application_id) -> Response:
     application = _detail_queryset(application_id).get()
     return Response(selectors.detail_payload(application, Viewer(ctx)))
@@ -190,6 +197,7 @@ class MoveView(CompanyAPIView):
     ]
 
     def post(self, request, company, id):
+        _gate(request, id, "applications.move")
         data = MoveInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         application = moves.move_application(
@@ -216,6 +224,7 @@ class RejectView(CompanyAPIView):
     ]
 
     def post(self, request, company, id):
+        _gate(request, id, "applications.reject")
         data = RejectFieldsSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         values = data.validated_data
@@ -237,6 +246,7 @@ class RestoreView(CompanyAPIView):
     ]
 
     def post(self, request, company, id):
+        _gate(request, id, "applications.restore")
         data = RestoreInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         application = moves.restore_application(
@@ -268,6 +278,7 @@ class NotesView(CompanyAPIView):
         return Response({"results": [_note_payload(n) for n in rows]})
 
     def post(self, request, company, id):
+        _gate(request, id, "applications.notes")
         data = NoteInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         note = notes.add_note(request.ctx, id, data.validated_data["body"], request=request)
@@ -277,6 +288,7 @@ class NotesView(CompanyAPIView):
 
 class ApplicationTagsView(CompanyAPIView):
     def post(self, request, company, id):
+        _gate(request, id, "applications.tags")
         data = TagInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         notes.add_tag(request.ctx, id, data.validated_data["name"], request=request)
