@@ -174,7 +174,7 @@ _SAFE_FIELDS = frozenset(
 )
 # Fields that print a document property (core.xml title, subject, author, keywords, comments or a
 # custom property). A property is hidden metadata the salary check would not otherwise see on the
-# page; no offer letter needs one (AS-201), so they are refused like the fetching fields.
+# page; no offer letter needs one (AS-214), so they are refused like the fetching fields.
 _PROPERTY_FIELDS = frozenset(
     {"AUTHOR", "TITLE", "SUBJECT", "KEYWORDS", "COMMENTS", "DOCPROPERTY", "INFO", "LASTSAVEDBY"}
 )
@@ -667,7 +667,7 @@ def docx_text(docx: bytes, *, include_properties: bool = True) -> list[str]:
     ``include_properties`` (the default, which every check must keep) adds the values of the
     document properties (core, extended, custom) and of custom XML parts, one string per value,
     after the document text. They are hidden, but merge fields are filled into them and a field or
-    data-bound control can print them (AS-201). Pass ``False`` for the paragraph text alone."""
+    data-bound control can print them (AS-214). Pass ``False`` for the paragraph text alone."""
     package = _Package(docx)
     lines: list[str] = []
     try:
@@ -683,7 +683,7 @@ def docx_text(docx: bytes, *, include_properties: bool = True) -> list[str]:
             # Chart values and diagram text sit outside paragraphs. So do the values of the
             # document properties (core, extended, custom) and custom XML: they are hidden, but a
             # field or a data-bound control can print them and merge fields are filled into
-            # them, so they are checked as text too (AS-201).
+            # them, so they are checked as text too (AS-214).
             kind = package.types.get(name, "").lower()
             hidden = "properties" in kind or _is_custom_xml(name, kind)
             if "drawingml" in kind or (include_properties and hidden):
