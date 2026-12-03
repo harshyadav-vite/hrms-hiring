@@ -169,9 +169,13 @@ function Card({
           <>
             <dt className="text-ink-3">Meeting link</dt>
             <dd className="m-0 break-all">
-              <a href={item.meetingUrl} target="_blank" rel="noopener noreferrer">
-                {item.meetingUrl}
-              </a>
+              {/^https:\/\//i.test(item.meetingUrl) ? (
+                <a href={item.meetingUrl} target="_blank" rel="noopener noreferrer">
+                  {item.meetingUrl}
+                </a>
+              ) : (
+                item.meetingUrl
+              )}
             </dd>
           </>
         ) : null}

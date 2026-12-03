@@ -183,7 +183,10 @@ def public_interview_item(interview: Interview, application: Application, now) -
         "written_test_first": True,
         "state": interview.state,
         "response": interview.candidate_response,
-        "response_reason": interview.response_reason,
+        # What staff typed after a phone call is an internal note: it never reaches the candidate.
+        "response_reason": (
+            "" if interview.response_source == "staff" else interview.response_reason
+        ),
         "can_respond": can_respond(interview, application, now),
         # Relative to /api/v1/public/applications/<token>/ (a provider never sees the raw token).
         "ics_url": f"interviews/{interview.pk}/ics",

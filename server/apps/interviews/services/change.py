@@ -63,6 +63,13 @@ def _reset_response(interview: Interview) -> None:
     interview.responded_ip = None
 
 
+def _require_open(application: Application) -> None:
+    """A closed application (rejected, withdrawn, hired ...) gets no new time and no email; only a
+    cancellation is still allowed so the calendar entry can be withdrawn."""
+    if not application.is_open:
+        raise StateNotAllowed("This application is closed, so the interview cannot be changed.")
+
+
 def _require_changeable(interview: Interview) -> None:
     if interview.state == "cancelled":
         raise StateNotAllowed("This interview is cancelled, so it cannot be changed.")
@@ -114,6 +121,7 @@ def reschedule_interview(
     with transaction.atomic():
         interview, application = _lock(ctx, interview_id)
         _require_changeable(interview)
+        _require_open(application)
         check_unchanged(interview, expected_updated_at)
         before = snapshot(interview, TRACKED)
         old_starts_at = interview.starts_at
@@ -179,6 +187,7 @@ def postpone_interview(
         interview, application = _lock(ctx, interview_id)
         if interview.state != "scheduled":
             raise StateNotAllowed("Only a scheduled interview can be postponed.")
+        _require_open(application)
         check_unchanged(interview, expected_updated_at)
         before = snapshot(interview, TRACKED)
         interview.state = "postponed"
@@ -258,9 +267,10 @@ def set_response(ctx, interview_id, *, response: str, reason: str = "", request=
     if response == "confirmed":
         reason = ""
     with transaction.atomic():
-        interview, _application = _lock(ctx, interview_id)
+        interview, application = _lock(ctx, interview_id)
         if interview.state != "scheduled":
             raise StateNotAllowed("Only a scheduled interview can be answered.")
+        _require_open(application)
         if interview.candidate_response == response and interview.response_reason == reason:
             return interview
         before = snapshot(interview, (*TRACKED, "response_reason", "response_source"))

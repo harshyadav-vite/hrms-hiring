@@ -410,7 +410,7 @@ describe("row action dialogs", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save response" }));
     expect(await within(dialog).findAllByText("Give the reason they gave")).not.toHaveLength(0);
     expect(log).toHaveLength(0);
-    await user.type(within(dialog).getByLabelText(/^Reason they gave/), "Family event");
+    await user.type(within(dialog).getByLabelText(/^Internal note/), "Family event");
     await user.click(within(dialog).getByRole("button", { name: "Save response" }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
     expect(lastWrite(log, "/interviews/iv-1/response").body).toEqual({

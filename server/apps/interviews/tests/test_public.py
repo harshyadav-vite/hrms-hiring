@@ -149,10 +149,35 @@ def test_confirm_twice_is_idempotent(cand):
     assert Event.objects.filter(event_type="interviews.interview.candidate_responded").count() == 1
 
 
-def test_confirm_with_the_same_key_replays(cand):
+def test_confirm_with_the_same_key_is_a_no_op_and_stores_no_token_path(cand):
+    """M1: the idempotency store would keep the request path (the raw status token) for 24 h, so
+    the public answers opt out; a repeat is the service no-op instead."""
+    from core.models import IdempotencyRecord
+
     a = answer(cand, "confirm", HTTP_IDEMPOTENCY_KEY="u21-confirm-01")
     b = answer(cand, "confirm", HTTP_IDEMPOTENCY_KEY="u21-confirm-01")
     assert a.status_code == b.status_code == 200 and a.json() == b.json()
+    assert Event.objects.filter(event_type="interviews.interview.candidate_responded").count() == 1
+    decline = answer(
+        cand, "decline", {"reason": "x"}, interview=InterviewFactory(application=cand.application),
+        HTTP_IDEMPOTENCY_KEY="u21-decline-01",
+    )  # fmt: skip
+    assert decline.status_code == 200
+    assert not IdempotencyRecord.objects.filter(path__contains=cand.token).exists()
+    assert not IdempotencyRecord.objects.filter(path__contains="/public/applications/").exists()
+
+
+def test_a_staff_note_never_reaches_the_candidate(cand):
+    """L1: a phone-in decline stores what staff typed as an internal note."""
+    cand.iv.candidate_response = "declined"
+    cand.iv.response_reason = "Staff: sounded unsure, call back"
+    cand.iv.response_source = "staff"
+    cand.iv.responded_at = timezone.now()
+    cand.iv.save()
+    section = registries.status_sections._items["interviews"][1](cand.application)
+    [item] = section["items"]
+    assert item["response"] == "declined" and item["response_reason"] == ""
+    assert "sounded unsure" not in str(section)
 
 
 # --- decline ------------------------------------------------------------------------------
@@ -256,7 +281,9 @@ def test_wrong_token_is_404_for_every_endpoint(cand):
     url = f"/api/v1/public/applications/not-a-real-token/interviews/{cand.iv.pk}"
     assert_problem(cand.api.get(f"{url}/ics"), 404, "NOT_FOUND")
     assert_problem(cand.api.post(f"{url}/confirm", {}, format="json"), 404, "NOT_FOUND")
-    assert_problem(cand.api.post(f"{url}/decline", {"reason": "x"}, format="json"), 404, "NOT_FOUND")
+    assert_problem(
+        cand.api.post(f"{url}/decline", {"reason": "x"}, format="json"), 404, "NOT_FOUND"
+    )
 
 
 def test_a_replaced_token_is_404(cand):

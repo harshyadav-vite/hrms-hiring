@@ -366,11 +366,12 @@ export function ResponseDialog({ company, interview, onDone, onClose }: Props) {
         {response === "declined" ? (
           <TextField<ResponseFormValues>
             name="reason"
-            label="Reason they gave"
+            label="Internal note"
             required
             multiline
             rows={2}
             maxLength={REASON_MAX}
+            hint="The reason they gave. Staff only: the candidate never sees this."
           />
         ) : null}
       </Shell>

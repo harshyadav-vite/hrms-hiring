@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.applications.models import CUSTOM_PREFIX
 from apps.interviews.models import Interview
+from apps.interviews.textclean import strip_controls
 from core.errors import Conflict, ValidationFailed
 
 MAX_NOTE = 1000
@@ -24,7 +25,7 @@ def refused(detail: str) -> Conflict:
 def clean_place(mode: str, venue: str, meeting_url: str) -> tuple[str, str]:
     """H03: in person needs a venue; virtual needs a typed ``https://`` meeting link. Only the part
     that belongs to the mode is kept."""
-    venue = " ".join((venue or "").split())
+    venue = " ".join(strip_controls(venue).split())
     meeting_url = (meeting_url or "").strip()
     if mode == "in_person":
         if not venue:
@@ -45,7 +46,7 @@ def clean_place(mode: str, venue: str, meeting_url: str) -> tuple[str, str]:
 
 
 def clean_note(note: str) -> str:
-    return (note or "").strip()[:MAX_NOTE]
+    return strip_controls(note, keep_newlines=True).strip()[:MAX_NOTE]
 
 
 def check_sender(ctx, sender_id) -> str | None:

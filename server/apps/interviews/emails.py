@@ -12,6 +12,7 @@ import datetime as dt
 from apps.companies.models import SenderAddress
 from apps.interviews import links
 from apps.interviews.models import Interview
+from apps.interviews.textclean import strip_controls
 from core.formatting import fmt_date_long, fmt_time
 from core.messaging import send_email
 from core.messaging.ics import IcsEvent
@@ -23,7 +24,7 @@ def round_name(job, round_no: int) -> str:
     for item in job.rounds or []:
         try:
             if int(item["no"]) == int(round_no):
-                return str(item.get("name") or f"Round {round_no}")
+                return strip_controls(str(item.get("name") or "")).strip() or f"Round {round_no}"
         except (KeyError, TypeError, ValueError):
             continue
     return f"Round {round_no}"
@@ -42,21 +43,24 @@ def ends_at(interview: Interview) -> dt.datetime:
 
 def ics_event(interview: Interview, application, *, cancelled: bool = False) -> IcsEvent:
     job = application.job_post
-    where = interview.venue if interview.mode == "in_person" else interview.meeting_url
+    title = strip_controls(job.title)
+    where = strip_controls(
+        interview.venue if interview.mode == "in_person" else interview.meeting_url
+    )
     lines = [
-        f"{job.title} at {application.company.name}",
+        f"{title} at {strip_controls(application.company.name)}",
         f"Round: {round_name(job, interview.round_no)}",
         f"Mode: {MODE_LABELS.get(interview.mode, interview.mode)}",
     ]
     if where:
         lines.append(f"{'Venue' if interview.mode == 'in_person' else 'Meeting link'}: {where}")
     if interview.candidate_note:
-        lines.append(f"Note: {interview.candidate_note}")
+        lines.append(f"Note: {strip_controls(interview.candidate_note, keep_newlines=True)}")
     return IcsEvent(
         uid=f"{interview.pk}@hrms",
         starts_at=interview.starts_at,
         ends_at=ends_at(interview),
-        summary=f"Interview: {job.title} ({round_name(job, interview.round_no)})",
+        summary=f"Interview: {title} ({round_name(job, interview.round_no)})",
         location=where or "",
         description="\n".join(lines),
         sequence=interview.sequence,

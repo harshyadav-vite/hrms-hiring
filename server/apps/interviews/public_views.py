@@ -69,6 +69,10 @@ class InterviewIcsView(ProblemExtrasMixin, PublicAPIView):
 
 
 class ConfirmView(ProblemExtrasMixin, PublicAPIView):
+    # The idempotency store keeps the request path, which holds the raw status token (AS-206).
+    # Repeats are safe anyway: the same answer is a service no-op, and the route is rate limited.
+    idempotent = False
+
     def post(self, request, token, id):
         application = _resolve(request, token)
         _interview(application, id)
@@ -79,6 +83,8 @@ class ConfirmView(ProblemExtrasMixin, PublicAPIView):
 
 
 class DeclineView(ProblemExtrasMixin, PublicAPIView):
+    idempotent = False  # see ConfirmView
+
     def post(self, request, token, id):
         application = _resolve(request, token)
         _interview(application, id)

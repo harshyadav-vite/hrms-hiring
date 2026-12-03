@@ -94,6 +94,11 @@ def _details_html(context: dict) -> str:
         return (
             f"<p>It was planned for {old}. We will contact you if a new interview is arranged.</p>"
         )
+    if _text(context.get("change_kind")) == "postponed":
+        return (
+            f"<p>It was planned for {old}. It has been postponed and we have no new date yet. "
+            "We will email you as soon as it is fixed.</p>"
+        )
     return (
         f"<p><strong>New date:</strong> {escape(_text(context.get('date_long')))}<br>"
         f"<strong>New time:</strong> {escape(_text(context.get('time')))} (IST)"
