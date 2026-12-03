@@ -38,7 +38,7 @@ def test_a_closed_application_refuses_every_candidate_write(requested, how):
     close(requested.w.app, how)
     assert_problem(upload(client, base, "qdegree", PDF, "d.pdf"), 409, "STATE_NOT_ALLOWED")
     assert_problem(
-        client.post(f"{base}/documents/items/qnotice/answer", {"value": "x"}, format="json"),
+        client.post(f"{base}/documents/items/qnotice/value", {"value": "x"}, format="json"),
         409,
         "STATE_NOT_ALLOWED",
     )

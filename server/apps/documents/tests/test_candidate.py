@@ -43,7 +43,7 @@ def fill_everything(r):
     assert upload(r.client, r.base, "qpancard", PDF, "pan.pdf").status_code == 201
     assert upload(r.client, r.base, "qdegree", PDF, "deg.pdf").status_code == 201
     resp = r.client.post(
-        f"{r.base}/documents/items/qbirthdate/answer", {"value": "1990-05-17"}, format="json"
+        f"{r.base}/documents/items/qbirthdate/value", {"value": "1990-05-17"}, format="json"
     )
     assert resp.status_code == 200, resp.content
 
@@ -285,7 +285,7 @@ def test_own_file_is_served_with_safe_headers_and_audited(requested):
 
 def test_answers_are_validated_saved_and_clearable(requested):
     base, client = requested.base, requested.client
-    url = f"{base}/documents/items/qbirthdate/answer"
+    url = f"{base}/documents/items/qbirthdate/value"
     bad = client.post(url, {"value": "not a date"}, format="json")
     assert bad.status_code == 400 and "qbirthdate" in bad.json()["fieldErrors"]
     ok = client.post(url, {"value": "1990-05-17"}, format="json")
@@ -299,7 +299,7 @@ def test_answers_are_validated_saved_and_clearable(requested):
     # a file item takes no typed answer
     assert (
         client.post(
-            f"{base}/documents/items/qpancard/answer", {"value": "x"}, format="json"
+            f"{base}/documents/items/qpancard/value", {"value": "x"}, format="json"
         ).status_code
         == 400
     )
@@ -365,7 +365,7 @@ def test_after_submit_the_candidate_cannot_change_anything(requested):
     base, client = requested.base, requested.client
     assert_problem(upload(client, base, "qdegree", PDF), 409, "STATE_NOT_ALLOWED")
     assert_problem(
-        client.post(f"{base}/documents/items/qnotice/answer", {"value": "x"}, format="json"),
+        client.post(f"{base}/documents/items/qnotice/value", {"value": "x"}, format="json"),
         409,
         "STATE_NOT_ALLOWED",
     )

@@ -303,7 +303,7 @@ export async function savePublicAnswer(
 ): Promise<DocumentsSection> {
   return (
     await api.post<DocumentsSection>(
-      publicPath(token, `/items/${encodeURIComponent(itemId)}/answer`),
+      publicPath(token, `/items/${encodeURIComponent(itemId)}/value`),
       { value },
       PUBLIC,
     )

@@ -2,7 +2,7 @@
 
 GET  applications/<token>/documents                          the ``documents`` section payload
 POST applications/<token>/documents/uploads                  multipart {itemId, file}
-POST applications/<token>/documents/items/<itemId>/answer    {value}
+POST applications/<token>/documents/items/<itemId>/value     {value}
 POST applications/<token>/documents/items/<itemId>/remove-file {documentId}
 GET  applications/<token>/documents/files/<documentId>       the candidate's own file
 POST applications/<token>/documents/submit

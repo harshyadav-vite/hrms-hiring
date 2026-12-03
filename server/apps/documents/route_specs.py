@@ -175,7 +175,7 @@ ROUTE_SPECS: list[RouteSpec] = [
         note=PUBLIC_NOTE,
     ),
     RouteSpec(
-        "documents:public-answer",
+        "documents:public-value",
         ("POST",),
         access="public",
         url_kwargs=_public_item,

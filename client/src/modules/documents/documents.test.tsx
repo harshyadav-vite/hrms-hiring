@@ -639,7 +639,7 @@ describe("DocumentsStatusSection", () => {
   it("saves a typed answer after a pause", async () => {
     const saved: unknown[] = [];
     server.use(
-      http.post(`${BASE}/items/qnotice/answer`, async ({ request: req }) => {
+      http.post(`${BASE}/items/qnotice/value`, async ({ request: req }) => {
         saved.push(await req.json());
         return HttpResponse.json(section({ answers: { qnotice: "30 days" } }));
       }),

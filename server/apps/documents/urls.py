@@ -72,9 +72,9 @@ public_urlpatterns: list = [  # mounted at /api/v1/public/
         name="documents:public-upload",
     ),
     path(
-        "applications/<str:token>/documents/items/<str:item_id>/answer",
+        "applications/<str:token>/documents/items/<str:item_id>/value",
         public_views.ItemAnswerView.as_view(),
-        name="documents:public-answer",
+        name="documents:public-value",
     ),
     path(
         "applications/<str:token>/documents/items/<str:item_id>/remove-file",
