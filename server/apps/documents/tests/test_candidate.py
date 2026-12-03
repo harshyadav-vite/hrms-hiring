@@ -84,7 +84,10 @@ def test_wrong_token_is_404_and_no_device_cookie_is_otp_required(requested, anon
     assert "maskedEmail" in body
     for path in ("documents/uploads", "documents/submit"):
         resp = stranger.post(
-            f"{requested.base}/{path}", {}, format="json", HTTP_IDEMPOTENCY_KEY=f"stranger-{path[-4:]}-key"
+            f"{requested.base}/{path}",
+            {},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"stranger-{path[-4:]}-key",
         )
         assert resp.status_code == 401, path
 
