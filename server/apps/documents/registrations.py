@@ -49,5 +49,47 @@ def clone_checklist(*, source_job, new_job, ctx) -> None:
     )
 
 
+def _submission_file_access(ctx, document, action: str) -> bool:
+    """A candidate's uploaded document (owner = its checklist item): whoever may view the
+    documents of that application (``documents.view`` holders on the job, and its panel members);
+    printing also needs the application print key."""
+    from django.core.exceptions import ValidationError
+
+    from apps.applications.scoping import visible_applications
+    from apps.documents.models import DocumentSubmission
+
+    if ctx is None or getattr(ctx, "company", None) is None:
+        return False
+    if document.company_id != ctx.company.pk or document.owner_id is None:
+        return False
+    try:
+        application_ids = DocumentSubmission.objects.filter(
+            pk=document.owner_id, request__application__company_id=ctx.company.pk
+        ).values("request__application_id")
+        if not application_ids:
+            return False
+        if not (
+            visible_applications(ctx, need="documents.view").filter(pk__in=application_ids).exists()
+        ):
+            return False
+        if action == "print":
+            return (
+                visible_applications(ctx, need="applications.print")
+                .filter(pk__in=application_ids)
+                .exists()
+            )
+        return True
+    except (ValueError, TypeError, ValidationError):
+        return False
+
+
+def _documents_section(application):
+    from apps.documents import candidate_service
+
+    return candidate_service.section(application)
+
+
 registries.job_readiness.register("documents", checklist_ready)
 registries.job_clone_hooks.register("documents", clone_checklist)
+registries.document_access.register("documents.submission", _submission_file_access)
+registries.status_sections.register("documents", _documents_section, order=20)

@@ -53,6 +53,23 @@ def question_map(schema: dict | None) -> dict[str, dict]:
     return {q["id"]: q for q in questions_of(schema)}
 
 
+def file_rules(question: dict) -> tuple[set[str], int, int]:
+    """``(accept, max_bytes, max_files)`` of a file item, with the engine's defaults. Used for
+    uploads and again at submit, from what is stored."""
+    from apps.forms.engine.constants import (
+        FILE_KINDS,
+        FILE_MAX_FILES_DEFAULT,
+        FILE_MAX_MB_DEFAULT,
+        FILE_MAX_MB_LIMIT,
+    )
+
+    rules = question.get("validation") or {}
+    accept = set(rules.get("accept") or FILE_KINDS)
+    max_mb = min(float(rules.get("maxSizeMb") or FILE_MAX_MB_DEFAULT), FILE_MAX_MB_LIMIT)
+    max_files = int(rules.get("maxFiles") or FILE_MAX_FILES_DEFAULT)
+    return accept, int(max_mb * MB), max_files
+
+
 def status_link(application) -> str:
     """The candidate's status link. One implementation, owned by U20 (``status_links``): it keeps
     an encrypted copy of the token so routine emails never rotate the link. Imported lazily

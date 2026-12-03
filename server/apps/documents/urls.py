@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.documents import request_views, views
+from apps.documents import public_views, request_views, views
 
 company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
     path(
@@ -60,5 +60,36 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
     ),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/
-public_urlpatterns: list = []  # mounted at /api/v1/public/
+public_urlpatterns: list = [  # mounted at /api/v1/public/
+    path(
+        "applications/<str:token>/documents",
+        public_views.DocumentsSectionView.as_view(),
+        name="documents:public-section",
+    ),
+    path(
+        "applications/<str:token>/documents/uploads",
+        public_views.DocumentUploadView.as_view(),
+        name="documents:public-upload",
+    ),
+    path(
+        "applications/<str:token>/documents/items/<str:item_id>/answer",
+        public_views.ItemAnswerView.as_view(),
+        name="documents:public-answer",
+    ),
+    path(
+        "applications/<str:token>/documents/items/<str:item_id>/remove-file",
+        public_views.RemoveFileView.as_view(),
+        name="documents:public-remove-file",
+    ),
+    path(
+        "applications/<str:token>/documents/files/<uuid:document_id>",
+        public_views.OwnFileView.as_view(),
+        name="documents:public-file",
+    ),
+    path(
+        "applications/<str:token>/documents/submit",
+        public_views.SubmitView.as_view(),
+        name="documents:public-submit",
+    ),
+]
 dev_urlpatterns: list = []  # mounted at /api/v1/dev/ (dev and e2e only)

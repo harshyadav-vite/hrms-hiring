@@ -8,6 +8,7 @@ type always come from the stored record (sniffed by ``put_file``), never from th
 
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -109,10 +110,7 @@ def upload_file(application, *, item_id: str, upload, request=None) -> dict:
                 "This item takes an answer, not a file.",
                 field_errors={str(item_id): ["Type an answer instead."]},
             )
-        rules = question.get("validation") or {}
-        accept = set(rules.get("accept") or ["pdf", "jpg", "png", "docx", "xlsx"])
-        max_mb = min(int(rules.get("maxSizeMb") or 5), 10)
-        max_files = int(rules.get("maxFiles") or 1)
+        accept, max_bytes, max_files = common.file_rules(question)
         if submission.documents.count() >= max_files:
             raise FileLimitReached(
                 f"You can add up to {max_files} file{'s' if max_files != 1 else ''} here. "
@@ -128,7 +126,7 @@ def upload_file(application, *, item_id: str, upload, request=None) -> dict:
             data=upload.read(),
             filename=upload.name or "file",
             allowed=accept,
-            max_bytes=max_mb * common.MB,
+            max_bytes=max_bytes,
             owner_type=OWNER_TYPE,
             owner_id=submission.pk,
             company=application.company,
@@ -150,19 +148,20 @@ def upload_file(application, *, item_id: str, upload, request=None) -> dict:
     return section(application)
 
 
-def remove_file(application, *, document_id, request=None) -> dict:
-    """Detach a file from its item (the file itself is kept: nothing is deleted)."""
+def remove_file(application, *, item_id, document_id, request=None) -> dict:
+    """Detach a file from its item (the file itself is kept: nothing is deleted). The file must be
+    on that item of the current request."""
     with transaction.atomic():
         doc_request = _lock_request(application)
         try:
             document = Document.objects.filter(
                 pk=document_id, owner_type=OWNER_TYPE, company=application.company
             ).first()
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, ValidationError):
             document = None
         submission = (
             DocumentSubmission.objects.select_for_update()
-            .filter(request=doc_request, documents=document)
+            .filter(request=doc_request, item_id=str(item_id), documents=document)
             .first()
             if document is not None
             else None
@@ -242,9 +241,7 @@ def _answers_from_store(doc_request: DocumentRequest) -> tuple[dict, dict]:
                     }
                     for d in docs
                 ]
-            rules = question.get("validation") or {}
-            accept = set(rules.get("accept") or ["pdf", "jpg", "png", "docx", "xlsx"])
-            limit = min(int(rules.get("maxSizeMb") or 5), 10) * common.MB
+            accept, limit, _max_files = common.file_rules(question)
             for d in docs:
                 kind = next(
                     (k for k, ctype in storage.CONTENT_TYPES.items() if ctype == d.content_type),
@@ -277,9 +274,7 @@ def submit(application, *, request=None) -> dict:
         if not answers and not errors:
             errors = {"form": ["Add at least one document before you submit."]}
         if errors:
-            raise ValidationFailed(
-                "Some documents still need attention.", field_errors=errors
-            )
+            raise ValidationFailed("Some documents still need attention.", field_errors=errors)
         before = doc_request.state
         doc_request.state = "submitted"
         doc_request.submitted_at = timezone.now()
@@ -333,7 +328,7 @@ def own_document(application, document_id) -> Document:
             if doc_request
             else None
         )
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, ValidationError):
         document = None
     owned = (
         document is not None

@@ -63,6 +63,23 @@ def _submission_kwargs(company) -> dict:
     return {"id": str(sub.pk)}
 
 
+def _public_token(company) -> dict:
+    return {"token": "u22-sweep-token"}
+
+
+def _public_item(company) -> dict:
+    return {"token": "u22-sweep-token", "item_id": "qsweep"}
+
+
+def _public_file(company) -> dict:
+    return {
+        "token": "u22-sweep-token",
+        "document_id": "00000000-0000-4000-8000-000000000022",
+    }
+
+
+PUBLIC_NOTE = "Status token + trusted device (OTP_REQUIRED otherwise); a wrong token is a 404."
+
 ROUTE_SPECS: list[RouteSpec] = [
     RouteSpec(
         "documents:job-checklist",
@@ -142,5 +159,47 @@ ROUTE_SPECS: list[RouteSpec] = [
         url_kwargs=_request_kwargs,
         object_scoped=True,
         body={"reason": "u22 probe"},
+    ),
+    RouteSpec(
+        "documents:public-section",
+        ("GET",),
+        access="public",
+        url_kwargs=_public_token,
+        note=PUBLIC_NOTE,
+    ),
+    RouteSpec(
+        "documents:public-upload",
+        ("POST",),
+        access="public",
+        url_kwargs=_public_token,
+        note=PUBLIC_NOTE,
+    ),
+    RouteSpec(
+        "documents:public-answer",
+        ("POST",),
+        access="public",
+        url_kwargs=_public_item,
+        note=PUBLIC_NOTE,
+    ),
+    RouteSpec(
+        "documents:public-remove-file",
+        ("POST",),
+        access="public",
+        url_kwargs=_public_item,
+        note=PUBLIC_NOTE,
+    ),
+    RouteSpec(
+        "documents:public-file",
+        ("GET",),
+        access="public",
+        url_kwargs=_public_file,
+        note=PUBLIC_NOTE,
+    ),
+    RouteSpec(
+        "documents:public-submit",
+        ("POST",),
+        access="public",
+        url_kwargs=_public_token,
+        note=PUBLIC_NOTE,
     ),
 ]

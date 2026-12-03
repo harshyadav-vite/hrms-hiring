@@ -115,3 +115,61 @@ def change_decision(old, decision, *, score=Decimal("6.0")):
 
 def interview_in_round(application, round_no):
     return InterviewFactory(application=application, round_no=round_no, state="completed")
+
+
+# --- the candidate's side ---------------------------------------------------------------------
+
+PDF = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+
+
+def pdf_of(size: int) -> bytes:
+    return PDF + b"\n" * max(0, size - len(PDF))
+
+
+def make_docx() -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", "<w/>")
+    return buf.getvalue()
+
+
+def upload(client, base, item_id, data, name="doc.pdf", **extra):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return client.post(
+        f"{base}/documents/uploads",
+        {"itemId": item_id, "file": SimpleUploadedFile(name, data)},
+        format="multipart",
+        **extra,
+    )
+
+
+@pytest.fixture
+def requested(w, api, anon_api):
+    """The request is sent; ``r.client`` is the candidate's browser (trusted device) and ``r.base``
+    the public path of the status link."""
+    from apps.applications.kernel import rotate_status_token
+    from apps.candidates import access
+    from apps.documents.models import DocumentRequest
+
+    resp = api(w.hm).post(
+        f"{BASE}/applications/{w.app.pk}/document-requests",
+        {"senderId": str(w.sender.pk)},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    token = rotate_status_token(w.app)
+    anon_api.cookies[access.DEVICE_COOKIE] = access.issue_device(w.app.candidate.email_hash)
+    return SimpleNamespace(
+        w=w,
+        client=anon_api,
+        token=token,
+        base=f"/api/v1/public/applications/{token}",
+        doc_request=DocumentRequest.objects.get(application=w.app),
+    )
