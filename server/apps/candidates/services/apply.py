@@ -7,7 +7,7 @@ the checks (each refusal stops everything after it and writes nothing):
 2. the honeypot field is empty (a filled one is a generic ``VALIDATION_ERROR`` + event);
 3. the form token is genuine, for this job and at least 8 seconds old (``SUBMITTED_TOO_FAST``);
 4. the email answer is the OTP-verified email (the answer is overwritten with it);
-5. the blacklist, by email **and** phone (``APPLICATION_REFUSED``, neutral, event with masked values);
+5. the blacklist, by email **and** phone (``APPLICATION_REFUSED``, neutral, masked event);
 6. uploaded files belong to this session (``services.uploads``), then the answers are validated by
    the shared form engine, and knockout flags are computed only after validation passes (F11);
 7. re-apply rules G01;
@@ -23,16 +23,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import structlog
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from apps.applications.models import Application
 from apps.blacklist.selectors import is_blocked
 from apps.candidates import access, selectors
-from apps.candidates.kernel import issue_status_token
 from apps.candidates.models import Candidate
 from apps.candidates.services import uploads
+from apps.candidates.status_links import status_link_for
 from apps.forms.engine import clean_answers, error_messages, knockout_flags, validate_answers
 from apps.forms.selectors import published_version
 from apps.jobs.models import JobPost
@@ -59,8 +58,10 @@ CLOSED_FOR_REAPPLY = ("rejected", "offer_declined", "hired")  # G01 (hired: AS l
 
 @dataclass(frozen=True)
 class SubmitResult:
+    """No status link here: the 24-hour idempotency store keeps response bodies, and a link is a
+    secret. The link goes by email (``status_link_for``)."""
+
     number: str
-    status_url: str
     confirmation_message: str
 
 
@@ -71,17 +72,13 @@ class _Refused(Exception):
         self, error: DomainError, event_type: str | None = None, payload=None, company=None
     ) -> None:
         super().__init__(error.detail)
-        self.error, self.event_type, self.payload, self.company = error, event_type, payload, company
+        self.error, self.event_type = error, event_type
+        self.payload, self.company = payload, company
 
 
 @dataclass(frozen=True)
 class _AlreadyApplied:
     application_id: object
-
-
-def status_url(raw_token: str) -> str:
-    """AS-21: ``<PUBLIC_URL>/status/<token>``."""
-    return f"{settings.PUBLIC_URL.rstrip('/')}/status/{raw_token}"
 
 
 def _system_question(schema: dict, system: str) -> dict | None:
@@ -267,11 +264,9 @@ def _submit(
     application = _create(job, candidate, version, cleaned, attached, ip, flags)
     access.consume_form_token(form_token, job.pk, email_hash)  # LAST: a failure rolls all back
     uploads.forget_uploads([d for docs in documents.values() for d in docs])
-    link = status_url(issue_status_token(application))
-    _send_received_email(job, candidate, application, link, request=request)
+    _send_received_email(job, candidate, application, request=request)
     return SubmitResult(
         number=application.number,
-        status_url=link,
         confirmation_message=(job.confirmation_message or "").strip() or DEFAULT_CONFIRMATION,
     )
 
@@ -321,11 +316,12 @@ def _upsert_candidate(
     return candidate
 
 
-def _send_received_email(job, candidate, application, link: str, *, request) -> None:
+def _send_received_email(job, candidate, application, *, request) -> None:
     """The confirmation email (J01). A failure to queue it must not undo an accepted application:
-    the confirmation screen has the same link."""
+    candidate can apply again to have the link re-sent (G01)."""
     try:
         with transaction.atomic():
+            link = status_link_for(application)
             send_email(
                 company_id=job.company_id,
                 email_type="application_received",
@@ -347,8 +343,7 @@ def _send_received_email(job, candidate, application, link: str, *, request) -> 
 
 
 def _resend_status_link(application_id, *, request) -> None:
-    """G01: the candidate applied before; email the status link again. The old link cannot be read
-    back (only its hash is stored), so a new link replaces it."""
+    """G01: the candidate applied before; email the same status link again (never rotated)."""
     with transaction.atomic():
         application = (
             Application.objects.select_related("job_post__company", "candidate")
@@ -357,9 +352,8 @@ def _resend_status_link(application_id, *, request) -> None:
         )
         if application is None:
             return
-        link = status_url(issue_status_token(application))
         _send_received_email(
-            application.job_post, application.candidate, application, link, request=request
+            application.job_post, application.candidate, application, request=request
         )
         record_event(
             event_type="candidates.apply.status_link_resent",

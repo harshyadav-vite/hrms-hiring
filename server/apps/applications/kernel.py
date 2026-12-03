@@ -301,7 +301,8 @@ def rotate_status_token(application: Application) -> str:
     raw = new_token()
     app = lock_application(application.pk)
     app.status_token_hash = token_hash(raw)
-    app.save(update_fields=["status_token_hash", "updated_at"])
+    app.status_token_enc = raw
+    app.save(update_fields=["status_token_hash", "status_token_enc", "updated_at"])
     application.status_token_hash = app.status_token_hash
     application.updated_at = app.updated_at
     return raw
@@ -386,6 +387,7 @@ def create_application(
                 form_version=form_version,
                 stage="applied",
                 status_token_hash=token_hash(raw_token),
+                status_token_enc=raw_token,
                 submitted_at=now,
                 submitted_ip=submitted_ip or None,
                 declaration_at=now,

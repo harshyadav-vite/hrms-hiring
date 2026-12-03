@@ -92,7 +92,7 @@ class UsedFormToken(BaseModel):
 
 
 class PendingUpload(BaseModel):
-    """Ties a file uploaded on the apply form (``Document`` with ``owner_type`` ``application.pending``)
+    """Ties a file uploaded on the apply form (a pending ``Document``, ``application.pending``)
     to the person, job and question it was uploaded for (U20).
 
     At submit the server accepts an ``uploadId`` only when a row exists for the same verified email

@@ -16,10 +16,9 @@ from __future__ import annotations
 from typing import Any
 
 import structlog
-
-from apps.candidates.models import PendingUpload
 from django.core.exceptions import ValidationError as DjangoValidationError
 
+from apps.candidates.models import PendingUpload
 from core.errors import ValidationFailed
 from core.models import Document
 from core.storage import CONTENT_TYPES, put_file
@@ -31,7 +30,9 @@ RESUME_KINDS = {"pdf"}
 RESUME_MAX_MB = 5
 DEFAULT_MAX_MB = 5
 MAX_PENDING_PER_SESSION = 20  # per verified email and job: stops a loop from filling the database
-UPLOAD_BODY_LIMIT = 11 * 1024 * 1024  # largest allowed file is 10 MB (FILE_MAX_MB_LIMIT) + form data
+UPLOAD_BODY_LIMIT = (
+    11 * 1024 * 1024
+)  # largest allowed file is 10 MB (FILE_MAX_MB_LIMIT) + form data
 MB = 1024 * 1024
 _KIND_BY_CONTENT_TYPE = {ctype: kind for kind, ctype in CONTENT_TYPES.items()}
 
@@ -140,7 +141,9 @@ def resolve_file_answers(
             document = rows[upload_id]
             # type and size from the stored record, against the question's rules
             if _kind_of(document) not in allowed:
-                errors[qid] = [f"This file type is not allowed. Upload: {', '.join(sorted(allowed))}."]
+                errors[qid] = [
+                    f"This file type is not allowed. Upload: {', '.join(sorted(allowed))}."
+                ]
                 break
             if document.size_bytes > max_bytes:
                 errors[qid] = [f"That file is larger than the {max_bytes // MB} MB limit."]
@@ -190,4 +193,3 @@ def _pending_rows(ids: list[str], *, email_hash: str, job_id, question_id: str):
 def forget_uploads(documents: list[Document]) -> None:
     """The files are attached to an application now: the session link is no longer needed."""
     PendingUpload.objects.filter(document__in=[d.pk for d in documents]).delete()
-
