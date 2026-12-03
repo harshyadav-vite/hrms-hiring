@@ -1,0 +1,102 @@
+"""The candidate status payload (CONTRACTS 8.2) and the section host.
+
+``public_status_payload(application)`` lists every field by hand (CONTRACTS 6.2). What it returns::
+
+    {
+      "application": {"number", "jobTitle", "companyName", "companySlug", "submittedAt",
+                      "status",          # a CANDIDATE_LABELS word, never the internal stage key
+                      "canWithdraw",     # the application is open (not hired, rejected, withdrawn,
+                                         #   offer declined)
+                      "isClosed"},       # the opposite of open: the page shows only the outcome
+      "timeline": [{"label", "at"}],     # StageMove rows through CANDIDATE_LABELS; consecutive
+                                         #   duplicate labels are shown once (G08 dates)
+      "sections": {"<id>": {...}},       # registered ``status_sections`` providers, by ``order``
+      "branding": {"primary", "accent", "headingFont", "bodyFont", "logoUrl"},
+    }
+
+Keys are written in snake_case here and become camelCase on the wire (the JSON renderer).
+
+Section providers (``core.registries.status_sections.register(id, order, fn)``) get the
+``Application`` and return a dict, or ``None`` to be left out. Each runs inside its own savepoint:
+one that raises is logged as ``status.section.failed`` and omitted, so one broken part never breaks
+the page. A section whose payload contains an internal field (``assert_no_internal_fields`` keys) is
+dropped the same way, so a provider slip cannot leak.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import structlog
+from django.db import transaction
+
+from apps.applications.kernel import candidate_label
+from apps.applications.models import Application, StageMove
+from apps.candidates.selectors import public_branding
+from core.registries import status_sections
+from core.testing.asserts import INTERNAL_FIELDS
+
+log = structlog.get_logger("hrms.candidates.status")
+
+
+def _flat(key: str) -> str:
+    return key.replace("_", "").replace("-", "").lower()
+
+
+def has_internal_fields(node: Any) -> bool:
+    """True when any dict key (any casing) is one that must never reach a candidate."""
+    if isinstance(node, dict):
+        return any(_flat(str(k)) in INTERNAL_FIELDS or has_internal_fields(v) for k, v in node.items())
+    if isinstance(node, list):
+        return any(has_internal_fields(v) for v in node)
+    return False
+
+
+def timeline_for(application: Application) -> list[dict]:
+    """One entry per change of what the candidate sees, oldest first."""
+    entries: list[dict] = []
+    moves = StageMove.objects.filter(application=application).order_by("created_at", "id")
+    for move in moves.values_list("to_stage", "created_at"):
+        label = candidate_label(move[0])
+        if entries and entries[-1]["label"] == label:
+            continue  # screening -> shortlisted is "Under review" once
+        entries.append({"label": label, "at": move[1]})
+    return entries
+
+
+def sections_for(application: Application) -> dict[str, Any]:
+    sections: dict[str, Any] = {}
+    for section_id, provider in status_sections.ordered():
+        try:
+            with transaction.atomic():  # a database error in one provider rolls back only it
+                data = provider(application)
+        except Exception:  # noqa: BLE001 - isolation is the point
+            log.exception("status.section.failed", section=section_id)
+            continue
+        if data is None:
+            continue
+        if has_internal_fields(data):
+            log.error("status.section.internal_fields", section=section_id)
+            continue
+        sections[section_id] = data
+    return sections
+
+
+def public_status_payload(application: Application) -> dict:
+    job = application.job_post
+    company = application.company
+    return {
+        "application": {
+            "number": application.number,
+            "job_title": job.title,
+            "company_name": company.name,
+            "company_slug": company.slug,
+            "submitted_at": application.submitted_at,
+            "status": candidate_label(application.stage),
+            "can_withdraw": bool(application.is_open),
+            "is_closed": not application.is_open,
+        },
+        "timeline": timeline_for(application),
+        "sections": sections_for(application),
+        "branding": public_branding(company),
+    }
