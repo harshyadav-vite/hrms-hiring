@@ -19,7 +19,7 @@ pytestmark = pytest.mark.django_db
 
 SEND = "/api/v1/public/otp/send"
 VERIFY = "/api/v1/public/otp/verify"
-REFUSAL = "We are unable to accept an application from this email address."
+REFUSAL = "We are unable to process your application."
 EMAIL = "candidate.u24@example.test"
 
 

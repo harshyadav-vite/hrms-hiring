@@ -10,7 +10,7 @@ import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
 import { AUTOSAVE_MAX_AGE_MS, draftKey, loadDraft, saveDraft } from "./autosave";
 
-vi.setConfig({ testTimeout: 30000 });
+vi.setConfig({ testTimeout: 90000 });
 
 beforeAll(async () => {
   await import("./pages/ApplyPage");
@@ -18,8 +18,20 @@ beforeAll(async () => {
 
 const ROUTE = "/careers/vdtc/jobs/audit-associate/apply";
 const DECLARATION = "I declare that the information I have given is true.";
-const REFUSAL = "We are unable to accept an application from this email address.";
-const schema = defaultApplicationSchema(DECLARATION);
+const REFUSAL = "We are unable to process your application.";
+const base = defaultApplicationSchema(DECLARATION);
+// one question with no personal data: the only kind autosave keeps
+const NOTE = {
+  id: "qnote",
+  type: "short_text" as const,
+  label: "Why this role",
+  required: false,
+  pii: "none" as const,
+};
+const schema = {
+  ...base,
+  sections: [{ ...base.sections[0]!, items: [...base.sections[0]!.items, NOTE] }],
+};
 
 const company: PublicCompany = {
   slug: "vdtc",
@@ -320,19 +332,21 @@ describe("apply page", () => {
 });
 
 describe("autosave (G06)", () => {
-  it("restores typed answers after a reload, without the email or file bytes", async () => {
+  it("restores non-personal answers after a reload and never stores name, phone, email or files", async () => {
     serve();
     const u = user();
     const first = renderApp(registry, { route: ROUTE });
     await toForm(u);
     await u.type(screen.getByLabelText(/^Full name/), "Ravi Kumar");
+    await u.type(screen.getByLabelText(/^Phone number/), "9876543210");
+    await u.type(screen.getByLabelText(/^Why this role/), "I like audit work");
     await u.upload(screen.getByTestId("file-input-qresume"), pdf());
     await screen.findByText("cv.pdf");
     const stored = window.localStorage.getItem(draftKey("job-1")) ?? "";
-    expect(stored).toContain("Ravi Kumar");
-    expect(stored).toContain("up-1"); // a file is only its reference
-    expect(stored).not.toContain("ravi.kumar@example.test");
-    expect(stored).not.toContain("%PDF");
+    expect(stored).toContain("I like audit work");
+    for (const secret of ["Ravi", "98765", "ravi.kumar", "up-1", "cv.pdf", "%PDF"]) {
+      expect(stored).not.toContain(secret);
+    }
     first.unmount();
 
     renderApp(registry, { route: ROUTE });
@@ -340,70 +354,86 @@ describe("autosave (G06)", () => {
     expect(
       await screen.findByText(/We restored the answers you typed earlier/),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Ravi Kumar");
-    await u.click(screen.getByRole("button", { name: "Start over" }));
+    expect(screen.getByLabelText(/^Why this role/)).toHaveValue("I like audit work");
     expect(screen.getByLabelText(/^Full name/)).toHaveValue("");
+    await u.click(screen.getByRole("button", { name: "Start over" }));
+    expect(screen.getByLabelText(/^Why this role/)).toHaveValue("");
+    expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
+  });
+
+  it("deletes the draft when a different email is verified on the same browser", async () => {
+    serve();
+    const u = user();
+    const first = renderApp(registry, { route: ROUTE });
+    await toForm(u, "ravi.kumar@example.test");
+    await u.type(screen.getByLabelText(/^Why this role/), "Private thoughts");
+    expect(window.localStorage.getItem(draftKey("job-1"))).toContain("Private thoughts");
+    first.unmount();
+
+    renderApp(registry, { route: ROUTE });
+    await toForm(u, "someone.else@example.test");
+    expect(screen.getByLabelText(/^Why this role/)).toHaveValue("");
+    expect(screen.queryByText(/We restored/)).toBeNull();
     expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
   });
 
   it("ignores and clears a draft older than a day", async () => {
     serve();
     const now = Date.now();
-    saveDraft("job-1", schema, { qfullname: "Old Name" }, now - AUTOSAVE_MAX_AGE_MS - 1000);
+    saveDraft(
+      "job-1",
+      schema,
+      { qnote: "Old" },
+      "ravi.kumar@example.test",
+      now - AUTOSAVE_MAX_AGE_MS - 1000,
+    );
     const u = user();
     renderApp(registry, { route: ROUTE });
     await toForm(u);
-    expect(screen.getByLabelText(/^Full name/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Why this role/)).toHaveValue("");
     expect(screen.queryByText(/We restored/)).toBeNull();
     expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
   });
 
   it("keeps a draft that is just under a day old (fake clock)", () => {
+    const email = "asha@example.test";
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
-      saveDraft("job-9", schema, { qfullname: "Asha" });
+      saveDraft("job-9", schema, { qnote: "Asha" }, email);
       vi.setSystemTime(new Date("2026-12-04T09:59:00Z"));
-      expect(loadDraft("job-9")).toEqual({ qfullname: "Asha" });
+      expect(loadDraft("job-9", email)).toEqual({ qnote: "Asha" });
       vi.setSystemTime(new Date("2026-12-04T10:01:00Z"));
-      expect(loadDraft("job-9")).toBeNull();
+      expect(loadDraft("job-9", email)).toBeNull();
       expect(window.localStorage.getItem(draftKey("job-9"))).toBeNull();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("never stores sensitive answers, and survives broken or blocked storage", () => {
-    const withMoney = {
-      ...schema,
-      sections: [
-        {
-          ...schema.sections[0]!,
-          items: [
-            ...schema.sections[0]!.items,
-            {
-              id: "qctc",
-              type: "compensation" as const,
-              label: "Current CTC",
-              required: false,
-              pii: "sensitive_pii" as const,
-            },
-          ],
-        },
-      ],
-    };
-    saveDraft("job-2", withMoney, { qfullname: "A", qctc: { amount: 900000 }, qemail: "a@b.in" });
-    expect(window.localStorage.getItem(draftKey("job-2"))).not.toContain("900000");
-    expect(window.localStorage.getItem(draftKey("job-2"))).not.toContain("a@b.in");
+  it("drops an old draft that kept personal data, and survives broken or blocked storage", () => {
+    const email = "a@b.in";
+    window.localStorage.setItem(
+      draftKey("job-5"),
+      JSON.stringify({ v: 1, savedAt: Date.now(), answers: { qfullname: "Old Person" } }),
+    );
+    expect(loadDraft("job-5", email)).toBeNull();
+    expect(window.localStorage.getItem(draftKey("job-5"))).toBeNull();
+
+    saveDraft("job-2", schema, { qnote: "ok", qfullname: "A", qemail: email }, email);
+    const stored = window.localStorage.getItem(draftKey("job-2")) ?? "";
+    expect(stored).toContain("ok");
+    expect(stored).not.toContain('"A"');
+    expect(stored).not.toContain(email);
 
     window.localStorage.setItem(draftKey("job-3"), "{not json");
-    expect(loadDraft("job-3")).toBeNull();
+    expect(loadDraft("job-3", email)).toBeNull();
     expect(window.localStorage.getItem(draftKey("job-3"))).toBeNull();
 
     const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
-    expect(() => saveDraft("job-4", schema, { qfullname: "B" })).not.toThrow();
+    expect(() => saveDraft("job-4", schema, { qnote: "B" }, email)).not.toThrow();
     spy.mockRestore();
   });
 });

@@ -13,15 +13,17 @@ stored metadata.
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 import structlog
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import connection, transaction
+from django.utils import timezone
 
 from apps.candidates.models import PendingUpload
 from core.errors import ValidationFailed
-from core.models import Document
+from core.models import Document, DocumentBlob
 from core.storage import CONTENT_TYPES, put_file
 
 log = structlog.get_logger("hrms.candidates.uploads")
@@ -73,14 +75,15 @@ def store_upload(*, job, schema: dict, question_id: str, uploaded_file, email_ha
             code="FILE_TOO_LARGE",
             field_errors={"file": [f"That file is larger than the {max_bytes // MB} MB limit."]},
         )
-    if PendingUpload.objects.filter(email_hash=email_hash, job_id=job.pk).count() >= (
-        MAX_PENDING_PER_SESSION
-    ):
-        raise ValidationFailed(
-            "You have uploaded too many files for this application.", code="TOO_MANY_FILES"
-        )
+    if _pending_count(email_hash, job.pk) >= MAX_PENDING_PER_SESSION:
+        raise _too_many()  # cheap early refusal, before the bytes are read
     data = uploaded_file.read(max_bytes + 1)
     with transaction.atomic():  # no stored file without its session link
+        # The cap is checked again under a lock for this session, so two parallel uploads cannot
+        # both pass at 19 files.
+        _lock_session(email_hash, job.pk)
+        if _pending_count(email_hash, job.pk) >= MAX_PENDING_PER_SESSION:
+            raise _too_many()
         document = put_file(
             data=data,
             filename=uploaded_file.name or "file",
@@ -99,6 +102,55 @@ def store_upload(*, job, schema: dict, question_id: str, uploaded_file, email_ha
     return document
 
 
+def _pending_count(email_hash: str, job_id) -> int:
+    return PendingUpload.objects.filter(email_hash=email_hash, job_id=job_id).count()
+
+
+def _too_many() -> ValidationFailed:
+    return ValidationFailed(
+        "You have uploaded too many files for this application.", code="TOO_MANY_FILES"
+    )
+
+
+def _lock_session(email_hash: str, job_id) -> None:
+    """Transaction-scoped advisory lock for one apply session (verified email and job)."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            [f"apply-upload:{email_hash}:{job_id}"],
+        )
+
+
+def purge_pending_uploads(*, older_than_hours: int = 24) -> dict:
+    """Delete pending uploads (and their ``application.pending`` files) older than a day.
+
+    A candidate who uploaded and never submitted leaves a CV in the database; it is deleted here.
+    Only still-pending files go (``owner_id`` empty): a file attached to an application is never
+    touched. Safe to run twice and in parallel with an upload (rows are deleted by id).
+    """
+    cutoff = timezone.now() - dt.timedelta(hours=older_than_hours)
+    stale = list(
+        PendingUpload.objects.filter(created_at__lt=cutoff, document__owner_id__isnull=True)
+        .select_related("document")
+        .values_list("pk", "document_id", "document__sha256_id")
+    )
+    if not stale:
+        return {"deleted": 0}
+    pending_ids = [row[0] for row in stale]
+    document_ids = [row[1] for row in stale]
+    digests = {row[2] for row in stale}
+    with transaction.atomic():
+        PendingUpload.objects.filter(pk__in=pending_ids).delete()
+        deleted, _ = Document.objects.filter(
+            pk__in=document_ids, owner_type=OWNER_TYPE, owner_id__isnull=True
+        ).delete()
+        # the stored bytes go too when no other file uses the same content
+        orphans = [d for d in digests if not Document.objects.filter(sha256_id=d).exists()]
+        DocumentBlob.objects.filter(sha256__in=orphans).delete()
+    log.info("candidates.uploads.purged", count=len(document_ids))
+    return {"deleted": len(document_ids), "documents": deleted}
+
+
 def _kind_of(document: Document) -> str | None:
     return _KIND_BY_CONTENT_TYPE.get(document.content_type)
 
@@ -112,7 +164,9 @@ def resolve_file_answers(
     ``[{"uploadId", "filename", "sizeBytes"}]`` taken from the stored ``Document`` (so the engine
     checks type and size on trusted values) and ``documents`` maps question id to the pending
     ``Document`` rows. An id that is unknown, belongs to another session, job or question, or is
-    already attached fails with ``VALIDATION_ERROR`` on that question (never says which).
+    already attached fails with ``VALIDATION_ERROR`` on that question (never says which). An item
+    that carries no ``uploadId`` (for instance only a ``documentId``) is refused the same way, and a
+    non-empty answer is always rebuilt from the stored rows: nothing the client sent survives.
     """
     questions = questions_of(schema)
     out = dict(answers)
@@ -126,13 +180,16 @@ def resolve_file_answers(
             continue  # the engine reports it as invalid
         ids: list[str] = []
         for item in raw:
+            # Public input names a file only by the id this session got from the upload endpoint.
+            # An item without a string uploadId (a client-supplied documentId, say) is refused
+            # here: it must never reach the stored answer, which would point at someone else's file.
             upload_id = item.get("uploadId") if isinstance(item, dict) else None
             if not isinstance(upload_id, str):
-                ids = []
+                errors[qid] = ["Upload this file again."]
                 break
             ids.append(upload_id)
-        if not ids and raw:
-            continue  # malformed entries: the engine reports them
+        if qid in errors:
+            continue
         rows = _pending_rows(ids, email_hash=email_hash, job_id=job.pk, question_id=qid)
         if rows is None:
             errors[qid] = ["Upload this file again."]

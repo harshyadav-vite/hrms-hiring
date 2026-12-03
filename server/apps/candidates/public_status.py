@@ -16,8 +16,10 @@
 
 Keys are written in snake_case here and become camelCase on the wire (the JSON renderer).
 
-Section providers (``core.registries.status_sections.register(id, order, fn)``) get the
-``Application`` and return a dict, or ``None`` to be left out. Each runs inside its own savepoint:
+Section providers (``core.registries.status_sections.register(id, fn, order=N, fields=None)``)
+get the ``Application`` and return a dict, or ``None`` to be left out. ``fields`` is an optional
+allowlist of top-level keys: only those keys of the answer reach the page (use the provider's own
+snake_case keys). Each runs inside its own savepoint:
 one that raises is logged as ``status.section.failed`` and omitted, so one broken part never breaks
 the page. A section whose payload contains an internal field (``assert_no_internal_fields`` keys) is
 dropped the same way, so a provider slip cannot leak.
@@ -47,7 +49,11 @@ INTERNAL_FIELDS = frozenset(
         "negotiatedSalary budgetMin budgetMax requisition requisitionId stage subStage createdBy "
         "updatedBy verifiedBy "
         "decidedBy enteredBy releasedBy raisedBy hiringManager recruiters emailHash phoneHash "
-        "statusTokenHash codeHash ip ipAddress userAgent internal"
+        "statusTokenHash codeHash ip ipAddress userAgent internal "
+        # who handled the application (a candidate sees what happens, never who did it)
+        "interviewer interviewers interviewerId interviewerName recruiter recruiterId owner "
+        "ownerId assignedTo assignedToId assignee actor actorId actorName user userId "
+        "candidateId applicationId email phone"
     ).split()
 )
 
@@ -90,6 +96,9 @@ def sections_for(application: Application) -> dict[str, Any]:
             continue
         if data is None:
             continue
+        allowed = status_sections.fields_of(section_id)
+        if allowed is not None and isinstance(data, dict):
+            data = {key: value for key, value in data.items() if key in allowed}
         if has_internal_fields(data):
             log.error("status.section.internal_fields", section=section_id)
             continue

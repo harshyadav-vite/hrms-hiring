@@ -108,9 +108,9 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
   const changeAnswers = useCallback(
     (next: AnswerMap) => {
       setAnswers(next);
-      saveDraft(job.id, schema, next);
+      saveDraft(job.id, schema, next, email);
     },
-    [job.id, schema],
+    [job.id, schema, email],
   );
 
   const onVerified = (verified: OtpVerified) => {
@@ -120,7 +120,7 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
       return;
     }
     setApplyToken(verified.applyToken);
-    const draft = loadDraft(job.id);
+    const draft = loadDraft(job.id, email);
     const base: AnswerMap = { ...(draft ?? {}) };
     if (emailQuestion) base[emailQuestion.id] = email;
     setAnswers(base);

@@ -7,7 +7,8 @@ the checks (each refusal stops everything after it and writes nothing):
 2. the honeypot field is empty (a filled one is a generic ``VALIDATION_ERROR`` + event);
 3. the form token is genuine, for this job and at least 8 seconds old (``SUBMITTED_TOO_FAST``);
 4. the email answer is the OTP-verified email (the answer is overwritten with it);
-5. the blacklist, by email **and** phone (``APPLICATION_REFUSED``, neutral, masked event);
+5. the blacklist: email now, and the engine-cleaned phone after validation (``APPLICATION_REFUSED``,
+   neutral, masked event);
 6. re-apply rules G01;
 7. uploaded files belong to this session (``services.uploads``), then the answers are validated by
    the shared form engine, and knockout flags are computed only after validation passes (F11);
@@ -40,8 +41,8 @@ from core.events import record_event
 from core.masking import mask_email, mask_phone
 from core.messaging import send_email
 from core.normalize import email_hash as hash_email
-from core.normalize import normalize_phone as e164_phone
 from core.normalize import phone_hash as hash_phone
+from core.ratelimit import hit
 from core.tenancy import system_context
 
 log = structlog.get_logger("hrms.candidates.apply")
@@ -202,21 +203,9 @@ def _submit(
         )
     answers[email_q["id"]] = verified_email
 
-    # 5. blacklist: email and phone (OtpStep never sends the phone, so the phone is checked here)
-    raw_phone = answers.get(phone_q["id"])
-    phone_e164 = ""
-    if isinstance(raw_phone, str) and raw_phone.strip():
-        try:
-            phone_e164 = e164_phone(raw_phone)
-        except ValidationFailed:
-            phone_e164 = ""
-    if is_blocked(email=verified_email, phone=phone_e164 or None):
-        payload = {"job_post_id": str(job.pk), "masked_email": mask_email(verified_email)}
-        if phone_e164:
-            payload["masked_phone"] = mask_phone(phone_e164)
-        raise _Refused(
-            access.ApplicationRefused(), "candidates.apply.refused_blacklisted", payload, company
-        )
+    # 5. blacklist, email first (the phone is checked on the cleaned value after validation, step 7)
+    if is_blocked(email=verified_email, phone=None):
+        raise _blocked(job, company, verified_email, None)
 
     # 6. G01 re-apply rules (before the files and answers: a repeat gets this answer first)
     candidate = Candidate.objects.select_for_update().filter(email_hash=email_hash).first()
@@ -242,6 +231,10 @@ def _submit(
     if errors:
         raise ValidationFailed("Some answers need attention.", field_errors=error_messages(errors))
     cleaned = clean_answers(schema, answers)
+    # the phone number the engine accepted (E.164, D05): the blacklist is checked on exactly it
+    clean_phone = str(cleaned.get(phone_q["id"], "")).strip()
+    if clean_phone and is_blocked(email=verified_email, phone=clean_phone):
+        raise _blocked(job, company, verified_email, clean_phone)
     full_name = str(cleaned.get(name_q["id"], "")).strip()
     if len(full_name) > NAME_MAX:
         raise ValidationFailed(
@@ -256,7 +249,7 @@ def _submit(
         email=verified_email,
         email_hash=email_hash,
         full_name=full_name,
-        phone=str(cleaned.get(phone_q["id"], "")) or phone_e164,
+        phone=clean_phone,
         whatsapp_opt_in=whatsapp_opt_in,
         ip=ip,
     )
@@ -268,6 +261,16 @@ def _submit(
     return SubmitResult(
         number=application.number,
         confirmation_message=(job.confirmation_message or "").strip() or DEFAULT_CONFIRMATION,
+    )
+
+
+def _blocked(job, company, email: str, phone: str | None) -> _Refused:
+    """The neutral refusal and its masked audit event (K03): same answer whatever matched."""
+    payload = {"job_post_id": str(job.pk), "masked_email": mask_email(email)}
+    if phone:
+        payload["masked_phone"] = mask_phone(phone)
+    return _Refused(
+        access.ApplicationRefused(), "candidates.apply.refused_blacklisted", payload, company
     )
 
 
@@ -342,8 +345,20 @@ def _send_received_email(job, candidate, application, *, request) -> None:
         log.exception("candidates.apply.email_failed", application_id=str(application.pk))
 
 
+RESEND_COOLDOWN_SECONDS = 600
+
+
 def _resend_status_link(application_id, *, request) -> None:
-    """G01: the candidate applied before; email the same status link again (never rotated)."""
+    """G01: the candidate applied before; email the same status link again (never rotated).
+
+    At most one resend per application every 10 minutes, on top of the per-email limit: pressing
+    Apply in a loop (or a script) cannot turn this into a mail cannon against one inbox. A
+    suppressed resend still answers ALREADY_APPLIED.
+    """
+    if not hit(
+        f"apply:resend:{application_id}", limit=1, window_seconds=RESEND_COOLDOWN_SECONDS
+    ).allowed:
+        return
     with transaction.atomic():
         application = (
             Application.objects.select_related("job_post__company", "candidate")

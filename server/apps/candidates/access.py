@@ -43,7 +43,7 @@ FORM_TYP = "form"
 _ALGORITHM = "HS256"
 _DEVICE_TOUCH_SECONDS = 3600  # last_used_at moves at most hourly: a read is not a write storm
 
-REFUSAL_MESSAGE = "We are unable to accept an application from this email address."
+REFUSAL_MESSAGE = "We are unable to process your application."
 
 
 # --- errors -------------------------------------------------------------------------------------
