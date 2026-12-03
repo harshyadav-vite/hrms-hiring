@@ -92,6 +92,10 @@ class Interview(BaseModel):
     attendance = models.CharField(max_length=10, choices=ATTENDANCE_CHOICES, null=True, blank=True)
     invited_at = models.DateTimeField(null=True, blank=True)
     sequence = models.PositiveIntegerField(default=0)  # .ics SEQUENCE: +1 on every change
+    # U21 additions: what the candidate is told, where the answer came from, who sent the mail.
+    candidate_note = models.TextField(blank=True, default="")  # shown to the candidate
+    responded_ip = models.GenericIPAddressField(null=True, blank=True)  # pii: ip (candidate answer)
+    sender_id = models.UUIDField(null=True, blank=True)  # mailbox of the invitation (no FK)
 
     class Meta:
         indexes = [
@@ -130,6 +134,18 @@ class Interview(BaseModel):
                 name="interview_answer_has_time_and_source",
             ),
         ]
+
+
+class StatusLink(BaseModel):
+    """The raw status-page token of an application, kept encrypted so that every interview email
+    can carry the *same* working link (``Application`` stores only a hash; rotating the token for
+    each email would kill the links in earlier emails). ``status_links.link_for`` rotates only when
+    the stored copy no longer matches the application's current token."""
+
+    application = models.OneToOneField(
+        "applications.Application", on_delete=models.RESTRICT, related_name="status_link_copy"
+    )
+    token_enc = EncryptedTextField()  # pii: sensitive (bearer token)
 
 
 class InterviewDecision(BaseModel, AppendOnlyModel):
