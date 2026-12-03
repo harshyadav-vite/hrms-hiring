@@ -38,6 +38,17 @@ class OfferTemplate(BaseModel, CompanyOwned):
         super().save(*args, **kwargs)
 
 
+class JobOfferTemplate(BaseModel):
+    """The template a job's offers are made from (tab 6). It stores the version that was chosen;
+    letters use the *latest* version of the same name at release time (AS-20), see
+    ``apps.offers.selectors.job_offer_template``."""
+
+    job_post = models.OneToOneField(
+        "jobs.JobPost", on_delete=models.RESTRICT, related_name="offer_template_choice"
+    )
+    template = models.ForeignKey(OfferTemplate, on_delete=models.RESTRICT, related_name="+")
+
+
 class OfferPreview(BaseModel):
     """A preview PDF. Previews never use up a reference number (AS-20)."""
 

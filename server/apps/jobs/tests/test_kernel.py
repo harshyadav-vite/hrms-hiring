@@ -52,6 +52,18 @@ def job_in(company, author):
     return build
 
 
+@pytest.fixture(autouse=True)
+def _no_clone_hooks_from_other_apps():
+    """Other apps register clone hooks (test set, offer template, form, checklist). These tests
+    are about the state machine, so they start with none; each test registers its own. (The
+    readiness providers are scoped the same way by this folder's conftest.)"""
+    saved = dict(registries.job_clone_hooks._items)
+    registries.job_clone_hooks._items.clear()
+    yield
+    registries.job_clone_hooks._items.clear()
+    registries.job_clone_hooks._items.update(saved)
+
+
 @pytest.fixture
 def readiness():
     """Snapshot and restore the job_readiness registry so a test can add fake providers."""
