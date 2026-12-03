@@ -158,10 +158,12 @@ def test_confirm_with_the_same_key_is_a_no_op_and_stores_no_token_path(cand):
     b = answer(cand, "confirm", HTTP_IDEMPOTENCY_KEY="u21-confirm-01")
     assert a.status_code == b.status_code == 200 and a.json() == b.json()
     assert Event.objects.filter(event_type="interviews.interview.candidate_responded").count() == 1
+    second = InterviewFactory(
+        application=cand.application, round_no=2, starts_at=soon(6), sender_id=cand.iv.sender_id
+    )
     decline = answer(
-        cand, "decline", {"reason": "x"}, interview=InterviewFactory(application=cand.application),
-        HTTP_IDEMPOTENCY_KEY="u21-decline-01",
-    )  # fmt: skip
+        cand, "decline", {"reason": "x"}, interview=second, HTTP_IDEMPOTENCY_KEY="u21-decline-01"
+    )
     assert decline.status_code == 200
     assert not IdempotencyRecord.objects.filter(path__contains=cand.token).exists()
     assert not IdempotencyRecord.objects.filter(path__contains="/public/applications/").exists()

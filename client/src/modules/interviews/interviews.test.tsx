@@ -598,6 +598,28 @@ describe("StatusInterviewsSectionView", () => {
     expect(await screen.findByText(/can no longer be answered here/)).toBeInTheDocument();
   });
 
+  it("links a meeting URL only when it starts with https://", () => {
+    renderWithProviders(
+      <StatusInterviewsSectionView
+        token="tok-1"
+        refresh={vi.fn()}
+        data={{
+          items: [
+            makeStatusItem(1, {
+              mode: "virtual",
+              venue: "",
+              meetingUrl: "https://meet.example.test/x",
+            }),
+            makeStatusItem(2, { mode: "virtual", venue: "", meetingUrl: "javascript:alert(1)" }),
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "https://meet.example.test/x" })).toBeInTheDocument();
+    expect(screen.getByText("javascript:alert(1)")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /javascript/ })).toBeNull();
+  });
+
   it("renders nothing without interviews", () => {
     const { container } = renderWithProviders(
       <StatusInterviewsSectionView token="tok-1" data={null} refresh={vi.fn()} />,

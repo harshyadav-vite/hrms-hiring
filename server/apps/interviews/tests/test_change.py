@@ -96,9 +96,7 @@ def test_reschedule_into_the_past_is_refused(w, api, iv):
 
 def test_reschedule_checks_the_optimistic_lock(w, api, iv):
     stale = iso(iv.updated_at - dt.timedelta(minutes=5))
-    resp = patch(
-        api(w.rec), iv, {"startsAt": iso(soon(9)), "expectedUpdatedAt": stale}
-    )
+    resp = patch(api(w.rec), iv, {"startsAt": iso(soon(9)), "expectedUpdatedAt": stale})
     assert_problem(resp, 409, "STALE_WRITE")
     iv.refresh_from_db()
     assert iv.sequence == 0
