@@ -75,7 +75,7 @@ def test_a_mixed_list_of_upload_and_document_ids_is_refused(job, somebody_elses_
     ]
     resp = submit(client, job, answers)
     assert resp.status_code == 400 and "qresume" in errors_of(resp)
-    assert not Application.objects.exists()
+    assert Application.objects.count() == 1  # only the fixture's other application
 
 
 def test_a_document_id_next_to_a_real_upload_id_is_dropped_from_the_stored_answer(
@@ -89,8 +89,9 @@ def test_a_document_id_next_to_a_real_upload_id_is_dropped_from_the_stored_answe
     ]
     assert submit(client, job, answers).status_code == 201
     stored = Answer.objects.get(question_id="qresume").value
-    assert stored == [{"uploadId": mine, "filename": "cv.pdf", "sizeBytes": len(PDF)}]
-    assert "documentId" not in str(stored) and somebody_elses_document not in str(stored)
+    # the kernel turns the upload into the application's own document reference
+    assert stored == [{"documentId": mine, "filename": "cv.pdf", "sizeBytes": len(PDF)}]
+    assert somebody_elses_document not in str(stored)
     resume = Document.objects.get(owner_type="application.resume")
     assert str(resume.pk) == mine
 
