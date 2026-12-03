@@ -52,6 +52,12 @@ def _finish(message: OutboundMessage, *, state: str, code: str = "", error: str 
     message.state, message.error_code, message.error = state, code, error[:1000]
     for key, value in extra.items():
         setattr(message, key, value)
+    if state in (OutboundMessage.STATE_SENT, OutboundMessage.STATE_FAILED):
+        # Final: a registered redactor may overwrite stored text (codes, links). It runs after the
+        # envelope was sent, and never on a retry (state queued), so a retry sends the real body.
+        for key, value in registry.post_delivery_overrides(message).items():
+            if key in ("subject", "body_html", "body_text"):
+                setattr(message, key, value)
     message.save()
     if state == OutboundMessage.STATE_SENT:
         record_event(

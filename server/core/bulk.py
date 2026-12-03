@@ -10,6 +10,8 @@
 * each row runs in its own savepoint, so one failure never undoes the others
 * ``row_permission`` is checked per row, in the request and again in the worker
 * one bulk event is recorded for the whole action (``payload.ids`` is capped at 100)
+* ``params`` (optional dict, JSON-safe): the action's own inputs, passed to the row function as
+  ``row_fn(item, ctx, request=<request or None in a worker>, **params)`` so it can stay module-level
 * more than 500 rows: ``row_fn`` and ``row_permission`` must be module-level functions (a worker
   imports them by dotted path); a heavy Celery job runs them and the result is
   ``{"succeeded": 0, "failed": <rejected>, "results": [...], "jobRunId": ...}`` (view: 202)
@@ -99,7 +101,7 @@ def resolve_selection(body: dict, *, queryset, spec: FilterSpec, id_field: str =
     raise ValidationFailed("Select rows first.", field_errors={"ids": ["Required."]})
 
 
-def _one(item, row_fn, ctx, row_permission) -> dict:
+def _one(item, row_fn, ctx, row_permission, params=None, request=None) -> dict:
     if isinstance(item, Rejected):
         return {"id": item.id, "ok": False, "code": item.code, "detail": item.detail}
     ident = str(getattr(item, "pk", item))
@@ -107,7 +109,10 @@ def _one(item, row_fn, ctx, row_permission) -> dict:
         return {"id": ident, "ok": False, "code": "FORBIDDEN", "detail": "You cannot do this one."}
     try:
         with transaction.atomic():
-            row_fn(item, ctx)
+            if params is None:
+                row_fn(item, ctx)
+            else:  # the action's own inputs; ``request`` is None in a worker
+                row_fn(item, ctx, request=request, **params)
     except DomainError as exc:
         return {"id": ident, "ok": False, "code": exc.code, "detail": exc.detail}
     except IntegrityError:
@@ -132,12 +137,15 @@ def run_bulk(
     row_permission: Callable[[Any, Any], bool] | None = None,
     request=None,
     extra: dict | None = None,
+    params: dict | None = None,
 ) -> dict:
     items = list(selection)
     actionable = [i for i in items if not isinstance(i, Rejected)]
     if len(actionable) > ASYNC_THRESHOLD:
-        return _enqueue(items, row_fn, ctx, event_type, extra or {}, row_permission)
-    result = _summarise([_one(item, row_fn, ctx, row_permission) for item in items])
+        return _enqueue(items, row_fn, ctx, event_type, extra or {}, row_permission, params)
+    result = _summarise(
+        [_one(item, row_fn, ctx, row_permission, params, request) for item in items]
+    )
     _record(event_type, ctx, request, result, extra or {})
     return result
 
@@ -173,7 +181,9 @@ def _import_dotted(path: str) -> Callable:
     return target
 
 
-def _enqueue(items: list, row_fn, ctx, event_type: str, extra: dict, row_permission) -> dict:
+def _enqueue(
+    items: list, row_fn, ctx, event_type: str, extra: dict, row_permission, params=None
+) -> dict:
     from django.utils import timezone
 
     from core.jobs import enqueue_on_commit
@@ -193,6 +203,7 @@ def _enqueue(items: list, row_fn, ctx, event_type: str, extra: dict, row_permiss
         "company_id": str(ctx.company.id),
         "event_type": event_type,
         "extra": extra,
+        "params": params,
     }
     run = JobRun.objects.create(
         name="core.bulk",
@@ -231,7 +242,7 @@ def run_bulk_job(job_run_id: str) -> None:
     row_fn = _import_dotted(spec["row_fn"])
     row_permission = _import_dotted(spec["row_permission"]) if spec.get("row_permission") else None
     ids = [uuid.UUID(i) if _parse_id(i) else i for i in spec["ids"]]
-    results = [_one(i, row_fn, ctx, row_permission) for i in ids]
+    results = [_one(i, row_fn, ctx, row_permission, spec.get("params")) for i in ids]
     results += [
         {"id": r["id"], "ok": False, "code": r["code"], "detail": r["detail"]}
         for r in spec.get("rejected", [])
