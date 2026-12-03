@@ -136,18 +136,6 @@ class Interview(BaseModel):
         ]
 
 
-class StatusLink(BaseModel):
-    """The raw status-page token of an application, kept encrypted so that every interview email
-    can carry the *same* working link (``Application`` stores only a hash; rotating the token for
-    each email would kill the links in earlier emails). ``status_links.link_for`` rotates only when
-    the stored copy no longer matches the application's current token."""
-
-    application = models.OneToOneField(
-        "applications.Application", on_delete=models.RESTRICT, related_name="status_link_copy"
-    )
-    token_enc = EncryptedTextField()  # pii: sensitive (bearer token)
-
-
 class InterviewDecision(BaseModel, AppendOnlyModel):
     """The panel's outcome for a round. Score is required for every decision (plan).
     ``panel_present`` (at least one) is checked by the service. ``note`` is stored encrypted
