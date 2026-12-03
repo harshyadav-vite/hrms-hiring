@@ -34,9 +34,22 @@ from apps.applications.kernel import candidate_label
 from apps.applications.models import Application, StageMove
 from apps.candidates.selectors import public_branding
 from core.registries import status_sections
-from core.testing.asserts import INTERNAL_FIELDS
 
 log = structlog.get_logger("hrms.candidates.status")
+
+# Keys a candidate must never see, lower-cased with separators removed. Production code may not
+# import ``core.testing``; a test checks this set covers ``core.testing.asserts.INTERNAL_FIELDS``.
+INTERNAL_FIELDS = frozenset(
+    k.lower()
+    for k in (
+        "score scores marks maxMarks passMarks testSet assessment assessments answerKey paper "
+        "papers decision decisions panel panelPresent note notes tags knockoutFlags salary "
+        "negotiatedSalary budgetMin budgetMax requisition requisitionId stage subStage createdBy "
+        "updatedBy verifiedBy "
+        "decidedBy enteredBy releasedBy raisedBy hiringManager recruiters emailHash phoneHash "
+        "statusTokenHash codeHash ip ipAddress userAgent internal"
+    ).split()
+)
 
 
 def _flat(key: str) -> str:

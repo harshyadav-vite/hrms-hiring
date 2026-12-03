@@ -393,3 +393,10 @@ def test_the_status_token_is_stored_hashed_and_encrypted_only(application):
         hashed, enc = cursor.fetchone()
     assert token not in hashed and token.encode() not in bytes(enc)
     assert not any(token in str(e.payload) for e in Event.objects.all())
+
+
+def test_the_section_filter_covers_every_internal_field_the_test_helper_knows():
+    from apps.candidates.public_status import INTERNAL_FIELDS
+    from core.testing.asserts import INTERNAL_FIELDS as KNOWN
+
+    assert KNOWN <= INTERNAL_FIELDS
