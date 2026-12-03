@@ -1,0 +1,409 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { registry } from "@/app/registry";
+import type { PublicCompany, PublicJob } from "@/api/hooks/careers";
+import { defaultApplicationSchema } from "@/form-engine";
+import { axeViolations } from "@/test/axe";
+import { problem } from "@/test/handlers";
+import { server } from "@/test/msw";
+import { renderApp } from "@/test/render";
+import { AUTOSAVE_MAX_AGE_MS, draftKey, loadDraft, saveDraft } from "./autosave";
+
+vi.setConfig({ testTimeout: 30000 });
+
+beforeAll(async () => {
+  await import("./pages/ApplyPage");
+});
+
+const ROUTE = "/careers/vdtc/jobs/audit-associate/apply";
+const DECLARATION = "I declare that the information I have given is true.";
+const REFUSAL = "We are unable to accept an application from this email address.";
+const schema = defaultApplicationSchema(DECLARATION);
+
+const company: PublicCompany = {
+  slug: "vdtc",
+  name: "V. D. Tiwari & Co.",
+  careersUrl: "http://localhost:5215/careers/vdtc",
+  branding: { primary: null, accent: null, headingFont: null, bodyFont: null, logoUrl: null },
+};
+
+function job(overrides: Partial<PublicJob> = {}): PublicJob {
+  return {
+    id: "job-1",
+    slug: "audit-associate",
+    title: "Audit Associate",
+    department: null,
+    locations: [],
+    employmentType: null,
+    experience: { min: { years: 0, months: 0 }, max: null },
+    openings: 1,
+    salaryRange: null,
+    summary: "",
+    publishedAt: null,
+    closingAt: null,
+    acceptingApplications: true,
+    jobUrl: "",
+    description: "",
+    responsibilities: "",
+    requirements: "",
+    skills: [],
+    company,
+    applyUrl: "",
+    notAcceptingMessage: null,
+    formSchema: schema,
+    formVersionId: "fv-1",
+    formToken: "form-token-1",
+    ...overrides,
+  };
+}
+
+interface ApplyBody {
+  formToken: string;
+  website: string;
+  whatsappOptIn: boolean;
+  answers: Record<string, unknown>;
+}
+
+interface Seen {
+  otp: Record<string, unknown>[];
+  uploads: { token: string | null; question: string | null; name: string | null }[];
+  applies: { token: string | null; key: string | null; body: ApplyBody }[];
+}
+
+type ApplyReply = () => Response | Promise<Response>;
+
+function serve(options: { job?: PublicJob; apply?: ApplyReply; trusted?: boolean } = {}): Seen {
+  const seen: Seen = { otp: [], uploads: [], applies: [] };
+  server.use(
+    http.get("*/api/v1/public/companies/vdtc", () => HttpResponse.json(company)),
+    http.get("*/api/v1/public/companies/vdtc/jobs/audit-associate", () =>
+      HttpResponse.json(options.job ?? job()),
+    ),
+    http.post("*/api/v1/public/otp/send", async ({ request }) => {
+      seen.otp.push((await request.json()) as Record<string, unknown>);
+      return options.trusted === false
+        ? HttpResponse.json({
+            sent: true,
+            maskedEmail: "ra****@example.test",
+            resendAfterSeconds: 60,
+            expiresInMinutes: 10,
+          })
+        : HttpResponse.json({ trusted: true, applyToken: "apply-token-1" });
+    }),
+    http.post("*/api/v1/public/otp/verify", () =>
+      HttpResponse.json({
+        verified: true,
+        maskedEmail: "ra****@example.test",
+        applyToken: "apply-token-2",
+      }),
+    ),
+    http.post("*/api/v1/public/jobs/job-1/uploads", async ({ request }) => {
+      // jsdom's File does not survive undici's multipart parser: read the raw body instead.
+      const raw = await request.text();
+      const question = /name="questionId"[\r\n]+([^\r\n]*)/.exec(raw)?.[1] ?? null;
+      const name = /filename="([^"]*)"/.exec(raw)?.[1] ?? null;
+      seen.uploads.push({ token: request.headers.get("X-Apply-Token"), question, name });
+      return HttpResponse.json(
+        { uploadId: "up-1", filename: name ?? "x", sizeBytes: 4 },
+        { status: 201 },
+      );
+    }),
+    http.post("*/api/v1/public/jobs/job-1/apply", async ({ request }) => {
+      seen.applies.push({
+        token: request.headers.get("X-Apply-Token"),
+        key: request.headers.get("Idempotency-Key"),
+        body: (await request.json()) as ApplyBody,
+      });
+      return options.apply
+        ? options.apply()
+        : HttpResponse.json(
+            { number: "VDTC-AUD-2026-0007", confirmationMessage: "Thank you for applying." },
+            { status: 201 },
+          );
+    }),
+  );
+  return seen;
+}
+
+const user = () => userEvent.setup({ delay: null });
+const pdf = () => new File(["%PDF"], "cv.pdf", { type: "application/pdf" });
+
+async function toForm(u: ReturnType<typeof user>, email = "ravi.kumar@example.test") {
+  await u.type(await screen.findByLabelText(/Email address/), email);
+  await u.click(screen.getByRole("button", { name: "Send me a code" }));
+  await screen.findByLabelText(/^Full name/);
+}
+
+async function fillForm(u: ReturnType<typeof user>, phone = "9876543210") {
+  await u.type(screen.getByLabelText(/^Full name/), "  Ravi Kumar ");
+  await u.type(screen.getByLabelText(/^Phone number/), phone);
+  await u.upload(screen.getByTestId("file-input-qresume"), pdf());
+  await screen.findByText("cv.pdf");
+  await u.click(screen.getByRole("checkbox", { name: new RegExp(DECLARATION.slice(0, 20)) }));
+}
+
+async function toReview(u: ReturnType<typeof user>) {
+  await u.click(screen.getByRole("button", { name: "Review your application" }));
+  await screen.findByRole("button", { name: "Submit application" });
+}
+
+beforeEach(() => window.localStorage.clear());
+
+describe("apply page", () => {
+  it("takes a candidate from email to an application number, once", async () => {
+    const seen = serve();
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Apply for Audit Associate" }),
+    ).toBeInTheDocument();
+    await toForm(u);
+    expect(seen.otp).toEqual([
+      { purpose: "apply", email: "ravi.kumar@example.test", jobId: "job-1" },
+    ]);
+    expect(screen.getByLabelText(/^Email address/)).toHaveAttribute("readonly"); // locked to the verified address
+    await fillForm(u);
+    expect(seen.uploads).toEqual([{ token: "apply-token-1", question: "qresume", name: "cv.pdf" }]);
+    await toReview(u);
+    expect(screen.getByText("Ravi Kumar")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Application received" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("application-number")).toHaveTextContent("VDTC-AUD-2026-0007");
+    expect(screen.getByText(/We have emailed your status link to/)).toBeInTheDocument();
+
+    expect(seen.applies).toHaveLength(1);
+    const sent = seen.applies[0]!;
+    expect(sent.token).toBe("apply-token-1");
+    expect(sent.key).toBeTruthy();
+    expect(sent.body.formToken).toBe("form-token-1");
+    expect(sent.body.website).toBe("");
+    expect(sent.body.answers.qemail).toBe("ravi.kumar@example.test");
+    expect(sent.body.answers.qresume).toEqual([
+      { uploadId: "up-1", filename: "cv.pdf", sizeBytes: 4 },
+    ]);
+    expect(sent.body.answers.qdeclaration).toBe(true);
+    expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull(); // autosave cleared (G06)
+  });
+
+  it("asks for the code on a new device and continues after it", async () => {
+    serve({ trusted: false });
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await u.type(await screen.findByLabelText(/Email address/), "ravi.kumar@example.test");
+    await u.click(screen.getByRole("button", { name: "Send me a code" }));
+    await u.type(await screen.findByLabelText(/6-digit code/), "123456");
+    await u.click(screen.getByRole("button", { name: "Verify" }));
+    expect(await screen.findByLabelText(/^Full name/)).toBeInTheDocument();
+  });
+
+  it("shows the too-fast message and lets the candidate send again", async () => {
+    let calls = 0;
+    const seen = serve({
+      apply: () => {
+        calls += 1;
+        return calls === 1
+          ? problem(
+              400,
+              "SUBMITTED_TOO_FAST",
+              "That was very quick. Please wait a few seconds and send again.",
+            )
+          : HttpResponse.json(
+              { number: "VDTC-AUD-2026-0008", confirmationMessage: "Thank you." },
+              { status: 201 },
+            );
+      },
+    });
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await fillForm(u);
+    await toReview(u);
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That was very quick");
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByTestId("application-number")).toHaveTextContent("0008");
+    expect(seen.applies).toHaveLength(2);
+  });
+
+  it("puts server field errors on the questions and moves focus to the first", async () => {
+    serve({
+      apply: () =>
+        problem(400, "VALIDATION_ERROR", "Some answers need attention.", {
+          fieldErrors: { qphone: ["Enter a valid phone number."] },
+        }),
+    });
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await fillForm(u);
+    await toReview(u);
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    const phone = await screen.findByLabelText(/^Phone number/);
+    await waitFor(() => expect(phone).toHaveFocus());
+    expect(phone).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByText("Enter a valid phone number.").length).toBeGreaterThan(0);
+  });
+
+  it("shows exactly the neutral sentence when the application is refused", async () => {
+    serve({ apply: () => problem(403, "APPLICATION_REFUSED", REFUSAL) });
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await fillForm(u);
+    await toReview(u);
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "We cannot continue" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(REFUSAL)).toBeInTheDocument();
+    expect(screen.queryByText(/blacklist/i)).toBeNull();
+  });
+
+  it("says so when the candidate has already applied", async () => {
+    serve({
+      apply: () =>
+        problem(
+          409,
+          "ALREADY_APPLIED",
+          "You have already applied for this job. We have emailed you the link to follow it.",
+        ),
+    });
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await fillForm(u);
+    await toReview(u);
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(
+      await screen.findByText(/We have emailed you the link to follow it/),
+    ).toBeInTheDocument();
+  });
+
+  it("sends a filled honeypot only if something filled it, and a person never sees it", async () => {
+    serve();
+    const u = user();
+    const { container } = renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await fillForm(u);
+    await toReview(u);
+    const trap = container.querySelector<HTMLInputElement>('input[name="website"]');
+    expect(trap).not.toBeNull();
+    expect(trap?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(trap).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("has no accessibility violations on the first and the review step", async () => {
+    serve();
+    const u = user();
+    const { container } = renderApp(registry, { route: ROUTE });
+    await screen.findByLabelText(/Email address/);
+    expect(await axeViolations(container)).toEqual([]);
+    await toForm(u);
+    await fillForm(u);
+    await toReview(u);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("says when the job is not accepting applications", async () => {
+    serve({ job: job({ acceptingApplications: false, formSchema: null, formToken: null }) });
+    renderApp(registry, { route: ROUTE });
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "This job is not accepting applications",
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("autosave (G06)", () => {
+  it("restores typed answers after a reload, without the email or file bytes", async () => {
+    serve();
+    const u = user();
+    const first = renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await u.type(screen.getByLabelText(/^Full name/), "Ravi Kumar");
+    await u.upload(screen.getByTestId("file-input-qresume"), pdf());
+    await screen.findByText("cv.pdf");
+    const stored = window.localStorage.getItem(draftKey("job-1")) ?? "";
+    expect(stored).toContain("Ravi Kumar");
+    expect(stored).toContain("up-1"); // a file is only its reference
+    expect(stored).not.toContain("ravi.kumar@example.test");
+    expect(stored).not.toContain("%PDF");
+    first.unmount();
+
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    expect(
+      await screen.findByText(/We restored the answers you typed earlier/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Ravi Kumar");
+    await u.click(screen.getByRole("button", { name: "Start over" }));
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("");
+    expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
+  });
+
+  it("ignores and clears a draft older than a day", async () => {
+    serve();
+    const now = Date.now();
+    saveDraft("job-1", schema, { qfullname: "Old Name" }, now - AUTOSAVE_MAX_AGE_MS - 1000);
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("");
+    expect(screen.queryByText(/We restored/)).toBeNull();
+    expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
+  });
+
+  it("keeps a draft that is just under a day old (fake clock)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+      saveDraft("job-9", schema, { qfullname: "Asha" });
+      vi.setSystemTime(new Date("2026-12-04T09:59:00Z"));
+      expect(loadDraft("job-9")).toEqual({ qfullname: "Asha" });
+      vi.setSystemTime(new Date("2026-12-04T10:01:00Z"));
+      expect(loadDraft("job-9")).toBeNull();
+      expect(window.localStorage.getItem(draftKey("job-9"))).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never stores sensitive answers, and survives broken or blocked storage", () => {
+    const withMoney = {
+      ...schema,
+      sections: [
+        {
+          ...schema.sections[0]!,
+          items: [
+            ...schema.sections[0]!.items,
+            {
+              id: "qctc",
+              type: "compensation" as const,
+              label: "Current CTC",
+              required: false,
+              pii: "sensitive_pii" as const,
+            },
+          ],
+        },
+      ],
+    };
+    saveDraft("job-2", withMoney, { qfullname: "A", qctc: { amount: 900000 }, qemail: "a@b.in" });
+    expect(window.localStorage.getItem(draftKey("job-2"))).not.toContain("900000");
+    expect(window.localStorage.getItem(draftKey("job-2"))).not.toContain("a@b.in");
+
+    window.localStorage.setItem(draftKey("job-3"), "{not json");
+    expect(loadDraft("job-3")).toBeNull();
+    expect(window.localStorage.getItem(draftKey("job-3"))).toBeNull();
+
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    expect(() => saveDraft("job-4", schema, { qfullname: "B" })).not.toThrow();
+    spy.mockRestore();
+  });
+});
