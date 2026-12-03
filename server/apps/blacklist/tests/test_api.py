@@ -198,9 +198,7 @@ def test_add_with_only_a_phone_or_only_an_email(api, hr_admin):
 )
 def test_validation_errors_are_per_field(api, hr_admin, changes, field):
     resp = api(hr_admin).post(BASE, add_body(**changes), format="json")
-    body = assert_problem(
-        resp, 400, "PHONE_INVALID" if changes.get("phone") == "12" else "VALIDATION_ERROR"
-    )
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
     assert field in body["fieldErrors"]
     assert BlacklistEntry.objects.count() == 0
 

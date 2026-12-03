@@ -94,13 +94,24 @@ def _identity(email, phone) -> dict:
     return out
 
 
-def clean_entry(*, email, phone, reason, note) -> tuple[dict, str, str]:
+def identity_of(email, phone) -> dict:
+    """The stored form of a contact: hashes and masked copies, never the plain values. The Excel
+    import keeps this (not the plain email or phone) in its batch."""
+    return _identity(email, phone)
+
+
+def clean_entry(*, email, phone, reason, note, identity=None) -> tuple[dict, str, str]:
     """Validate an add request. Returns (identity, reason, note) or raises ``ValidationFailed``
-    with every problem at once."""
+    with every problem at once. ``identity`` is a ready ``identity_of`` result (imports)."""
     errors: dict[str, list[str]] = {}
     ident: dict = {}
     try:
-        ident = _identity(email, phone)
+        if identity is not None:
+            ident = dict(identity)
+            if not (ident.get("email_hash") or ident.get("phone_hash")):
+                errors["email"] = errors["phone"] = ["Enter an email address or a phone number."]
+        else:
+            ident = _identity(email, phone)
     except ValidationFailed as exc:
         errors.update(exc.field_errors or {})
     reason = str(reason or "").strip()
@@ -158,6 +169,7 @@ def add_entry(
     request=None,
     import_batch_id=None,
     skip_existing: bool = False,
+    identity: dict | None = None,
 ) -> tuple[BlacklistEntry, dict]:
     """Block an email and/or a phone number in every company.
 
@@ -166,7 +178,9 @@ def add_entry(
     ``CONFLICT`` ("Already blacklisted"), unless ``skip_existing`` is set: then the contacts that
     are already blocked are left out and only the new ones are added (still 409 if none are new).
     """
-    ident, reason, note = clean_entry(email=email, phone=phone, reason=reason, note=note)
+    ident, reason, note = clean_entry(
+        email=email, phone=phone, reason=reason, note=note, identity=identity
+    )
     existing = _active_matches(ident)
     if existing:
         taken = {e.email_hash for e in existing if e.email_hash} | {

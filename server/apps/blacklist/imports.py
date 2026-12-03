@@ -47,12 +47,29 @@ def _exists(key: tuple, ctx) -> bool:
     return BlacklistEntry.objects.filter(query, removed_at__isnull=True).exists()
 
 
+def _redact(values: dict) -> dict:
+    """What the import batch keeps of a row: hashes and masked copies, never the plain email or
+    phone (security guide section 2). A contact that cannot be read keeps its message instead."""
+    kept = {"reason": values.get("reason"), "note": values.get("note")}
+    try:
+        ident = services.identity_of(values.get("email"), values.get("phone"))
+    except ValidationFailed as exc:
+        kept["problem"] = exc.detail
+        kept["problemFields"] = exc.field_errors or {}
+        return kept
+    kept["identity"] = ident
+    return kept
+
+
 def _commit(row: dict, ctx, batch):
+    if "identity" not in row:
+        raise ValidationFailed(
+            row.get("problem") or "Check this row.", field_errors=row.get("problemFields")
+        )
     try:
         entry, _ = services.add_entry(
             ctx,
-            email=row.get("email"),
-            phone=row.get("phone"),
+            identity=row["identity"],
             reason=row.get("reason"),
             note=row.get("note"),
             import_batch_id=batch.id,
@@ -102,5 +119,6 @@ IMPORTS: list[ImportSpec] = [
         natural_key=_key,
         exists=_exists,
         commit_row=_commit,
+        redact_row=_redact,
     )
 ]

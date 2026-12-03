@@ -72,6 +72,11 @@ class ImportSpec:
     natural_key: Callable[[dict, Any], tuple]  # duplicate detection, inside the file
     commit_row: Callable[[dict, Any, Any], Any]  # (row, ctx, batch) -> created object
     exists: Callable[[tuple, Any], bool] | None = None  # optional: does that key exist already?
+    # Optional: turns the *cleaned* values of a row into what may be kept (e.g. keyed hash and
+    # masked copy instead of an email). It runs after ``natural_key`` and ``exists`` and before the
+    # row is stored in ``ImportBatch.rows``, so ``commit_row`` receives the redacted values and the
+    # batch never holds the plain ones. It must cope with missing (None) values. Default: as is.
+    redact_row: Callable[[dict], dict] | None = None
     extra: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -220,6 +225,8 @@ def validate_rows(spec: ImportSpec, rows: list[dict], ctx) -> list[dict]:
             if key in seen or (spec.exists is not None and spec.exists(key, ctx)):
                 status = "duplicate"
             seen.add(key)
+        if spec.redact_row is not None:
+            values = spec.redact_row(values)
         results.append({"index": index, "status": status, "values": values, "errors": errors})
     return results
 
@@ -421,6 +428,12 @@ def batch_checksum(spec: ImportSpec, rows: list[dict]) -> str:
     canonical = json.dumps(
         {"entity": spec.entity, "rows": rows}, sort_keys=True, default=str, separators=(",", ":")
     )
+    if spec.redact_row is not None:
+        # The rows hold what ``redact_row`` exists to keep out of the database: a plain SHA-256 of
+        # them could be guessed offline, so the checksum of such an import is keyed.
+        from core.crypto import keyed_hash
+
+        return keyed_hash(canonical, purpose="token")
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
