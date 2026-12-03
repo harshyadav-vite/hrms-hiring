@@ -139,7 +139,9 @@ def test_a_manual_move_between_open_early_stages_runs_once(api, company, pipe):
 def test_terminal_stages_do_not_move_by_hand(api, company, stage):
     p = build_full_pipeline(stage, company=company)
     for target in ("applied", "screening", "shortlisted", "interview"):
-        resp = api(p.hr).post(move_url(company, p.application.pk), {"toStage": target}, format="json")
+        resp = api(p.hr).post(
+            move_url(company, p.application.pk), {"toStage": target}, format="json"
+        )
         assert resp.status_code in (409,), (target, resp.content[:200])
 
 

@@ -8,7 +8,6 @@ and no OutboundMessage may contain one, and every JSON body must pass ``assert_n
 
 from __future__ import annotations
 
-
 import pytest
 
 from apps.applications.factories import ApplicationTagFactory, NoteFactory, TagFactory
@@ -74,9 +73,7 @@ def leaky(company, attach_logo, pdf_document):
     app.knockout_flags = [{"question": "qnotice1", "reason": "U24-KNOCKOUT-REASON"}]
     app.save(update_fields=["knockout_flags"])
     NoteFactory(application=app, body="U24-INTERNAL-NOTE")
-    ApplicationTagFactory(
-        application=app, tag=TagFactory(company=company, name="U24-TAG-NAME")
-    )
+    ApplicationTagFactory(application=app, tag=TagFactory(company=company, name="U24-TAG-NAME"))
     return p
 
 
@@ -145,7 +142,7 @@ def test_no_test_set_key_or_internal_marker_in_any_public_response(anon_api, lea
 
 
 def test_no_marker_in_any_outbound_message(anon_api, leaky, mail_outbox):
-    for name, (method, url, body) in probes(leaky).items():
+    for _name, (method, url, body) in probes(leaky).items():
         call(anon_api, method, url, body)
     rows = list(OutboundMessage.objects.all())
     assert rows, "the OTP sends should have queued at least one message"

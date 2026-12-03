@@ -14,19 +14,18 @@ import pytest
 from core.testing.asserts import assert_event, assert_problem
 from tests.integration.w2.helpers import (
     add_form_question,
-    form_question,
     approve_requisition,
     assign_offer_template,
     base,
     check_offer_template,
     create_job,
+    form_question,
     job_action,
     job_url,
     ok,
     patch_job,
     publish_form,
     raise_requisition,
-    requisition_body,
     set_checklist,
     set_panel,
     set_test_set,
@@ -182,9 +181,7 @@ def test_only_hr_admin_approves_and_the_author_cannot(
     )  # fmt: skip
     job_id = ids["job_id"]
     ok(job_action(api, recruiter, company, job_id, "submit-review"))
-    assert_problem(
-        job_action(api, recruiter, company, job_id, "approve"), 403, "FORBIDDEN"
-    )
+    assert_problem(job_action(api, recruiter, company, job_id, "approve"), 403, "FORBIDDEN")
     url = job_url(company, job_id, "/approve")
     replay(api(hr_admin), "post", url)
     refused_again(api(hr_admin), "post", url, 409, "STATE_NOT_ALLOWED")
@@ -196,7 +193,7 @@ def test_only_hr_admin_approves_and_the_author_cannot(
 def test_publish_then_careers_lists_it_and_an_edit_takes_it_down(
     api, anon_api, company, department, hm, hr_admin, recruiter, panel_users
 ):
-    from tests.integration.w2.helpers import build_ready_job, publish_ready_job
+    from tests.integration.w2.helpers import build_ready_job
 
     ids = build_ready_job(
         api, company=company, department=department, hm=hm, hr=hr_admin,
@@ -238,7 +235,11 @@ def test_a_form_publish_on_an_approved_job_sends_it_back_to_review(
     job_id = ids["job_id"]
     ok(job_action(api, recruiter, company, job_id, "submit-review"))
     ok(job_action(api, hr_admin, company, job_id, "approve"))
-    ok(add_form_question(api, recruiter, company, job_id, form_question("qexpctc1", "Expected CTC")))
+    ok(
+        add_form_question(
+            api, recruiter, company, job_id, form_question("qexpctc1", "Expected CTC")
+        )
+    )
     first = replay(api(recruiter), "post", job_url(company, job_id, "/form/publish"))
     assert first.status_code == 201, first.content
     job = ok(api(recruiter).get(job_url(company, job_id)))
@@ -279,7 +280,9 @@ def test_clone_copies_the_setup_but_not_dates_requisition_or_state(
     assert [s["id"] for s in form_new["sections"]] == [s["id"] for s in form_old["sections"]]
     test_set_new = ok(api(recruiter).get(job_url(company, new["id"], "/assessment")))
     assert test_set_new["maxMarks"] == 50
-    checklist_new = ok(api(hm).get(job_url(company, new["id"], "/document-checklist")))  # checklists.manage
+    checklist_new = ok(
+        api(hm).get(job_url(company, new["id"], "/document-checklist"))
+    )  # checklists.manage
     assert checklist_new["itemCount"] == 1
     offer_new = ok(api(recruiter).get(job_url(company, new["id"], "/offer-template")))
     assert offer_new["template"]["id"] == ids["template_id"]

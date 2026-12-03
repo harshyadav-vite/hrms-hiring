@@ -11,7 +11,7 @@ import pytest
 
 from apps.applications.pipeline import build_full_pipeline
 from core.testing.asserts import assert_permission_matrix
-from tests.integration.w2.helpers import base, job_url, requisition_body
+from tests.integration.w2.helpers import base, requisition_body
 
 pytestmark = pytest.mark.django_db
 
@@ -30,22 +30,92 @@ def a(world, name):
 @pytest.mark.parametrize(
     ("label", "method", "path", "allowed", "denied", "data"),
     [
-        ("requisitions list", "get", "requisitions", ["hr", "recruiter", "hiring_manager"], ["outsider_panel"], None),
-        ("requisition raise", "post", "requisitions", ["hr", "hiring_manager"], ["recruiter", "outsider_panel"], "requisition"),
-        ("requisition approve", "post", "requisitions/{req}/approve", ["hr"], ["hiring_manager", "recruiter"], None),
+        (
+            "requisitions list",
+            "get",
+            "requisitions",
+            ["hr", "recruiter", "hiring_manager"],
+            ["outsider_panel"],
+            None,
+        ),
+        (
+            "requisition raise",
+            "post",
+            "requisitions",
+            ["hr", "hiring_manager"],
+            ["recruiter", "outsider_panel"],
+            "requisition",
+        ),
+        (
+            "requisition approve",
+            "post",
+            "requisitions/{req}/approve",
+            ["hr"],
+            ["hiring_manager", "recruiter"],
+            None,
+        ),
         ("job create", "post", "jobs", ["recruiter"], ["outsider_panel"], "job"),
         ("job publish", "post", "jobs/{job}/publish", ["hr"], ["recruiter"], None),
         ("job clone", "post", "jobs/{job}/clone", ["recruiter"], ["outsider_panel"], None),
-        ("job reviews", "get", "jobs/{job}/reviews", ["recruiter"], [], None),  # an invisible job is 404 (CONTRACTS 5.3), covered by the isolation sweep
-        ("test set save", "put", "jobs/{job}/assessment", ["hiring_manager"], ["recruiter"], "testset"),
-        ("checklist save", "put", "jobs/{job}/document-checklist", ["hiring_manager"], ["recruiter"], "checklist"),
+        (
+            "job reviews",
+            "get",
+            "jobs/{job}/reviews",
+            ["recruiter"],
+            [],
+            None,
+        ),  # an invisible job is 404 (CONTRACTS 5.3), covered by the isolation sweep
+        (
+            "test set save",
+            "put",
+            "jobs/{job}/assessment",
+            ["hiring_manager"],
+            ["recruiter"],
+            "testset",
+        ),
+        (
+            "checklist save",
+            "put",
+            "jobs/{job}/document-checklist",
+            ["hiring_manager"],
+            ["recruiter"],
+            "checklist",
+        ),
         ("offer template upload", "post", "offer-templates", ["hr"], ["recruiter"], None),
         ("form templates list", "get", "form-templates", ["recruiter"], ["outsider_panel"], None),
         ("applications list", "get", "applications", ["recruiter"], ["outsider_panel"], None),
-        ("application move", "post", "applications/{app}/move", ["recruiter"], ["hiring_manager"], "move"),
-        ("application reject", "post", "applications/{app}/reject", ["recruiter"], ["hiring_manager"], None),
-        ("application restore", "post", "applications/{app}/restore", ["hr"], ["recruiter"], "restore"),
-        ("application unmask", "post", "applications/{app}/unmask-compensation", ["hr"], ["recruiter"], "unmask"),
+        (
+            "application move",
+            "post",
+            "applications/{app}/move",
+            ["recruiter"],
+            ["hiring_manager"],
+            "move",
+        ),
+        (
+            "application reject",
+            "post",
+            "applications/{app}/reject",
+            ["recruiter"],
+            ["hiring_manager"],
+            None,
+        ),
+        (
+            "application restore",
+            "post",
+            "applications/{app}/restore",
+            ["hr"],
+            ["recruiter"],
+            "restore",
+        ),
+        (
+            "application unmask",
+            "post",
+            "applications/{app}/unmask-compensation",
+            ["hr"],
+            ["recruiter"],
+            "unmask",
+        ),
         ("outbound message log", "get", "outbound-messages", ["hr"], ["recruiter"], None),
     ],
 )

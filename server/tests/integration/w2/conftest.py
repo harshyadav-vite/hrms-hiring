@@ -52,7 +52,9 @@ def attach_logo(company):
 
     data = b"\x89PNG\r\n\x1a\n-u24-logo"
     digest = hashlib.sha256(data).hexdigest()
-    DocumentBlob.objects.get_or_create(sha256=digest, defaults={"data": data, "size_bytes": len(data)})
+    DocumentBlob.objects.get_or_create(
+        sha256=digest, defaults={"data": data, "size_bytes": len(data)}
+    )
     logo = Document.objects.create(
         company=company,
         owner_type="company.logo",

@@ -13,11 +13,11 @@ import uuid
 
 import pytest
 
+from apps.applications.factories import TagFactory
 from apps.applications.pipeline import build_full_pipeline
 from apps.assessments.factories import make_document
 from apps.assessments.models import AssessmentFile
 from apps.forms.factories import FormTemplateFactory
-from apps.applications.factories import TagFactory
 from tests.integration.route_spec import iter_routes
 from tests.integration.w2.helpers import pdf_bytes
 
@@ -39,8 +39,7 @@ def w2_company_routes():
     return [
         r
         for r in iter_routes()
-        if r.pattern.startswith("api/v1/c/<slug:company>/")
-        and r.view_module.startswith(W2_MODULES)
+        if r.pattern.startswith("api/v1/c/<slug:company>/") and r.view_module.startswith(W2_MODULES)
     ]
 
 
@@ -86,7 +85,11 @@ def param_value(route, name: str, world: World):
     if name == "job_id":
         return world.job_id
     if name == "template_id":
-        return world.checklist_template_id if route.name.startswith("documents:") else world.form_template_id
+        return (
+            world.checklist_template_id
+            if route.name.startswith("documents:")
+            else world.form_template_id
+        )
     if name == "id":
         name_ = route.name
         if name_.startswith("requisition"):
