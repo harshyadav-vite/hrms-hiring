@@ -25,6 +25,7 @@ def _no_job_readiness_providers(monkeypatch):
     a bare factory job would fail for an unrelated reason."""
     monkeypatch.setattr(registries.job_readiness, "_items", {})
 
+
 SMTP_BODY = {
     "smtp": {
         "host": "smtp.fresh.co.in",
