@@ -89,3 +89,25 @@ class UsedFormToken(BaseModel):
     job_id = models.UUIDField(db_index=True)
     email_hash = models.CharField(max_length=64)
     used_at = models.DateTimeField(auto_now_add=True)
+
+
+class PendingUpload(BaseModel):
+    """Ties a file uploaded on the apply form (``Document`` with ``owner_type`` ``application.pending``)
+    to the person, job and question it was uploaded for (U20).
+
+    At submit the server accepts an ``uploadId`` only when a row exists for the same verified email
+    hash, the same job and the same question, so an upload id from another apply session or job is
+    refused. The file's name, size and type are always read from the stored ``Document``, never from
+    what the browser claims. The row is removed once the file is attached to the application.
+    pii: derived hash only.
+    """
+
+    document = models.OneToOneField(
+        "core.Document", on_delete=models.CASCADE, related_name="pending_upload"
+    )
+    email_hash = models.CharField(max_length=64)
+    job_id = models.UUIDField()
+    question_id = models.CharField(max_length=64)
+
+    class Meta:
+        indexes = [models.Index(fields=["email_hash", "job_id"], name="pendingupload_session")]

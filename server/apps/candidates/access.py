@@ -108,7 +108,7 @@ class ApplicationRefused(CandidateError):
 
 
 class ApplyTokenInvalid(CandidateError):
-    http_status = 401
+    http_status = 400  # U20 brief: a token for another job or company is a bad request
     code = "APPLY_TOKEN_INVALID"
     title = "Verification has expired"
 
@@ -134,6 +134,37 @@ class FormTokenInvalid(CandidateError):
         super().__init__(
             "This form has expired or was already sent. Reload the page and try again."
         )
+
+
+class SubmittedTooFast(CandidateError):
+    """G07: a form submitted less than 8 seconds after it was handed out."""
+
+    http_status = 400
+    code = "SUBMITTED_TOO_FAST"
+    title = "Please take a moment"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "That was very quick. Please check your answers, wait a few seconds and send again."
+        )
+
+
+class PayloadTooLarge(CandidateError):
+    http_status = 413
+    code = "PAYLOAD_TOO_LARGE"
+    title = "That is too large"
+
+
+def require_body_size(request, limit_bytes: int) -> None:
+    """Refuse a request whose declared body is over ``limit_bytes`` before it is read (413). A
+    missing or malformed ``Content-Length`` is treated as too large for a write."""
+    raw = request.META.get("CONTENT_LENGTH", "")
+    try:
+        length = int(raw)
+    except (TypeError, ValueError):
+        length = limit_bytes + 1
+    if length > limit_bytes:
+        raise PayloadTooLarge("That request is too large.")
 
 
 class ProblemExtrasMixin:
