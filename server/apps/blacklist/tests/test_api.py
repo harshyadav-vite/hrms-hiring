@@ -223,6 +223,25 @@ def test_add_runs_twice_second_is_409_already_blacklisted(api, hr_admin, ctx, co
     )
 
 
+def test_race_on_the_phone_reports_the_error_under_phone(ctx, monkeypatch):
+    """Two people add the same phone at once: the loser's 409 names the phone, not the email."""
+    BlacklistEntryFactory(email=None, phone="+919876543210")
+    real = services._active_matches
+    calls = {"n": 0}
+
+    def blind_first(ident):  # the pre-check sees nothing, as it would just before the other insert
+        calls["n"] += 1
+        return [] if calls["n"] == 1 else real(ident)
+
+    monkeypatch.setattr(services, "_active_matches", blind_first)
+    with pytest.raises(services.AlreadyBlacklisted) as raised:
+        services.add_entry(
+            ctx, email="new.person@example.test", phone="9876543210", reason="other", note="Dup"
+        )
+    assert list(raised.value.field_errors) == ["phone"]
+    assert Event.objects.filter(event_type="blacklist.entry.add_refused").count() == 1
+
+
 def test_one_contact_already_blocked_refuses_the_whole_entry(api, hr_admin):
     BlacklistEntryFactory(email="raj@gmail.com", phone=None)
     resp = api(hr_admin).post(BASE, add_body(), format="json")
@@ -486,6 +505,13 @@ def test_application_id_filter_matches_the_candidates_hashes(api, world):
     resp = client.get(f"{BASE}?applicationId={world.open_here.pk}&active=true")
     assert resp.status_code == 200
     assert [r["id"] for r in resp.json()["results"]] == [str(entry.pk)]
+    # matched by the phone only: the email is not covered (the drawer relies on this)
+    assert resp.json()["results"][0]["matchedBy"] == {"email": False, "phone": True}
+    both = BlacklistEntryFactory(
+        email="raj@gmail.com", phone=None, added_in_company=world.mine.company
+    )
+    seen = client.get(f"{BASE}?applicationId={world.open_here.pk}&active=true").json()["results"]
+    assert {r["id"]: r["matchedBy"] for r in seen}[str(both.pk)] == {"email": True, "phone": False}
     clean = client.get(f"{BASE}?applicationId={world.unrelated.pk}&active=true")
     assert clean.json()["results"] == []
 

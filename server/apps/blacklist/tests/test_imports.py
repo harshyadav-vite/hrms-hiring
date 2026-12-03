@@ -101,6 +101,11 @@ def test_import_inserts_normalises_and_skips_duplicates(api, hr_admin, company):
     entry = BlacklistEntry.objects.get(email_hash=email_hash("raj@gmail.com"))
     assert entry.reason == "misconduct" and entry.email_masked == "ra****@gmail.com"
     assert entry.added_by_id == hr_admin.pk
+    # row 1 is refused at commit (same email as row 0): that refusal is an event, kept even though
+    # the row's savepoint rolled back; rows skipped at validate never reach the service
+    refused = Event.objects.filter(event_type="blacklist.entry.add_refused", source="import")
+    assert refused.count() == 1
+    assert refused[0].payload["email_masked"] == "ra****@gmail.com"
     created = Event.objects.filter(event_type="blacklist.entry.added", source="import")
     assert created.count() == 2
     assert all(e.payload["import_batch_id"] == batch["batchId"] for e in created)

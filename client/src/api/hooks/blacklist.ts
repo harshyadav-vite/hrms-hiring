@@ -34,6 +34,11 @@ export interface BlacklistEntry {
   active: boolean;
 }
 
+/** An entry returned for `?applicationId=`: which of that candidate's contacts it matches. */
+export interface BlacklistMatch extends BlacklistEntry {
+  matchedBy: { email: boolean; phone: boolean };
+}
+
 /** The add response: the entry plus what is still open for that contact. */
 export interface BlacklistAdded extends BlacklistEntry {
   /** Open applications the viewer can see in this company. */
@@ -140,12 +145,12 @@ export function useOpenApplications(
 export function useEntriesForApplication(
   company: string,
   applicationId: string,
-): UseQueryResult<BlacklistEntry[], ApiError> {
-  return useQuery<BlacklistEntry[], ApiError>({
+): UseQueryResult<BlacklistMatch[], ApiError> {
+  return useQuery<BlacklistMatch[], ApiError>({
     queryKey: blacklistKeys.forApplication(company, applicationId),
     queryFn: ({ signal }) =>
       api
-        .get<{ results: BlacklistEntry[] }>(cpath(company, BLACKLIST_ENDPOINT), {
+        .get<{ results: BlacklistMatch[] }>(cpath(company, BLACKLIST_ENDPOINT), {
           params: { applicationId, active: "true" },
           signal,
         })

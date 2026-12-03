@@ -8,8 +8,9 @@ import { makeCompany, makeMe } from "@/test/fixtures";
 import { problem } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
+import { useAuthStore } from "@/shared/auth";
 import { applicantActions } from "./applicantActions";
-import { clearKnownBlocked } from "./blockedCache";
+import { clearKnownBlocked, isKnownBlocked, setKnownBlocked } from "./blockedCache";
 import BlacklistPage from "./pages/BlacklistPage";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -253,6 +254,8 @@ describe("Drawer action", () => {
   } as ApplicationRow;
 
   function mountAction(permissions: string[]) {
+    // the cache reads the company from the address bar, like the real router does
+    window.history.pushState({}, "", "/c/vdtc/applicants");
     const me = makeMe({ companies: [makeCompany({ permissions })] });
     return renderWithProviders(
       <ActionButtons
@@ -316,13 +319,77 @@ describe("Drawer action", () => {
     );
   });
 
-  it("says Already blacklisted and keeps Save off when the server already has an entry", async () => {
-    server.use(http.get("*/api/v1/c/vdtc/blacklist", () => HttpResponse.json(PAGE([entry()]))));
+  const match = (
+    matchedBy: { email: boolean; phone: boolean },
+    over: Partial<BlacklistEntry> = {},
+  ) => ({
+    ...entry(over),
+    matchedBy,
+  });
+
+  async function openDialog(results: unknown[]) {
+    server.use(
+      http.get("*/api/v1/c/vdtc/blacklist", () =>
+        HttpResponse.json(PAGE(results as BlacklistEntry[])),
+      ),
+    );
     const user = userEvent.setup();
     mountAction(["blacklist.manage"]);
     await user.click(screen.getByRole("button", { name: "Blacklist this email/phone" }));
-    const dialog = await screen.findByRole("dialog", { name: "Blacklist this email and phone" });
+    return screen.findByRole("dialog", { name: "Blacklist this email and phone" });
+  }
+
+  it("says Already blacklisted and keeps Save off when email and phone are both matched", async () => {
+    const dialog = await openDialog([match({ email: true, phone: true })]);
     expect(await within(dialog).findByText(/Already blacklisted/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Add to blacklist" })).toBeDisabled();
+  });
+
+  it("does not treat the email as blocked when an entry matched only the phone", async () => {
+    // that entry also holds some other email, which must not count for this candidate
+    const dialog = await openDialog([match({ email: false, phone: true })]);
+    const save = await within(dialog).findByRole("button", { name: "Add to blacklist" });
+    expect(within(dialog).queryByText(/Already blacklisted/)).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+  });
+
+  it("does not treat the phone as blocked when only the email matched", async () => {
+    const dialog = await openDialog([match({ email: true, phone: false }, { phoneMasked: "" })]);
+    const save = await within(dialog).findByRole("button", { name: "Add to blacklist" });
+    expect(within(dialog).queryByText(/Already blacklisted/)).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+  });
+
+  it("warns not to type the contact in the note", async () => {
+    const dialog = await openDialog([]);
+    expect(
+      await within(dialog).findByText(/Do not type the email or phone in the note/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Blocked cache", () => {
+  const signIn = (id: string) => {
+    const me = makeMe();
+    useAuthStore.setState({ me: { ...me, user: { ...me.user, id } } });
+  };
+
+  it("does not carry flags to another user or another company", () => {
+    signIn("u1");
+    setKnownBlocked("vdtc", "a1", true);
+    expect(isKnownBlocked("a1", "vdtc")).toBe(true);
+    expect(isKnownBlocked("a1", "other-co")).toBe(false);
+    signIn("u2");
+    expect(isKnownBlocked("a1", "vdtc")).toBe(false);
+    signIn("u1");
+    expect(isKnownBlocked("a1", "vdtc")).toBe(false); // dropped when the user changed
+  });
+
+  it("is cleared when the user signs out", () => {
+    signIn("u1");
+    setKnownBlocked("vdtc", "a1", true);
+    useAuthStore.setState({ me: null });
+    signIn("u1");
+    expect(isKnownBlocked("a1", "vdtc")).toBe(false);
   });
 });

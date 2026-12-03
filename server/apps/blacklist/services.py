@@ -146,17 +146,27 @@ def _masked_payload(ident: dict) -> dict:
 
 
 def _refuse_add(
-    ctx, ident: dict, reason: str, *, request, field_errors: dict
+    ctx, ident: dict, reason: str, *, request, field_errors: dict, defer: bool = False
 ) -> AlreadyBlacklisted:
-    record_event(
-        event_type="blacklist.entry.add_refused",
-        actor=ctx.actor,
-        company=ctx.company,
-        request=request,
-        source=ctx.source,
-        payload={"why": "already_blacklisted", "reason": reason, **_masked_payload(ident)},
-    )
-    return AlreadyBlacklisted(ALREADY, field_errors=field_errors)
+    """The 409 for an add that finds the contact already blocked. Every refusal is an event. With
+    ``defer`` the event is not written now but left on ``exc.record_event`` for the caller to write
+    once its savepoint has rolled back (an import row), so the event is not rolled back with it."""
+
+    def record() -> None:
+        record_event(
+            event_type="blacklist.entry.add_refused",
+            actor=ctx.actor,
+            company=ctx.company,
+            request=request,
+            source=ctx.source,
+            payload={"why": "already_blacklisted", "reason": reason, **_masked_payload(ident)},
+        )
+
+    exc = AlreadyBlacklisted(ALREADY, field_errors=field_errors)
+    exc.record_event = record  # type: ignore[attr-defined]
+    if not defer:
+        record()
+    return exc
 
 
 def add_entry(
@@ -170,6 +180,7 @@ def add_entry(
     import_batch_id=None,
     skip_existing: bool = False,
     identity: dict | None = None,
+    defer_refusal_event: bool = False,
 ) -> tuple[BlacklistEntry, dict]:
     """Block an email and/or a phone number in every company.
 
@@ -195,7 +206,9 @@ def add_entry(
                     ident[f"{key}_hash"], ident[f"{key}_masked"] = None, ""
         else:
             errors = {key: [f"{ALREADY}."] for key, is_taken in blocked.items() if is_taken}
-            raise _refuse_add(ctx, ident, reason, request=request, field_errors=errors)
+            raise _refuse_add(
+                ctx, ident, reason, request=request, field_errors=errors, defer=defer_refusal_event
+            )
     try:
         with transaction.atomic():
             entry = BlacklistEntry.objects.create(
@@ -231,8 +244,17 @@ def add_entry(
             _end_trust(entry, request)
             _notify_open_applications(entry, counts, ctx)
     except IntegrityError:  # two people adding the same contact at once
+        # Say which contact lost the race: the one that is now on an active entry.
+        taken = {e.email_hash for e in _active_matches(ident) if e.email_hash} | {
+            e.phone_hash for e in _active_matches(ident) if e.phone_hash
+        }
+        errors = {
+            key: [f"{ALREADY}."]
+            for key in ("email", "phone")
+            if ident[f"{key}_hash"] and ident[f"{key}_hash"] in taken
+        } or {key: [f"{ALREADY}."] for key in ("email", "phone") if ident[f"{key}_hash"]}
         raise _refuse_add(
-            ctx, ident, reason, request=request, field_errors={"email": [f"{ALREADY}."]}
+            ctx, ident, reason, request=request, field_errors=errors, defer=defer_refusal_event
         ) from None
     log.info("blacklist.entry.added", entry_id=str(entry.pk), open=sum(counts.values()))
     return entry, counts

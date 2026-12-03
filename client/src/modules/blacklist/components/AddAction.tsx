@@ -48,14 +48,16 @@ export function AddAction({
   const covered = useMemo(() => {
     const entries = matches.data ?? [];
     if (!matches.data) return false;
-    const email = entries.some((e) => e.emailMasked !== "");
-    const phone = contact.phone === "" || entries.some((e) => e.phoneMasked !== "");
+    // `matchedBy` is worked out by the server from the hashes: an entry that matched only the phone
+    // does not cover the email, even if the entry also holds some other email.
+    const email = entries.some((e) => e.matchedBy.email);
+    const phone = contact.phone === "" || entries.some((e) => e.matchedBy.phone);
     return email && phone;
   }, [matches.data, contact.phone]);
 
   useEffect(() => {
-    if (matches.data) setKnownBlocked(application.id, covered);
-  }, [matches.data, covered, application.id]);
+    if (matches.data) setKnownBlocked(company, application.id, covered);
+  }, [matches.data, covered, application.id, company]);
 
   if (added) {
     return (
@@ -64,7 +66,7 @@ export function AddAction({
         entry={added}
         justAdded
         onClose={() => {
-          setKnownBlocked(application.id, true);
+          setKnownBlocked(company, application.id, true);
           onDone();
           onClose();
         }}

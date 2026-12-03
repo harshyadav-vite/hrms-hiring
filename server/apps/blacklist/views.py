@@ -37,14 +37,22 @@ class BlacklistView(CompanyAPIView):
 class BlacklistListCreateView(BlacklistView):
     def get(self, request, company):
         qs = selectors.entries()
+        to_payload = selectors.to_payload
         application_id = request.query_params.get("applicationId")
         if application_id:
             from apps.applications.scoping import get_application_for
 
             application = get_application_for(request.ctx, application_id, need="applications.read")
             qs = selectors.matching_application(qs, application)
+
+            def to_payload(entry, application=application):
+                return {
+                    **selectors.to_payload(entry),
+                    "matched_by": selectors.matched_by_payload(entry, application),
+                }
+
         qs = apply_filters(qs, request.query_params, selectors.FILTER_SPEC)
-        return Response(paginate(qs, request.query_params, to_payload=selectors.to_payload))
+        return Response(paginate(qs, request.query_params, to_payload=to_payload))
 
     def post(self, request, company):
         data = AddInputSerializer(data=request.data)

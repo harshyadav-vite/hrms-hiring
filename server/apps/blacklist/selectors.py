@@ -143,6 +143,15 @@ def hashes_of_application(application) -> tuple[str | None, str | None]:
     return candidate.email_hash or None, candidate.phone_hash or None
 
 
+def matched_by_payload(entry: BlacklistEntry, application) -> dict:
+    """Which of the candidate's contacts this entry matches, by hash (never sent to the browser)."""
+    email_h, phone_h = hashes_of_application(application)
+    return {
+        "email": bool(email_h and entry.email_hash == email_h),
+        "phone": bool(phone_h and entry.phone_hash == phone_h),
+    }
+
+
 def matching_application(qs: QuerySet[BlacklistEntry], application) -> QuerySet[BlacklistEntry]:
     """Entries that match the application's candidate by email or phone hash."""
     email_h, phone_h = hashes_of_application(application)

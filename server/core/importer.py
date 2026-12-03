@@ -48,7 +48,15 @@ _YES, _NO = {"yes", "y", "true", "1"}, {"no", "n", "false", "0"}
 
 
 class DuplicateRow(Exception):  # noqa: N818 - reads better as a verdict than an error
-    """Raise from ``commit_row`` when the row already exists: it is skipped, not failed."""
+    """Raise from ``commit_row`` when the row already exists: it is skipped, not failed.
+
+    ``after`` (optional) is called once the row's savepoint has rolled back, so a record of the
+    refusal (an event) is not rolled back with it.
+    """
+
+    def __init__(self, *args, after=None):
+        super().__init__(*args)
+        self.after = after
 
 
 @dataclass
@@ -523,7 +531,10 @@ def commit_batch(spec: ImportSpec, ctx, *, batch_id, row_indexes: list[int]) -> 
             try:
                 with transaction.atomic():
                     obj = spec.commit_row(row["values"], import_ctx, batch)
-            except (DuplicateRow, IntegrityError):
+            except (DuplicateRow, IntegrityError) as exc:
+                after = getattr(exc, "after", None)
+                if after is not None:
+                    after()
                 row["status"] = "skipped_duplicate"
                 out.append({"index": index, "status": "skipped_duplicate"})
                 skipped += 1

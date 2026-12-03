@@ -184,7 +184,7 @@ export function AddDialog({
               multiline
               rows={3}
               maxLength={NOTE_MAX}
-              hint="What happened, for the record"
+              hint="What happened, for the record. Do not type the email or phone in the note."
             />
           </DialogContent>
           <DialogActions>

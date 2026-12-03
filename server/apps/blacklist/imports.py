@@ -73,9 +73,11 @@ def _commit(row: dict, ctx, batch):
             reason=row.get("reason"),
             note=row.get("note"),
             import_batch_id=batch.id,
+            defer_refusal_event=True,
         )
     except services.AlreadyBlacklisted as exc:
-        raise DuplicateRow from exc
+        # The row's savepoint rolls back, so the refusal event is written after it (core/importer).
+        raise DuplicateRow(after=exc.record_event) from exc
     return entry
 
 
@@ -112,7 +114,7 @@ IMPORTS: list[ImportSpec] = [
                 "Note",
                 "text",
                 required=True,
-                help="Why this person is blocked.",
+                help="Why this person is blocked. Do not type the email or phone in the note.",
                 example="Left the interview and abused staff",
             ),  # fmt: skip
         ],
