@@ -92,8 +92,8 @@ def test_a_document_id_next_to_a_real_upload_id_is_dropped_from_the_stored_answe
     # the kernel turns the upload into the application's own document reference
     assert stored == [{"documentId": mine, "filename": "cv.pdf", "sizeBytes": len(PDF)}]
     assert somebody_elses_document not in str(stored)
-    resume = Document.objects.get(owner_type="application.resume")
-    assert str(resume.pk) == mine
+    resume = Document.objects.get(pk=mine)
+    assert resume.owner_type == "application.resume" and resume.owner_id is not None
 
 
 def test_another_sessions_upload_id_is_still_refused(job):
