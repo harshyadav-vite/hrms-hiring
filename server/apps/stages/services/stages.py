@@ -158,7 +158,13 @@ def deactivate_stage(ctx, stage_id, *, request=None) -> PipelineStage:
         stage.active = False
         stage.updated_by = ctx.actor
         stage.save(update_fields=["active", "updated_by", "updated_at"])
-        _event(ctx, "deactivated", stage, {"before": {"active": True}, "after": {"active": False}}, request)
+        _event(
+            ctx,
+            "deactivated",
+            stage,
+            {"before": {"active": True}, "after": {"active": False}},
+            request,
+        )
     return stage
 
 
@@ -170,7 +176,13 @@ def activate_stage(ctx, stage_id, *, request=None) -> PipelineStage:
         stage.active = True
         stage.updated_by = ctx.actor
         stage.save(update_fields=["active", "updated_by", "updated_at"])
-        _event(ctx, "activated", stage, {"before": {"active": False}, "after": {"active": True}}, request)
+        _event(
+            ctx,
+            "activated",
+            stage,
+            {"before": {"active": False}, "after": {"active": True}},
+            request,
+        )
     return stage
 
 

@@ -135,7 +135,7 @@ def refuse_if_stranded(company) -> None:
                     f'{count} open application{"s" if plural else ""} on "{job.title}" '
                     f'{"are" if plural else "is"} in "{names.get(key, "a custom stage")}", '
                     "which that pipeline would no longer have. Move "
-                    f'{"them" if plural else "it"} to another stage first.'
+                    f"{'them' if plural else 'it'} to another stage first."
                 )
 
 

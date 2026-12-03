@@ -18,7 +18,7 @@ from apps.applications.kernel import (
 from apps.applications.models import Application, StageMove
 from apps.jobs.factories import JobPostFactory
 from apps.requisitions.factories import RejectionReasonFactory
-from apps.stages.factories import PipelineStageFactory
+from apps.stages.factories import PipelineStageFactory, make_template
 from core.errors import Conflict, NotFound, ValidationFailed
 from core.models import Event
 from core.testing.asserts import assert_runs_twice
@@ -374,6 +374,7 @@ def test_lock_application_of_unknown_id_is_not_found():
 
 def test_custom_stage_moves_both_ways_and_to_interview(make_app, ctx, company):
     stage = PipelineStageFactory(company=company)
+    make_template(company, stage)
     key = f"custom:{stage.pk}"
     app = make_app("applied")
     move_stage(application=app, to_stage=key, source="manual", ctx=ctx)

@@ -52,10 +52,10 @@ def set_stage_template(
                 if key not in allowed:
                     plural = count != 1
                     raise StateNotAllowed(
-                        f'{count} open application{"s" if plural else ""} '
+                        f"{count} open application{'s' if plural else ''} "
                         f'{"are" if plural else "is"} in "{names.get(key, "a custom stage")}", '
                         "which the new template does not have. Move "
-                        f'{"them" if plural else "it"} to another stage first.'
+                        f"{'them' if plural else 'it'} to another stage first."
                     )
         record_event(
             event_type="stages.job.template_changed",

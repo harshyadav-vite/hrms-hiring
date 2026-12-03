@@ -12,10 +12,12 @@ default either, the core stages only.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 
 from django.db.models import Count, QuerySet
 
 from apps.stages.models import PipelineStage, StageTemplate
+from core.filters import Filter, FilterSpec, _bad, _split
 
 CUSTOM_PREFIX = "custom:"
 CORE_ORDER = ("applied", "screening", "shortlisted")
@@ -83,17 +85,51 @@ def open_counts(company) -> dict[str, int]:
     return {row["stage"]: row["n"] for row in rows}
 
 
-def list_stages(company) -> list[dict]:
+@dataclass
+class ActiveFilter(Filter):
+    """``?active=true`` or ``false``; the grid may send ``true,false`` (= everything)."""
+
+    def apply(self, qs, name, params):
+        values = {v.lower() for v in _split(params.get(name) or "")}
+        if not values or values == {"true", "false"}:
+            return qs
+        if not values <= {"true", "false"}:
+            raise _bad(name, "Use true or false.")
+        return qs.filter(**{self.path: "true" in values})
+
+
+def stage_filter_spec() -> FilterSpec:
+    return FilterSpec(
+        fields={"active": ActiveFilter("active")},
+        search=["name", "candidate_label"],
+        sort={
+            "name": "name",
+            "candidateLabel": "candidate_label",
+            "position": "position",
+            "active": "active",
+        },
+        default_sort="position,name",
+    )
+
+
+def stage_page(ctx, params):
+    """One page of the company's custom stages (search, ``?active=``, sort, cursor)."""
+    from core.filters import apply_filters
+    from core.pagination import paginate
+
+    company = ctx.company
     counts = open_counts(company)
     in_templates = dict(
         company_stages(company).annotate(n=Count("templates")).values_list("pk", "n")
     )
-    return [
-        stage_payload(
+    qs = apply_filters(company_stages(company), params, stage_filter_spec())
+    return paginate(
+        qs,
+        params,
+        to_payload=lambda s: stage_payload(
             s, open_count=counts.get(stage_key(s), 0), templates=in_templates.get(s.pk, 0)
-        )
-        for s in company_stages(company).order_by("position", "name")
-    ]
+        ),
+    )
 
 
 # --- templates ------------------------------------------------------------------------------
@@ -152,7 +188,10 @@ def template_for_job(job) -> StageTemplate | None:
 
 def active_keys(company, entries: list[str]) -> list[str]:
     """``entries`` without custom stages that are switched off (or gone)."""
-    active = {stage_key(pk) for pk in company_stages(company).filter(active=True).values_list("pk", flat=True)}
+    active = {
+        stage_key(pk)
+        for pk in company_stages(company).filter(active=True).values_list("pk", flat=True)
+    }
     return [k for k in entries if not k.startswith(CUSTOM_PREFIX) or k in active]
 
 
@@ -178,9 +217,23 @@ def template_payload(template: StageTemplate, *, names: dict[str, str] | None = 
     }
 
 
-def list_templates(company) -> list[dict]:
-    qs = company_templates(company).prefetch_related("items").order_by("-is_default", "name")
-    return [template_payload(t) for t in qs]
+def template_filter_spec() -> FilterSpec:
+    return FilterSpec(
+        fields={},
+        search=["name"],
+        sort={"name": "name", "isDefault": "is_default", "createdAt": "created_at"},
+        default_sort="-isDefault,name",
+    )
+
+
+def template_page(ctx, params):
+    from core.filters import apply_filters
+    from core.pagination import paginate
+
+    qs = apply_filters(
+        company_templates(ctx.company).prefetch_related("items"), params, template_filter_spec()
+    )
+    return paginate(qs, params, to_payload=template_payload)
 
 
 # --- columns of the kanban ------------------------------------------------------------------
@@ -202,9 +255,7 @@ def column_spec(job, *, extra_custom_keys: frozenset[str] | set[str] = frozenset
     """Ordered kanban columns of ``job`` without counts: the movable group from the template (H02),
     then the read-only Interview .. Hired. ``extra_custom_keys`` are custom stages not in the
     template that still hold applications (e.g. after a restore): appended after the template's."""
-    names = dict(
-        company_stages(job.company).values_list("pk", "name")
-    )
+    names = dict(company_stages(job.company).values_list("pk", "name"))
     labels = dict(company_stages(job.company).values_list("pk", "candidate_label"))
     keys = job_stage_keys(job)
     columns: list[dict] = []
@@ -236,6 +287,39 @@ def column_spec(job, *, extra_custom_keys: frozenset[str] | set[str] = frozenset
         columns.append(custom_column(key))
     for key, label in LATER_COLUMNS:
         columns.append(
-            {"stage": key, "label": label, "kind": "core", "movable": False, "candidate_label": None}
+            {
+                "stage": key,
+                "label": label,
+                "kind": "core",
+                "movable": False,
+                "candidate_label": None,
+            }
         )
     return columns
+
+
+def pipeline_columns(ctx, job) -> dict:
+    """``GET jobs/<id>/pipeline-columns``: the job's ordered columns with the counts the viewer
+    may see (same visibility as the board: a panel member counts only applications with a live
+    interview). No candidate data."""
+    from apps.applications.selectors import readable_applications
+
+    base = readable_applications(ctx).filter(job_post=job)
+    counts = dict(base.values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
+    occupied = {k for k, n in counts.items() if k.startswith(CUSTOM_PREFIX) and n}
+    template = template_for_job(job)
+    columns = [
+        {**spec, "count": counts.get(spec["stage"], 0)}
+        for spec in column_spec(job, extra_custom_keys=occupied)
+    ]
+    return {
+        "job_id": str(job.pk),
+        "template_id": str(template.pk) if template else None,
+        "template_name": template.name if template else None,
+        "uses_default": not job.stage_template_id,
+        "columns": columns,
+        "closed": [
+            {"stage": key, "label": label, "count": counts.get(key, 0)}
+            for key, label in CLOSED_COLUMNS
+        ],
+    }

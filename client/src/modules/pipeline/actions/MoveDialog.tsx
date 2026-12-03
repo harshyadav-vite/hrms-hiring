@@ -21,6 +21,7 @@ import {
   type ApplicationRow,
   type StageOption,
 } from "@/api/hooks/applications";
+import { usePipelineColumns } from "@/api/hooks/stages";
 import { selectionBody, type BulkResult, type Selection } from "@/shared/components/bulk";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 
@@ -88,7 +89,14 @@ export function MoveSingle({
 }) {
   const titleId = useId();
   const stages = useMovableStages(company);
-  const options = (stages.data ?? []).filter((s) => s.value !== application.stage);
+  // A custom stage is offered only if it is in this job's pipeline (the job's stage template, H01).
+  const pipeline = usePipelineColumns(company, application.jobId);
+  const inPipeline = pipeline.data ? new Set(pipeline.data.columns.map((c) => c.stage)) : null;
+  const options = (stages.data ?? []).filter(
+    (s) =>
+      s.value !== application.stage &&
+      (!s.value.startsWith("custom:") || inPipeline === null || inPipeline.has(s.value)),
+  );
   const [target, setTarget] = useState("");
   const move = useMoveApplication(company);
   const [error, setError] = useState<string | null>(null);
