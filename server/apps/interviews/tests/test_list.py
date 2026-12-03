@@ -12,6 +12,7 @@ from apps.interviews.factories import InterviewBatchFactory, InterviewFactory
 from apps.interviews.models import Interview
 from apps.interviews.tests.conftest import BASE
 from apps.jobs.factories import JobPostFactory
+from core.formatting import to_ist
 from core.testing.asserts import assert_other_company_denied, assert_permission_matrix
 
 pytestmark = pytest.mark.django_db
@@ -113,7 +114,7 @@ def test_date_range_search_and_sort(w, api, rows):
     client = api(w.hr)
     rows.d1.starts_at = timezone.now() + dt.timedelta(days=20)
     rows.d1.save()
-    day = (rows.d1.starts_at).astimezone(dt.UTC).date().isoformat()
+    day = to_ist(rows.d1.starts_at).date().isoformat()
     assert ids(client.get(URL, {"startsAt_from": day, "startsAt_to": day})) == {str(rows.d1.pk)}
     name = rows.own.application.candidate.full_name
     assert str(rows.own.pk) in ids(client.get(URL, {"search": name}))
