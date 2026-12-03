@@ -24,6 +24,29 @@ from core.storage import is_valid_pdf, pdf_page_count
 
 pytestmark = pytest.mark.django_db  # the advisory lock needs a connection
 
+
+_CREATED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _record_temp_dirs(monkeypatch):
+    """Record the temp directories this test's conversions create, so the "nothing left behind"
+    checks look only at them and not at other test runs sharing %TEMP% (parallel worktrees)."""
+    import tempfile
+
+    real_mkdtemp = tempfile.mkdtemp
+
+    def recording_mkdtemp(*args, **kwargs):
+        path = real_mkdtemp(*args, **kwargs)
+        _CREATED.append(path)
+        return path
+
+    _CREATED.clear()
+    monkeypatch.setattr(convert.tempfile, "mkdtemp", recording_mkdtemp)
+    yield
+    _CREATED.clear()
+
+
 FAKE = textwrap.dedent(
     """
     import json, os, sys, time
@@ -103,9 +126,8 @@ def events(log: Path) -> list[dict]:
 
 
 def leftover_dirs() -> set[str]:
-    import tempfile
-
-    return {p.name for p in Path(tempfile.gettempdir()).glob("hrms-pdf-*")}
+    """Temp directories created by this test's conversions that still exist."""
+    return {Path(p).name for p in _CREATED if Path(p).exists()}
 
 
 def pid_alive(pid: int) -> bool:
