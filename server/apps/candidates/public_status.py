@@ -46,7 +46,9 @@ def _flat(key: str) -> str:
 def has_internal_fields(node: Any) -> bool:
     """True when any dict key (any casing) is one that must never reach a candidate."""
     if isinstance(node, dict):
-        return any(_flat(str(k)) in INTERNAL_FIELDS or has_internal_fields(v) for k, v in node.items())
+        return any(
+            _flat(str(k)) in INTERNAL_FIELDS or has_internal_fields(v) for k, v in node.items()
+        )
     if isinstance(node, list):
         return any(has_internal_fields(v) for v in node)
     return False
