@@ -411,24 +411,17 @@ BOARD_CARD_LIMIT = 100
 
 
 def board_payload(ctx, job, viewer: Viewer) -> dict:
-    """Columns for one job: the movable group (applied, screening, shortlisted, custom sub-stages),
-    then read-only interview..hired, plus counts of closed applications (H02)."""
-    from apps.stages.models import PipelineStage
+    """Columns for one job: the movable group from the job's stage template (Applied, Screening,
+    Shortlisted and the custom sub-stages in the template's order, H01), then read-only
+    interview..hired, plus counts of closed applications (H02)."""
+    from apps.stages.selectors import column_spec
 
     base = readable_applications(ctx).filter(job_post=job)
     counts = dict(base.values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
-    customs = list(
-        PipelineStage.objects.filter(company_id=ctx.company.pk, active=True).order_by(
-            "position", "name"
-        )
-    )
-    spec: list[tuple[str, str, bool]] = [(s, STAGE_LABELS[s], True) for s in MANUAL_STAGES[:1]]
-    spec += [("screening", STAGE_LABELS["screening"], True)]
-    spec += [("shortlisted", STAGE_LABELS["shortlisted"], True)]
-    spec += [(f"{CUSTOM_PREFIX}{c.pk}", c.name, True) for c in customs]
-    spec += [(s, STAGE_LABELS[s], False) for s in LATER_STAGES]
+    occupied = {k for k, n in counts.items() if k.startswith(CUSTOM_PREFIX) and n}
     columns = []
-    for stage, label, movable in spec:
+    for spec in column_spec(job, extra_custom_keys=occupied):
+        stage = spec["stage"]
         cards = with_related(base.filter(stage=stage)).order_by("-submitted_at", "number")[
             :BOARD_CARD_LIMIT
         ]
@@ -436,8 +429,8 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
         columns.append(
             {
                 "stage": stage,
-                "label": label,
-                "movable": movable,
+                "label": spec["label"],
+                "movable": spec["movable"],
                 "count": count,
                 "has_more": count > BOARD_CARD_LIMIT,
                 "cards": [row_payload(a, viewer) for a in cards],
