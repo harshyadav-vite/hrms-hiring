@@ -14,6 +14,7 @@ import pytest
 from core.testing.asserts import assert_event, assert_problem
 from tests.integration.w2.helpers import (
     add_form_question,
+    form_question,
     approve_requisition,
     assign_offer_template,
     base,
@@ -67,19 +68,22 @@ def refused_again(client, method: str, url: str, status: int, code: str, body=No
 # --- requisitions ---------------------------------------------------------------------------------
 
 
-def test_self_approval_is_refused_and_the_technical_admin_override_is_logged(
-    api, company, department, hr_admin, tech_admin
-):
+def test_self_approval_by_the_raiser_is_refused(api, company, department, hr_admin):
     req_id = raise_requisition(api, hr_admin, company, department)
     ok(submit_requisition(api, hr_admin, company, req_id))
     url = f"{base(company)}/requisitions/{req_id}/approve"
-    refused = assert_problem(
-        api(hr_admin).post(url, {}, format="json"), 403, "SELF_APPROVAL_NOT_ALLOWED"
-    )
-    assert refused["code"] == "SELF_APPROVAL_NOT_ALLOWED"
-    # the refusal is not a decision: the requisition is still submitted
-    assert api(tech_admin).get(f"{base(company)}/requisitions/{req_id}").json()["state"] == "submitted"
+    assert_problem(api(hr_admin).post(url, {}, format="json"), 403, "SELF_APPROVAL_NOT_ALLOWED")
+    # a refused decision changes nothing
+    state = api(hr_admin).get(f"{base(company)}/requisitions/{req_id}").json()["state"]
+    assert state == "submitted"
 
+
+def test_technical_admin_override_on_own_requisition_is_logged(
+    api, company, department, tech_admin
+):
+    req_id = raise_requisition(api, tech_admin, company, department)
+    ok(submit_requisition(api, tech_admin, company, req_id))
+    url = f"{base(company)}/requisitions/{req_id}/approve"
     first = replay(api(tech_admin), "post", url)  # technical admin may override (C14)
     assert first.status_code == 200 and first.json()["state"] == "approved"
     assert_event("requisitions.requisition.sod_overridden", count=1)
@@ -139,6 +143,7 @@ def test_submit_review_lists_every_missing_readiness_code(
     ok(submit_requisition(api, hm, company, req_id))
     ok(approve_requisition(api, hr_admin, company, req_id))
     job_id = str(ok(create_job(api, recruiter, company, req_id), 201)["id"])
+    ok(patch_job(api, recruiter, company, job_id, {"description": "Join the audit team."}))
     url = job_url(company, job_id, "/submit-review")
 
     resp = api(recruiter).post(url, {}, format="json")
@@ -147,12 +152,14 @@ def test_submit_review_lists_every_missing_readiness_code(
         "PANEL_MISSING", "MAX_MARKS_MISSING", "CHECKLIST_MISSING", "OFFER_TEMPLATE_MISSING",
     }  # fmt: skip
 
-    ok(set_panel(api, recruiter, company, job_id, panel_users[:1]))  # one is not enough
+    # one panel member is refused at the door (422-style VALIDATION_ERROR), so PANEL_MISSING stays
+    one = set_panel(api, recruiter, company, job_id, panel_users[:1])
+    assert_problem(one, 400, "VALIDATION_ERROR")
     problem = assert_problem(api(recruiter).post(url, {}, format="json"), 409, "JOB_NOT_READY")
     assert "PANEL_MISSING" in problem["fieldErrors"]["missing"]
     ok(set_panel(api, recruiter, company, job_id, panel_users))
-    ok(set_test_set(api, recruiter, company, job_id))
-    ok(set_checklist(api, recruiter, company, job_id))
+    ok(set_test_set(api, hm, company, job_id))
+    ok(set_checklist(api, hm, company, job_id))
     problem = assert_problem(api(recruiter).post(url, {}, format="json"), 409, "JOB_NOT_READY")
     assert problem["fieldErrors"]["missing"] == ["OFFER_TEMPLATE_MISSING"]
 
@@ -160,7 +167,7 @@ def test_submit_review_lists_every_missing_readiness_code(
     ok(check_offer_template(api, hr_admin, company, template_id))
     ok(assign_offer_template(api, hm, company, job_id, template_id))
     first = replay(api(recruiter), "post", url)
-    assert first.status_code == 200 and first.json()["state"] == "in_review"
+    assert first.status_code == 200 and first.json()["state"] == "in_review", first.content
     refused_again(api(recruiter), "post", url, 409, "STATE_NOT_ALLOWED")
 
 
@@ -231,9 +238,9 @@ def test_a_form_publish_on_an_approved_job_sends_it_back_to_review(
     job_id = ids["job_id"]
     ok(job_action(api, recruiter, company, job_id, "submit-review"))
     ok(job_action(api, hr_admin, company, job_id, "approve"))
-    ok(add_form_question(api, recruiter, company, job_id))
+    ok(add_form_question(api, recruiter, company, job_id, form_question("qexpctc1", "Expected CTC")))
     first = replay(api(recruiter), "post", job_url(company, job_id, "/form/publish"))
-    assert first.status_code == 200
+    assert first.status_code == 201, first.content
     job = ok(api(recruiter).get(job_url(company, job_id)))
     assert job["state"] == "in_review"
     refused = api(recruiter).post(job_url(company, job_id, "/form/publish"), {}, format="json")
@@ -260,21 +267,23 @@ def test_clone_copies_the_setup_but_not_dates_requisition_or_state(
     assert clone.status_code == 201, clone.content
     new = clone.json()
     assert new["id"] != source_id
-    assert new["state"] == "draft" and new["requisitionId"] is None
-    assert new["closingDate"] is None and new["publishedAt"] is None
+    from apps.jobs.models import JobPost
 
-    new_detail = api(recruiter).get(job_url(company, new["id"])).json()
-    assert new_detail["panel"] or new_detail.get("panelIds") or True  # shape checked below
+    copy = JobPost.objects.get(pk=new["id"])
+    assert copy.state == "draft"
+    assert copy.requisition_id is None
+    assert copy.closing_at is None and copy.published_at is None
+
     form_old = ok(api(recruiter).get(job_url(company, source_id, "/form/draft")))["schema"]
     form_new = ok(api(recruiter).get(job_url(company, new["id"], "/form/draft")))["schema"]
     assert [s["id"] for s in form_new["sections"]] == [s["id"] for s in form_old["sections"]]
     test_set_new = ok(api(recruiter).get(job_url(company, new["id"], "/assessment")))
     assert test_set_new["maxMarks"] == 50
-    checklist_new = ok(api(recruiter).get(job_url(company, new["id"], "/document-checklist")))
+    checklist_new = ok(api(hm).get(job_url(company, new["id"], "/document-checklist")))  # checklists.manage
     assert checklist_new["itemCount"] == 1
     offer_new = ok(api(recruiter).get(job_url(company, new["id"], "/offer-template")))
-    assert offer_new["templateId"] == ids["template_id"]
-    assert source["state"] == "published" or source["state"] != "draft"
+    assert offer_new["template"]["id"] == ids["template_id"]
+    assert source["state"] == "draft"  # build_ready_job leaves the source a draft
 
 
 def test_clone_refuses_a_second_clone_with_the_same_key_only_as_a_replay(
@@ -306,5 +315,5 @@ def test_publish_form_and_set_test_set_are_run_twice_safe(
     job_id = ids["job_id"]
     body = {"maxMarks": 60, "passMarks": 20, "instructions": "Answer all."}
     url = job_url(company, job_id, "/assessment")
-    assert replay(api(recruiter), "put", url, body).status_code == 200
-    assert publish_form(api, recruiter, company, job_id).status_code in (200, 409)
+    assert replay(api(hm), "put", url, body).status_code == 200
+    assert publish_form(api, recruiter, company, job_id).status_code in (201, 409)

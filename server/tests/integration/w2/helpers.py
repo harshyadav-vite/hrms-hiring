@@ -186,7 +186,7 @@ def add_form_question(api, user, company, job_id, question: dict | None = None):
     draft = ok(client.get(job_url(company, job_id, "/form/draft")))
     schema = dict(draft["schema"])
     schema["sections"] = [
-        *schema["sections"],
+        *(sec for sec in schema["sections"] if sec["id"] != "sextra1"),  # re-saving replaces it
         {"id": "sextra1", "title": "More about you", "items": [question or form_question()]},
     ]
     return client.put(job_url(company, job_id, "/form/draft"), {"schema": schema}, format="json")
@@ -227,13 +227,13 @@ def build_ready_job(
         )
     )
     ok(set_panel(api, recruiter, company, job_id, panel_users))
-    ok(set_test_set(api, recruiter, company, job_id))
-    ok(set_checklist(api, recruiter, company, job_id))
+    ok(set_test_set(api, hm, company, job_id))  # assessments.manage: HM or HR, not recruiter
+    ok(set_checklist(api, hm, company, job_id))  # checklists.manage: HM or HR
     template_id = str(ok(upload_offer_template(api, hr, company), 201)["id"])
     ok(check_offer_template(api, hr, company, template_id))
     ok(assign_offer_template(api, hm, company, job_id, template_id))
     ok(add_form_question(api, recruiter, company, job_id))
-    ok(publish_form(api, recruiter, company, job_id))
+    ok(publish_form(api, recruiter, company, job_id), 201)
     return {"req_id": req_id, "job_id": job_id, "template_id": template_id}
 
 
