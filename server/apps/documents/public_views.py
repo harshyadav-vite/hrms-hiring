@@ -59,7 +59,12 @@ def trusted_application(request, token: str) -> Application:
 
 
 class _Base(ProblemExtrasMixin, PublicAPIView):
-    pass
+    """Outside the Idempotency-Key store (CONTRACTS 4.9 exemption, as the status withdraw, AS-206):
+    that store keeps the request path for 24 hours and the path holds the raw status token. The
+    state machine is the guard instead: a second submit is 409, an upload beyond the item's file
+    count is ``FILE_TOO_MANY``, a verified item is ``STATE_NOT_ALLOWED``."""
+
+    idempotent = False
 
 
 class DocumentsSectionView(_Base):

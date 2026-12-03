@@ -173,13 +173,17 @@ def test_upload_to_a_non_file_or_unknown_item_is_refused(requested):
     assert Document.objects.filter(owner_type="documents.submission").count() == 0
 
 
-def test_upload_replay_with_the_same_key_stores_one_file(requested):
-    key = {"HTTP_IDEMPOTENCY_KEY": "up-same-key-1"}
-    first = upload(requested.client, requested.base, "qpancard", PDF, "a.pdf", **key)
-    again = upload(requested.client, requested.base, "qpancard", PDF, "a.pdf", **key)
-    assert first.status_code == again.status_code == 201
-    assert again["Idempotent-Replay"] == "true"
+def test_a_repeated_upload_stores_one_file_and_no_idempotency_record_holds_the_token(requested):
+    from core.models import IdempotencyRecord
+
+    first = upload(requested.client, requested.base, "qpancard", PDF, "a.pdf")
+    again = upload(requested.client, requested.base, "qpancard", PDF, "a.pdf")
+    assert first.status_code == 201
+    assert_problem(again, 400, "FILE_TOO_MANY")
     assert Document.objects.filter(owner_type="documents.submission").count() == 1
+    # the status token sits in the URL: it must never be kept in the idempotency store (AS-206)
+    assert not IdempotencyRecord.objects.filter(path__contains=requested.token[:12]).exists()
+    assert not IdempotencyRecord.objects.filter(path__contains="/public/applications/").exists()
 
 
 def test_oversized_body_is_refused_before_reading(requested):
@@ -330,9 +334,9 @@ def test_submit_moves_to_submitted_notifies_the_hiring_manager_and_runs_once(req
     notes = Notification.objects.filter(type="documents.submitted")
     assert [n.user_id for n in notes] == [requested.w.hm.pk]
     assert "tab=documents" in notes[0].link
-    # the same key replays; a new key is a state error and notifies nobody again
+    # runs twice: a retry (even with the same key) is a state error and notifies nobody again
     replay = requested.client.post(f"{requested.base}/documents/submit", {}, format="json", **key)
-    assert replay.status_code == 200 and replay["Idempotent-Replay"] == "true"
+    assert_problem(replay, 409, "STATE_NOT_ALLOWED")
     again = requested.client.post(f"{requested.base}/documents/submit", {}, format="json")
     assert_problem(again, 409, "STATE_NOT_ALLOWED")
     assert Notification.objects.filter(type="documents.submitted").count() == 1
