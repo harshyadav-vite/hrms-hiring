@@ -46,10 +46,14 @@ def render_email(company_id, email_type: str, context: dict) -> tuple[str, str, 
         raise ValidationFailed(
             f"There is no template for '{email_type}'.", code="EMAIL_TEMPLATE_MISSING"
         )
-    subject = _engine.from_string(source.subject).render(Context(context, autoescape=False))
+    if source.renderer is not None:  # the provider renders itself (no template engine)
+        subject, html, text = source.renderer(context)
+    else:
+        subject = _engine.from_string(source.subject).render(Context(context, autoescape=False))
+        html = _engine.from_string(source.body_html).render(Context(context, autoescape=True))
+        text = source.body_text and _engine.from_string(source.body_text).render(
+            Context(context, autoescape=False)
+        )
     subject = " ".join(subject.split())  # a subject is one line, whatever the context held
-    html = _engine.from_string(source.body_html).render(Context(context, autoescape=True))
-    text = source.body_text and _engine.from_string(source.body_text).render(
-        Context(context, autoescape=False)
-    )
+    subject, html = registry.apply_render_guards(email_type, subject, html)  # may refuse
     return subject, html, text or strip_tags(html).strip()
