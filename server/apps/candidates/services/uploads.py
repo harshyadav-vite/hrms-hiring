@@ -17,6 +17,7 @@ from typing import Any
 
 import structlog
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 
 from apps.candidates.models import PendingUpload
 from core.errors import ValidationFailed
@@ -79,21 +80,22 @@ def store_upload(*, job, schema: dict, question_id: str, uploaded_file, email_ha
             "You have uploaded too many files for this application.", code="TOO_MANY_FILES"
         )
     data = uploaded_file.read(max_bytes + 1)
-    document = put_file(
-        data=data,
-        filename=uploaded_file.name or "file",
-        allowed=allowed,  # type: ignore[arg-type]
-        max_bytes=max_bytes,
-        owner_type=OWNER_TYPE,
-        owner_id=None,
-        company=job.company,
-        kind="resume" if question.get("system") == "resume" else "answer",
-        actor=None,
-        request=request,
-    )
-    PendingUpload.objects.create(
-        document=document, email_hash=email_hash, job_id=job.pk, question_id=question_id
-    )
+    with transaction.atomic():  # no stored file without its session link
+        document = put_file(
+            data=data,
+            filename=uploaded_file.name or "file",
+            allowed=allowed,  # type: ignore[arg-type]
+            max_bytes=max_bytes,
+            owner_type=OWNER_TYPE,
+            owner_id=None,
+            company=job.company,
+            kind="resume" if question.get("system") == "resume" else "answer",
+            actor=None,
+            request=request,
+        )
+        PendingUpload.objects.create(
+            document=document, email_hash=email_hash, job_id=job.pk, question_id=question_id
+        )
     return document
 
 

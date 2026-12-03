@@ -8,9 +8,9 @@ the checks (each refusal stops everything after it and writes nothing):
 3. the form token is genuine, for this job and at least 8 seconds old (``SUBMITTED_TOO_FAST``);
 4. the email answer is the OTP-verified email (the answer is overwritten with it);
 5. the blacklist, by email **and** phone (``APPLICATION_REFUSED``, neutral, masked event);
-6. uploaded files belong to this session (``services.uploads``), then the answers are validated by
+6. re-apply rules G01;
+7. uploaded files belong to this session (``services.uploads``), then the answers are validated by
    the shared form engine, and knockout flags are computed only after validation passes (F11);
-7. re-apply rules G01;
 8. candidate upsert, ``create_application``, the single-use form token spent LAST (so a failed
    submit gives the token back), the status link email.
 
@@ -218,23 +218,7 @@ def _submit(
             access.ApplicationRefused(), "candidates.apply.refused_blacklisted", payload, company
         )
 
-    # 6. files (ownership, stored metadata), then validation, then knockout flags
-    answers, documents = uploads.resolve_file_answers(
-        schema=schema, answers=answers, email_hash=email_hash, job=job
-    )
-    errors = validate_answers(schema, answers)
-    if errors:
-        raise ValidationFailed("Some answers need attention.", field_errors=error_messages(errors))
-    cleaned = clean_answers(schema, answers)
-    full_name = str(cleaned.get(name_q["id"], "")).strip()
-    if len(full_name) > NAME_MAX:
-        raise ValidationFailed(
-            "Some answers need attention.",
-            field_errors={name_q["id"]: [f"Use at most {NAME_MAX} characters."]},
-        )
-    flags = knockout_flags(schema, cleaned)
-
-    # 7. G01 re-apply rules
+    # 6. G01 re-apply rules (before the files and answers: a repeat gets this answer first)
     candidate = Candidate.objects.select_for_update().filter(email_hash=email_hash).first()
     if candidate is not None:
         earlier = Application.objects.filter(job_post=job, candidate=candidate)
@@ -249,6 +233,22 @@ def _submit(
                 {"job_post_id": str(job.pk)},
                 company,
             )
+
+    # 7. files (ownership, stored metadata), then validation, then knockout flags
+    answers, documents = uploads.resolve_file_answers(
+        schema=schema, answers=answers, email_hash=email_hash, job=job
+    )
+    errors = validate_answers(schema, answers)
+    if errors:
+        raise ValidationFailed("Some answers need attention.", field_errors=error_messages(errors))
+    cleaned = clean_answers(schema, answers)
+    full_name = str(cleaned.get(name_q["id"], "")).strip()
+    if len(full_name) > NAME_MAX:
+        raise ValidationFailed(
+            "Some answers need attention.",
+            field_errors={name_q["id"]: [f"Use at most {NAME_MAX} characters."]},
+        )
+    flags = knockout_flags(schema, cleaned)
 
     # 8. candidate, application, token, email
     candidate = _upsert_candidate(

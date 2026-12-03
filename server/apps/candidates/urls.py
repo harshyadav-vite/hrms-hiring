@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.candidates import public_views
+from apps.candidates import apply_views, public_views
 
 company_urlpatterns: list = []  # mounted at /api/v1/c/<slug:company>/
 global_urlpatterns: list = []  # mounted at /api/v1/
@@ -21,6 +21,16 @@ public_urlpatterns: list = [
         "companies/<slug:company>/jobs/<slug:slug>",
         public_views.PublicJobDetailView.as_view(),
         name="candidates:public-job",
+    ),
+    path(
+        "jobs/<uuid:job_id>/uploads",
+        apply_views.UploadView.as_view(),
+        name="candidates:apply-upload",
+    ),
+    path(
+        "jobs/<uuid:job_id>/apply",
+        apply_views.ApplyView.as_view(),
+        name="candidates:apply-submit",
     ),
 ]  # mounted at /api/v1/public/
 dev_urlpatterns: list = []  # mounted at /api/v1/dev/ (dev and e2e only)

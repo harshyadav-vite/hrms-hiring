@@ -21,7 +21,7 @@ from apps.accounts.models import CompanyMembership
 from apps.candidates.access import issue_form_token
 from apps.companies.models import Company
 from apps.companies.selectors import logo_url
-from apps.forms.models import FormVersion
+from apps.forms.selectors import published_version
 from apps.jobs.models import JobPost
 from apps.masters.models import Location
 from core.errors import ValidationFailed
@@ -267,17 +267,11 @@ def public_job_summary_payload(job: JobPost, company: Company) -> dict:
     }
 
 
-def published_form_version(job: JobPost) -> FormVersion | None:
-    """The latest version of the job's form. (U13 will provide
-    ``forms.selectors.published_version``; until then this reads the same row.)"""
-    return FormVersion.objects.filter(form__job_post=job).order_by("-version_no").first()
-
-
 def public_job_payload(job: JobPost) -> dict:
     """The job page. ``form_schema`` / ``form_token`` only while the job takes applications."""
     company = job.company
     accepting = job_accepting(job)
-    version = published_form_version(job) if accepting else None
+    version = published_version(job) if accepting else None
     payload = public_job_summary_payload(job, company)
     payload.update(
         {
