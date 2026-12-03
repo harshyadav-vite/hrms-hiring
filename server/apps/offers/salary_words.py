@@ -32,6 +32,34 @@ _CONFUSABLES = {
         strict=True,
     )
 }
+# Latin small capitals (U+1D00 block and friends) carry no decomposition, so NFKD leaves them.
+_SMALL_CAPITALS = {
+    0x1D00: "a",
+    0x0299: "b",
+    0x1D04: "c",
+    0x1D05: "d",
+    0x1D07: "e",
+    0xA730: "f",
+    0x0262: "g",
+    0x029C: "h",
+    0x026A: "i",
+    0x1D0A: "j",
+    0x1D0B: "k",
+    0x029F: "l",
+    0x1D0D: "m",
+    0x0274: "n",
+    0x1D0F: "o",
+    0x1D18: "p",
+    0x0280: "r",
+    0xA731: "s",
+    0x1D1B: "t",
+    0x1D1C: "u",
+    0x1D20: "v",
+    0x1D21: "w",
+    0x028F: "y",
+    0x1D22: "z",
+}
+_CONFUSABLES.update(_SMALL_CAPITALS)
 _KEEP_SPACE = {"\t", "\n", "\r", "\x0b", "\x0c"}
 
 

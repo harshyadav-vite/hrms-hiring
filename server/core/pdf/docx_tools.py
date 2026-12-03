@@ -19,6 +19,7 @@ import posixpath
 import re
 import unicodedata
 import zipfile
+from urllib.parse import unquote
 
 import structlog
 from docxtpl import DocxTemplate
@@ -113,7 +114,10 @@ _CT_PREFIXES = (
 )
 _XML_EXT = (".xml", ".rels", ".psmdcp", ".vml")
 _URL_IN_VALUE = re.compile(
-    r"(?i)\b(?:https?|ftp|ftps|file|smb|gopher|ldap|jar|sftp)://[^\s\"']+|\\\\[^\s]+"
+    r"(?i)\b(?:https?|ftp|ftps|file|smb|gopher|ldap|jar|sftp)://[^\s\"']+"  # scheme://host
+    r"|\\\\[^\s]+"  # \\server\share
+    r"|(?<![:/\w])//[^\s\"'/][^\s\"']*"  # //host/path (protocol-relative)
+    r"|\bvnd\.sun\.star\b[^\s\"']*"  # LibreOffice's own URL schemes (webdav, ...)
 )
 _SCHEMA_HOSTS = (
     "schemas.openxmlformats.org",
@@ -146,12 +150,6 @@ _SAFE_FIELDS = frozenset(
         "PRINTDATE",
         "EDITTIME",
         "FILENAME",
-        "AUTHOR",
-        "TITLE",
-        "SUBJECT",
-        "KEYWORDS",
-        "COMMENTS",
-        "DOCPROPERTY",
         "REF",
         "PAGEREF",
         "NOTEREF",
@@ -174,6 +172,12 @@ _SAFE_FIELDS = frozenset(
         "FORMDROPDOWN",
     }
 )
+# Fields that print a document property (core.xml title, subject, author, keywords, comments or a
+# custom property). A property is hidden metadata the salary check would not otherwise see on the
+# page; no offer letter needs one (AS-201), so they are refused like the fetching fields.
+_PROPERTY_FIELDS = frozenset(
+    {"AUTHOR", "TITLE", "SUBJECT", "KEYWORDS", "COMMENTS", "DOCPROPERTY", "INFO", "LASTSAVEDBY"}
+)
 _BAD_FIELD = re.compile(
     r"(?:INCLUDETEXT|INCLUDEPICTURE|INCLUDE|EMBED|LINK|DDE|DDEAUTO|IMPORT|DATABASE|MACROBUTTON"
     r"|AUTOTEXT|AUTOTEXTLIST|GOTOBUTTON|HYPERLINK|ADDIN|ASK|FILLIN|RD|PRINT|NEXT|NEXTIF|SKIPIF"
@@ -182,7 +186,17 @@ _BAD_FIELD = re.compile(
 )
 # Elements that embed objects or foreign content.
 _BAD_ELEMENTS = frozenset(
-    {"OLEObject", "control", "altChunk", "subDoc", "movie", "externalData", "attachedTemplate"}
+    {
+        "OLEObject",
+        "control",
+        "altChunk",
+        "subDoc",
+        "movie",
+        "externalData",
+        "attachedTemplate",
+        # a content control bound to a property or custom XML part prints that hidden value
+        "dataBinding",
+    }
 )
 _DTD = re.compile(r"<!\s*(DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)", re.IGNORECASE)
 
@@ -199,6 +213,18 @@ def _parser() -> etree.XMLParser:
         dtd_validation=False,
         huge_tree=False,
     )
+
+
+def _outside_target(target: str) -> bool:
+    """A relationship target that is not a plain path inside the package: it has a scheme
+    (``file:``, ``http:``, ``vnd.sun.star.webdav:`` ...), is protocol-relative (``//host``) or uses
+    a backslash (UNC path). Read raw and percent-decoded, with spaces and control characters
+    dropped, because a converter may do any of those before it fetches."""
+    for form in (target, unquote(target)):
+        text = re.sub(r"[\x00-\x20\x7f]", "", form)
+        if ":" in text.split("/", 1)[0] or text.startswith("//") or "\\" in text:
+            return True
+    return False
 
 
 def _ext(name: str) -> str:
@@ -384,7 +410,7 @@ class _Package:
                 mode = (rel.get("TargetMode") or "").strip().lower()
                 rtype = (rel.get("Type") or "").lower()
                 target = rel.get("Target") or ""
-                if mode == "external":
+                if mode == "external" or _outside_target(target):
                     raise _unsafe(
                         "The document links to something outside itself (a web address, file or "
                         "template). Remove the link and upload it again."
@@ -443,6 +469,11 @@ def _check_field(buffer: str) -> None:
         return
     first = re.match(r"(?:\\\*\s*)?([A-Za-z]+|=)", code)
     word = first.group(1).upper() if first else ""
+    if word in _PROPERTY_FIELDS:
+        raise _unsafe(
+            "The document contains a field that prints a document property (for example TITLE, "
+            "SUBJECT, AUTHOR, KEYWORDS, COMMENTS or DOCPROPERTY). Remove it and upload again."
+        )
     if word not in _SAFE_FIELDS or _BAD_FIELD.search(code):
         raise _unsafe(
             "The document contains a field that fetches, includes or runs other content "
@@ -497,6 +528,23 @@ def _check_part_xml(root) -> None:
     _check_fields(root)
 
 
+def _check_rels_urls(root) -> None:
+    """The URL scan of ``_check_part_xml`` on a relationships part, leaving out ``Type`` (a label
+    the converter never fetches, and a few real ones name hosts that are not on the schema list)."""
+    for element in root.iter():
+        if not isinstance(element.tag, str):
+            continue
+        for key, value in element.attrib.items():
+            if _ln(key) == "Type":
+                continue
+            for match in _URL_IN_VALUE.finditer(value):
+                if not _url_allowed(match.group(0)):
+                    raise _unsafe(
+                        "The document refers to something outside itself (a web address or "
+                        "file). Remove it and upload it again."
+                    )
+
+
 def check_docx_safe(docx: bytes) -> None:
     """Refuse a document that could make the converter fetch or run something (SSRF, macros).
 
@@ -510,6 +558,8 @@ def check_docx_safe(docx: bytes) -> None:
     """
     package = _Package(docx)
     try:
+        for name in sorted(n for n in package.names if n.lower().endswith(".rels")):
+            _check_rels_urls(package.xml(name))
         for name in package.xml_names():
             if name.lower().endswith(".vml"):
                 _check_vml(package.read(name))
@@ -603,12 +653,21 @@ def _loose_text(root) -> list[str]:
     return out
 
 
-def docx_text(docx: bytes) -> list[str]:
+def _is_custom_xml(name: str, ctype: str) -> bool:
+    return name.lower().startswith("customxml/") or ctype in ("application/xml", "text/xml")
+
+
+def docx_text(docx: bytes, *, include_properties: bool = True) -> list[str]:
     """The text of the document, one string per non-blank paragraph, from every XML part of the
     package whatever its name: body, tables, text boxes (Word and DrawingML), headers, footers,
     footnotes, endnotes, comments, charts and diagrams. Deleted (tracked) text, field
     instructions, symbol characters (``w:sym``) and WordArt strings are included on purpose, so
-    none of them can carry words past a check. The main document comes first."""
+    none of them can carry words past a check. The main document comes first.
+
+    ``include_properties`` (the default, which every check must keep) adds the values of the
+    document properties (core, extended, custom) and of custom XML parts, one string per value,
+    after the document text. They are hidden, but merge fields are filled into them and a field or
+    data-bound control can print them (AS-201). Pass ``False`` for the paragraph text alone."""
     package = _Package(docx)
     lines: list[str] = []
     try:
@@ -621,9 +680,13 @@ def docx_text(docx: bytes) -> list[str]:
                     text = _tidy(_paragraph_text(paragraph))
                     if text:
                         lines.append(text)
-            # Chart values and diagram text sit outside paragraphs; properties and custom XML do
-            # not print, so they stay out of the visible text.
-            if "drawingml" in package.types.get(name, "").lower():
+            # Chart values and diagram text sit outside paragraphs. So do the values of the
+            # document properties (core, extended, custom) and custom XML: they are hidden, but a
+            # field or a data-bound control can print them and merge fields are filled into
+            # them, so they are checked as text too (AS-201).
+            kind = package.types.get(name, "").lower()
+            hidden = "properties" in kind or _is_custom_xml(name, kind)
+            if "drawingml" in kind or (include_properties and hidden):
                 lines.extend(t for t in (_tidy(x) for x in _loose_text(root)) if t)
     finally:
         package.close()

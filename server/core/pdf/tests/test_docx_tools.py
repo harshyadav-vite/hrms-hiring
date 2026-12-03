@@ -42,7 +42,7 @@ def test_docx_text_includes_deleted_tracked_text_and_skips_blank_paragraphs():
     tampered = h.rewrite(
         docx, edit={h.DOCUMENT: lambda d: d.replace(b"</w:body>", deleted + b"</w:body>")}
     )
-    assert docx_text(tampered) == ["Visible", "hidden salary"]
+    assert docx_text(tampered, include_properties=False) == ["Visible", "hidden salary"]
 
 
 def test_docx_fields_finds_every_part_and_reports_odd_expressions():
@@ -95,7 +95,7 @@ def test_render_escapes_markup_in_values():
     docx = h.make_docx(["Name: {{ candidate_name }}"])
     out = render_docx(docx, {"candidate_name": "A & B <b>x</b>"}, allowed_fields={"candidate_name"})
     assert "A &amp; B &lt;b&gt;x&lt;/b&gt;" in _zip_text(out)
-    assert docx_text(out) == ["Name: A & B <b>x</b>"]
+    assert docx_text(out, include_properties=False) == ["Name: A & B <b>x</b>"]
 
 
 def test_render_strips_control_characters_and_line_breaks():
@@ -104,7 +104,7 @@ def test_render_strips_control_characters_and_line_breaks():
         {"candidate_name": "A\x00B\x0bC\nD"},
         allowed_fields={"candidate_name"},
     )
-    assert docx_text(out) == ["ABC D"]
+    assert docx_text(out, include_properties=False) == ["ABC D"]
 
 
 def test_render_unknown_field_is_refused_and_named():
@@ -183,7 +183,7 @@ def test_render_ignores_context_keys_outside_the_allowed_fields():
         {"candidate_name": "A", "salary": "99"},
         allowed_fields={"candidate_name"},
     )
-    assert docx_text(out) == ["A"]
+    assert docx_text(out, include_properties=False) == ["A"]
     assert "99" not in _zip_text(out)
 
 
