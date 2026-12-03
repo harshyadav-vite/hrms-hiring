@@ -511,3 +511,47 @@ def test_global_scope_endpoints(api, tech_admin, hr_admin, monkeypatch):
     assert ImportBatch.objects.get().company_id is None
     assert_problem(api(hr_admin).get(f"{GLOBAL}/schema"), 403, "FORBIDDEN")
     assert_event("import.committed")
+
+
+# --- redact_row: sensitive columns never reach ImportBatch.rows (U19) ---------------------------
+
+
+def test_redact_row_keeps_plain_values_out_of_the_batch_and_commit_gets_the_redacted_row(
+    api, hr_admin, company, monkeypatch
+):
+    seen = []
+
+    def redact(values):
+        return {"name": hashlib.md5((values.get("name") or "").encode()).hexdigest()[:8]}
+
+    def commit_row(row, ctx, batch):
+        seen.append(row)
+        return Widget.objects.create(company=ctx.company, name=row["name"], created_by=ctx.user)
+
+    s = widget_spec(redact_row=redact, commit_row=commit_row)
+    monkeypatch.setattr(importer, "all_specs", lambda: [s])
+    client = api(hr_admin)
+    body = validate(client, rows("Secretname")).json()
+    stored = ImportBatch.objects.get(pk=body["batchId"])
+    assert "Secretname" not in str(stored.rows) and "Secretname" not in stored.checksum
+    assert len(stored.checksum) == 64
+    # the same rows give the same batch (keyed checksum is stable), other rows another batch
+    assert validate(client, rows("Secretname")).json()["batchId"] == body["batchId"]
+    assert validate(client, rows("Othername")).json()["batchId"] != body["batchId"]
+    assert commit(client, body["batchId"], [0]).json()["created"] == 1
+    assert seen == [stored.rows[0]["values"]] and "Secretname" not in str(seen)
+    assert (
+        importer.batch_checksum(s, [{"name": "x"}])
+        != hashlib.sha256(
+            importer.json.dumps(
+                {"entity": "widgets", "rows": [{"name": "x"}]},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+    )
+
+
+def test_specs_without_redact_row_store_values_as_before(api, hr_admin, spec):
+    body = validate(api(hr_admin), rows("Bolt")).json()
+    assert ImportBatch.objects.get(pk=body["batchId"]).rows[0]["values"]["name"] == "Bolt"

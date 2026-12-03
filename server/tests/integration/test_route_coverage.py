@@ -97,3 +97,17 @@ def test_every_company_import_entity_is_swept_with_its_own_permission():
             and c.spec.permission == spec.permission
         ]
         assert matches, f"company import {spec.entity!r} ({spec.permission}) has no swept case"
+
+
+def test_global_object_needs_a_reason_and_object_scoping():
+    route = Route(
+        "api/v1/c/<slug:company>/newunit/<uuid:id>", _view("apps.newunit.views"), "newunit:detail"
+    )
+
+    def problems_for(**kw):
+        spec = RouteSpec("newunit:detail", ("GET",), access="member", url_kwargs=lambda c: {}, **kw)
+        return coverage(routes=[route], loaded=[("apps.newunit.route_specs", spec)]).problems
+
+    assert problems_for(object_scoped=True, global_object="K01: applies to every company") == []
+    assert any("without a reason" in p for p in problems_for(object_scoped=True, global_object=" "))
+    assert any("not object_scoped" in p for p in problems_for(global_object="why"))
