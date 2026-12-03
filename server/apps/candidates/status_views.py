@@ -70,7 +70,13 @@ class WithdrawView(ProblemExtrasMixin, PublicAPIView):
     Allowed from every open stage (not hired). A second withdraw is 409 ``ALREADY_IN_STAGE``;
     a closed application (not selected, offer declined, hired) is 409 ``STATE_NOT_ALLOWED``. The
     stage machine's own messages name internal stages, so they are replaced here.
+
+    Not wrapped in the Idempotency-Key store (CONTRACTS 4.9 exemption, AS-206): that store keeps the
+    request path for 24 hours and this path holds the raw status token. The stage machine is its own
+    guard: a repeat answers ``ALREADY_IN_STAGE`` and never moves anything twice.
     """
+
+    idempotent = False
 
     def post(self, request, token):
         application = application_or_404(request, token)

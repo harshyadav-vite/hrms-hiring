@@ -321,7 +321,7 @@ def test_withdraw_twice_is_409_and_hired_or_closed_cannot_withdraw(application, 
         assert Application.objects.get(pk=closed.pk).stage == stage
 
 
-def test_withdraw_replays_with_the_same_key_and_needs_a_trusted_device(application):
+def test_withdraw_needs_a_trusted_device_and_a_repeat_moves_nothing_twice(application):
     token = token_for(application)
     assert_problem(
         anonymous_client().post(f"{BASE}/{token}/withdraw", {}, format="json"), 401, "OTP_REQUIRED"
@@ -329,13 +329,31 @@ def test_withdraw_replays_with_the_same_key_and_needs_a_trusted_device(applicati
     assert Application.objects.get(pk=application.pk).stage == "applied"
     client = trusted(application)
     first = client.post(
-        f"{BASE}/{token}/withdraw", {}, format="json", HTTP_IDEMPOTENCY_KEY="withdraw-key-0001"
+        f"{BASE}/{token}/withdraw", {}, format="json", HTTP_IDEMPOTENCY_KEY="wd-key-0001"
     )
-    replay = client.post(
-        f"{BASE}/{token}/withdraw", {}, format="json", HTTP_IDEMPOTENCY_KEY="withdraw-key-0001"
+    repeat = client.post(
+        f"{BASE}/{token}/withdraw", {}, format="json", HTTP_IDEMPOTENCY_KEY="wd-key-0001"
     )
-    assert first.status_code == replay.status_code == 200 and first.json() == replay.json()
+    assert first.status_code == 200
+    assert_problem(repeat, 409, "ALREADY_IN_STAGE")
     assert StageMove.objects.filter(application=application, to_stage="withdrawn").count() == 1
+
+
+def test_no_idempotency_record_holds_the_status_token(job, mail_outbox):
+    """The apply answer carries no link, and the one write whose path holds the token (withdraw)
+    is outside the 24-hour key store, so the raw token is never kept there."""
+    from core.models import IdempotencyRecord
+
+    client = candidate_browser(job)
+    resp = apply_once(client, job)
+    assert resp.status_code == 201
+    application = Application.objects.get()
+    token = token_for(application)
+    trusted(application).post(f"{BASE}/{token}/withdraw", {}, format="json")
+    anonymous_client().post(f"{BASE}/{token}/otp/send", {}, format="json")
+    assert IdempotencyRecord.objects.exists()  # the apply and upload calls are stored
+    for record in IdempotencyRecord.objects.all():
+        assert token not in (record.path or "") and token not in (record.response_body or "")
 
 
 def test_a_long_or_multiline_reason_is_bounded_and_flattened(application):
