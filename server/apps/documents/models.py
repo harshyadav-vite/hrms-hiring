@@ -86,11 +86,6 @@ class DocumentRequest(BaseModel):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(
-                condition=~Q(state="cancelled")
-                | (Q(cancelled_at__isnull=False) & ~Q(cancel_reason="")),
-                name="documentrequest_cancelled_has_reason",
-            ),
             models.UniqueConstraint(
                 fields=["application"],
                 condition=Q(state__in=OPEN_REQUEST_STATES),

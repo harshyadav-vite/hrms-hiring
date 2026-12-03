@@ -78,6 +78,10 @@ class DocumentRequestFactory(DjangoModelFactory):
     due_at = factory.LazyFunction(lambda: timezone.now() + dt.timedelta(days=7))
     state = "sent"
     requested_by = factory.SubFactory(UserFactory)
+    cancel_reason = factory.LazyAttribute(lambda o: "Cancelled" if o.state == "cancelled" else "")
+    cancelled_at = factory.LazyAttribute(
+        lambda o: timezone.now() if o.state == "cancelled" else None
+    )
 
 
 class DocumentSubmissionFactory(DjangoModelFactory):
