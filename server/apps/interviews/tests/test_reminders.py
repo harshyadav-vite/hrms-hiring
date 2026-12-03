@@ -159,7 +159,9 @@ def test_nudge_goes_once_to_unanswered_interviews_at_48_hours(w, make, mail_outb
     assert tasks.unconfirmed_nudge() == {"due": 2, "sent": 1, "already": 1, "failed": 0}
     freeze_ist("01-12-2026 12:00")
     assert tasks.unconfirmed_nudge()["sent"] == 0
-    assert keys(mail_outbox) == sorted([f"reminder:{first.pk}:nudge", f"reminder:{second.pk}:nudge"])
+    assert keys(mail_outbox) == sorted(
+        [f"reminder:{first.pk}:nudge", f"reminder:{second.pk}:nudge"]
+    )
 
 
 def test_nudge_is_skipped_for_confirmed_declined_cancelled_postponed_and_past(
