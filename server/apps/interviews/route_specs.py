@@ -86,6 +86,7 @@ ROUTE_SPECS = [
         "interviews:public-ics",
         ("GET",),
         access="public",
+        object_scoped=True,
         url_kwargs=lambda company: {"token": "u21-probe", "id": str(_interview(company).pk)},
         note="Status token and trusted device in the endpoint: an unknown token is 404.",
     ),
@@ -93,12 +94,14 @@ ROUTE_SPECS = [
         "interviews:public-confirm",
         ("POST",),
         access="public",
+        object_scoped=True,
         url_kwargs=lambda company: {"token": "u21-probe", "id": str(_interview(company).pk)},
     ),
     RouteSpec(
         "interviews:public-decline",
         ("POST",),
         access="public",
+        object_scoped=True,
         url_kwargs=lambda company: {"token": "u21-probe", "id": str(_interview(company).pk)},
     ),
 ]
