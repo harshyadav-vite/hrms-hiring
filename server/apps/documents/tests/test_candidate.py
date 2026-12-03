@@ -363,7 +363,7 @@ def test_after_submit_the_candidate_cannot_change_anything(requested):
     fill_everything(requested)
     requested.client.post(f"{requested.base}/documents/submit", {}, format="json")
     base, client = requested.base, requested.client
-    assert_problem(upload(client, base, "qnotice_x", PDF), 409, "STATE_NOT_ALLOWED")
+    assert_problem(upload(client, base, "qdegree", PDF), 409, "STATE_NOT_ALLOWED")
     assert_problem(
         client.post(f"{base}/documents/items/qnotice/answer", {"value": "x"}, format="json"),
         409,
