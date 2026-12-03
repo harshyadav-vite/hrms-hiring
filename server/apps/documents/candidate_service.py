@@ -24,6 +24,7 @@ from core.models import Document
 
 OWNER_TYPE = "documents.submission"
 MAX_FILES_PER_REQUEST = 60
+CLOSED = "This application is closed, so documents can no longer be changed or submitted."
 LOCKED = "Your documents are with us for checking, or verified, so they cannot be changed now."
 
 
@@ -44,6 +45,8 @@ def _lock_request(application) -> DocumentRequest:
     """Lock the application, then its current request; the request must still be open for the
     candidate (``sent`` or ``sent_back``)."""
     locked = lock_application(application.pk)
+    if not locked.is_open:
+        raise StateNotAllowed(CLOSED)
     current = current_for_candidate(locked)
     if current is None:
         raise NotFound("No documents have been requested.")
@@ -99,52 +102,86 @@ def _settle(submission: DocumentSubmission) -> None:
     submission.save()
 
 
+def _preflight(application, item_id: str):
+    """Read-only look (no lock) at the item the upload is for, so the file can be sniffed, scanned
+    and stored before the application row is locked. Everything is checked again under the lock."""
+    current = current_for_candidate(application)
+    if current is None:
+        raise NotFound("No documents have been requested.")
+    question = common.question_map(current.snapshot).get(str(item_id))
+    if question is None:
+        raise NotFound("We could not find that item.")
+    if not application.is_open:
+        raise StateNotAllowed(CLOSED)
+    if current.state not in common.OPEN_FOR_CANDIDATE:
+        raise StateNotAllowed(LOCKED)
+    if question["type"] != common.FILE_TYPE:
+        raise ValidationFailed(
+            "This item takes an answer, not a file.",
+            field_errors={str(item_id): ["Type an answer instead."]},
+        )
+    return current, question
+
+
+def _discard(document: Document, reason: str) -> None:
+    """Take a stored file out of use (soft delete: the bytes and the row stay for the record)."""
+    Document.objects.filter(pk=document.pk).update(
+        status=Document.STATUS_INACTIVE,
+        deactivated_at=timezone.now(),
+        deactivation_reason=reason,
+    )
+
+
 def upload_file(application, *, item_id: str, upload, request=None) -> dict:
     """Store one file onto a file item. Limits are the item's own: ``accept`` and ``maxSizeMb``
-    are enforced by ``put_file`` from the sniffed content, ``maxFiles`` from the stored count."""
-    with transaction.atomic():
-        doc_request = _lock_request(application)
-        question, submission = _item(doc_request, item_id)
-        if question["type"] != common.FILE_TYPE:
-            raise ValidationFailed(
-                "This item takes an answer, not a file.",
-                field_errors={str(item_id): ["Type an answer instead."]},
+    are enforced by ``put_file`` from the sniffed content, ``maxFiles`` from the stored count.
+
+    The file is sniffed, scanned and written first, with no row lock held; the application is locked
+    only to attach it, and a file that cannot be attached is taken out of use."""
+    _current, question = _preflight(application, item_id)
+    accept, max_bytes, max_files = common.file_rules(question)
+    document = storage.put_file(
+        data=upload.read(),
+        filename=upload.name or "file",
+        allowed=accept,
+        max_bytes=max_bytes,
+        owner_type=OWNER_TYPE,
+        owner_id=None,
+        company=application.company,
+        kind="checklist",
+        request=request,
+    )
+    try:
+        with transaction.atomic():
+            doc_request = _lock_request(application)
+            _question, submission = _item(doc_request, item_id)
+            if submission.documents.count() >= max_files:
+                raise FileLimitReached(
+                    f"You can add up to {max_files} file{'s' if max_files != 1 else ''} here. "
+                    "Remove one first.",
+                    field_errors={str(item_id): [f"Up to {max_files} file(s)."]},
+                )
+            total = DocumentSubmission.documents.through.objects.filter(
+                documentsubmission__request=doc_request
+            ).count()
+            if total >= MAX_FILES_PER_REQUEST:
+                raise FileLimitReached("That is the most files one request can hold.")
+            Document.objects.filter(pk=document.pk).update(owner_id=submission.pk)
+            before = submission.state
+            submission.documents.add(document)
+            _settle(submission)
+            _record(
+                "documents.file.added",
+                doc_request,
+                submission,
+                {"state": before},
+                {"state": submission.state},
+                request,
+                {"document_id": str(document.pk)},
             )
-        accept, max_bytes, max_files = common.file_rules(question)
-        if submission.documents.count() >= max_files:
-            raise FileLimitReached(
-                f"You can add up to {max_files} file{'s' if max_files != 1 else ''} here. "
-                "Remove one first.",
-                field_errors={str(item_id): [f"Up to {max_files} file(s)."]},
-            )
-        total = DocumentSubmission.documents.through.objects.filter(
-            documentsubmission__request=doc_request
-        ).count()
-        if total >= MAX_FILES_PER_REQUEST:
-            raise FileLimitReached("That is the most files one request can hold.")
-        document = storage.put_file(
-            data=upload.read(),
-            filename=upload.name or "file",
-            allowed=accept,
-            max_bytes=max_bytes,
-            owner_type=OWNER_TYPE,
-            owner_id=submission.pk,
-            company=application.company,
-            kind="checklist",
-            request=request,
-        )
-        before = submission.state
-        submission.documents.add(document)
-        _settle(submission)
-        _record(
-            "documents.file.added",
-            doc_request,
-            submission,
-            {"state": before},
-            {"state": submission.state},
-            request,
-            {"document_id": str(document.pk)},
-        )
+    except Exception:
+        _discard(document, "Upload was not attached to a document item")
+        raise
     return section(application)
 
 
@@ -155,7 +192,10 @@ def remove_file(application, *, item_id, document_id, request=None) -> dict:
         doc_request = _lock_request(application)
         try:
             document = Document.objects.filter(
-                pk=document_id, owner_type=OWNER_TYPE, company=application.company
+                pk=document_id,
+                owner_type=OWNER_TYPE,
+                company=application.company,
+                status="active",
             ).first()
         except (ValueError, TypeError, ValidationError):
             document = None
@@ -172,6 +212,7 @@ def remove_file(application, *, item_id, document_id, request=None) -> dict:
             raise StateNotAllowed("This document is already verified and cannot be changed.")
         before = submission.state
         submission.documents.remove(document)
+        _discard(document, "Removed by the candidate")
         _settle(submission)
         _record(
             "documents.file.removed",

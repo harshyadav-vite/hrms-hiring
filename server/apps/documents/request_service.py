@@ -244,14 +244,20 @@ def cancel_request(ctx, request_id, *, reason: str, request=None) -> DocumentReq
         doc_request.cancelled_by = ctx.actor
         doc_request.updated_by = ctx.actor
         doc_request.save()
-        move_stage(
-            application=application,
-            to_stage="interview",
-            source="documents.cancel",
-            ctx=ctx,
-            reason=reason,
-            request=request,
-        )
+        if application.is_open:
+            move_stage(
+                application=application,
+                to_stage="interview",
+                source="documents.cancel",
+                ctx=ctx,
+                reason=reason,
+                request=request,
+            )
+        elif application.stage == "rejected" and application.stage_before_rejection == "documents":
+            # A closed application keeps its stage (the kernel moves nothing from there), but a
+            # later restore must land in Interview, where a new request can be made.
+            application.stage_before_rejection = "interview"
+            application.save(update_fields=["stage_before_rejection", "updated_at"])
         record_event(
             event_type="documents.request.cancelled",
             actor=ctx.actor,

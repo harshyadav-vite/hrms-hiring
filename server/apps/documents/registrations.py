@@ -64,7 +64,9 @@ def _submission_file_access(ctx, document, action: str) -> bool:
         return False
     try:
         application_ids = DocumentSubmission.objects.filter(
-            pk=document.owner_id, request__application__company_id=ctx.company.pk
+            pk=document.owner_id,
+            documents=document,  # a removed file is no longer on its item: nobody sees it
+            request__application__company_id=ctx.company.pk,
         ).values("request__application_id")
         if not application_ids:
             return False

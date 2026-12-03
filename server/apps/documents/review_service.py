@@ -38,9 +38,17 @@ def _submission_and_request(ctx, submission_id, *, need: str):
     return found
 
 
+def _require_open(application) -> None:
+    if not application.is_open:
+        raise StateNotAllowed(
+            "This application is closed, so its documents can no longer be reviewed."
+        )
+
+
 def _lock(found: DocumentSubmission):
     """Lock in the order the other writers use: application, request, item."""
-    lock_application(found.request.application_id)
+    application = lock_application(found.request.application_id)
+    _require_open(application)
     doc_request = DocumentRequest.objects.select_for_update().get(pk=found.request_id)
     submission = DocumentSubmission.objects.select_for_update().get(pk=found.pk)
     return doc_request, submission
@@ -166,6 +174,7 @@ def return_request(
     with transaction.atomic():
         found = request_service.get_request_for(ctx, request_id, need="documents.verify")
         application = lock_application(found.application_id)
+        _require_open(application)
         doc_request = DocumentRequest.objects.select_for_update().get(pk=found.pk)
         _require_reviewable(doc_request)
         questions = common.question_map(doc_request.snapshot)

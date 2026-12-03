@@ -74,7 +74,7 @@ def _bulk_row(application_id, ctx, *, request=None, **params):
     request_service.create_request(ctx, application_id, request=request, **params)
 
 
-class RequestBulkView(CompanyAPIView):
+class RequestBulkView(BodyCapMixin, CompanyAPIView):
     permission_classes = _perm("documents.request")
 
     def post(self, request, company):

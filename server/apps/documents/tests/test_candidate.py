@@ -180,7 +180,7 @@ def test_a_repeated_upload_stores_one_file_and_no_idempotency_record_holds_the_t
     again = upload(requested.client, requested.base, "qpancard", PDF, "a.pdf")
     assert first.status_code == 201
     assert_problem(again, 400, "FILE_TOO_MANY")
-    assert Document.objects.filter(owner_type="documents.submission").count() == 1
+    assert Document.objects.filter(owner_type="documents.submission", status="active").count() == 1
     # the status token sits in the URL: it must never be kept in the idempotency store (AS-206)
     assert not IdempotencyRecord.objects.filter(path__contains=requested.token[:12]).exists()
     assert not IdempotencyRecord.objects.filter(path__contains="/public/applications/").exists()
@@ -265,7 +265,7 @@ def test_a_file_cannot_be_removed_through_another_item(requested):
         f"{base}/documents/items/qpancard/remove-file", {"documentId": doc_id}, format="json"
     )
     assert resp.status_code == 200 and resp.json()["itemStatus"]["qpancard"] == {"state": "waiting"}
-    assert Document.objects.get(pk=doc_id).status == "active"  # nothing is deleted
+    assert Document.objects.filter(pk=doc_id).exists()  # nothing is deleted (soft delete)
 
 
 def test_own_file_is_served_with_safe_headers_and_audited(requested):

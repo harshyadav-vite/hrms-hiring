@@ -51,7 +51,9 @@ class RequestInputSerializer(SendFieldsSerializer):
 
 
 class BulkRequestInputSerializer(SendFieldsSerializer):
-    ids = serializers.ListField(child=serializers.CharField(max_length=64), required=False)
+    ids = serializers.ListField(
+        child=serializers.CharField(max_length=64), required=False, max_length=500
+    )
     filter = serializers.DictField(child=serializers.CharField(allow_blank=True), required=False)
     due_date = serializers.DateField(required=False, allow_null=True)
 
