@@ -363,6 +363,8 @@ def test_list_filters_search_and_sort(api, hr_admin, ctx, company, other_company
     assert ids("reason=no_show_twice") == {str(b.pk)}
     assert ids("reason=misconduct,other") == {str(a.pk), str(c.pk)}
     assert ids(f"addedInCompany={other_company.pk}") == {str(b.pk)}
+    assert ids(f"addedInCompany={other_company.slug}") == {str(b.pk)}
+    assert ids(f"id={a.pk}") == {str(a.pk)}
     assert ids("search=al****") == {str(a.pk)}
     assert ids("search=interviews") == {str(b.pk)}
     assert ids("addedAt_from=2020-01-01&addedAt_to=2099-01-01") == {str(a.pk), str(b.pk), str(c.pk)}

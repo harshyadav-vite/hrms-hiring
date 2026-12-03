@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
@@ -57,12 +58,31 @@ class ActiveFilter(Filter):
         return qs.filter(removed_at__isnull=(raw == "true"))
 
 
+@dataclass
+class CompanyFilter(Filter):
+    """``?addedInCompany=<id or slug>,...``: the screen lists the user's own companies by slug;
+    tests and other callers may use the id."""
+
+    def apply(self, qs, name, params):
+        raw = (params.get(name) or "").strip()
+        if not raw:
+            return qs
+        ids, slugs = [], []
+        for part in [p.strip() for p in raw.split(",") if p.strip()][:20]:
+            try:
+                ids.append(uuid.UUID(part))
+            except ValueError:
+                slugs.append(part[:64])
+        return qs.filter(Q(added_in_company_id__in=ids) | Q(added_in_company__slug__in=slugs))
+
+
 FILTER_SPEC = FilterSpec(
     fields={
+        "id": RelationFilter("id"),  # the notification link opens one entry
         "active": ActiveFilter("removed_at"),
         "reason": EnumFilter("reason", choices=tuple(REASON_LABELS)),
         "addedAt": DateRangeFilter("created_at"),
-        "addedInCompany": RelationFilter("added_in_company_id"),
+        "addedInCompany": CompanyFilter("added_in_company_id"),
     },
     # The masked copies and the note only: the hashes are never searchable.
     search=["email_masked", "phone_masked", "note"],
