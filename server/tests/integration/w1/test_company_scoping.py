@@ -7,7 +7,8 @@ its method is not swept here until a spec names it. For each company case and me
 * no token                       -> 401 NOT_AUTHENTICATED
 * a member of company B only, calling company A's slug with company A's objects
                                  -> 403 COMPANY_ACCESS_DENIED, and no data in the body
-* the same member on their own slug with company A's object ids (BOLA, object_scoped specs)
+* the same member on their own slug with company A's object ids (BOLA, object_scoped specs, except
+  ``global_object`` ones, which have their own case below)
                                  -> never 2xx; 403 or 404 (NOT_FOUND where the role is held)
 * an unknown company slug        -> 404 NOT_FOUND
 * the technical admin            -> 200 on every GET
@@ -31,8 +32,10 @@ COMPANY = [c for c in SWEPT if c.route.is_company]
 GLOBAL = [c for c in SWEPT if not c.route.is_company]
 COMPANY_IDS = [c.id for c in COMPANY]
 GLOBAL_IDS = [c.id for c in GLOBAL]
-DETAIL = [c for c in COMPANY if c.spec.object_scoped]
+DETAIL = [c for c in COMPANY if c.spec.object_scoped and c.spec.global_object is None]
 DETAIL_IDS = [c.id for c in DETAIL]
+GLOBAL_OBJECT = [c for c in COMPANY if c.spec.global_object is not None]
+GLOBAL_OBJECT_IDS = [c.id for c in GLOBAL_OBJECT]
 GET_COMPANY = [c for c in COMPANY if c.method == "GET"]
 GET_COMPANY_IDS = [c.id for c in GET_COMPANY]
 OPEN_GLOBAL_GET = [c for c in GLOBAL if c.spec.access == "signed_in" and c.method == "GET"]
@@ -109,6 +112,28 @@ def test_company_a_objects_are_invisible_under_company_b(api, outsider, case, co
         assert resp.json()["code"] == "FORBIDDEN"  # the role is not held: no lookup happened
     for marker in LEAK_MARKERS:
         assert marker not in resp.content
+
+
+# --- global objects (K01): visible from every company, reachable only with the key ----------------
+
+
+@pytest.mark.parametrize("case", GLOBAL_OBJECT, ids=GLOBAL_OBJECT_IDS)
+def test_a_global_object_is_reached_with_the_key_and_refused_without_it(
+    api, make_user, outsider, case, co_a, co_b
+):
+    from core.permissions import registry
+
+    kwargs = kwargs_for(case.spec, co_a)
+    url = url_for(case, co_a, slug=co_b.slug, kwargs=kwargs)
+    resp = _send(api(outsider), case, url, _body(case))
+    # the row really exists and the key holder of company B reaches it: no 404 masking
+    assert resp.status_code not in (401, 403, 404), f"{case.method} {url} -> {resp.status_code}"
+    keyless = [r for r in registry.ROLES if case.spec.permission not in registry.ROLE_BUNDLES[r]]
+    for role in keyless:
+        user = make_user(company=co_b, roles=[role])
+        refused = _send(api(user), case, url, _body(case))
+        assert refused.status_code == 403, f"{role}: {case.method} {url} -> {refused.status_code}"
+        assert refused.json()["code"] == "FORBIDDEN"
 
 
 # --- unknown slug and the technical admin ----------------------------------------------------

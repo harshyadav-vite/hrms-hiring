@@ -30,6 +30,15 @@ right company (the company of the caller, and the other company for the BOLA swe
 build ids); it creates or finds real rows, so nothing is hard-coded. ``object_scoped=True`` marks a
 route whose ``<uuid:id>`` names one row, so the BOLA sweep runs on it. ``body`` is a probe body for
 write methods in that BOLA sweep, for endpoints that validate before they look a row up.
+
+``global_object="<reason>"`` (one-off, U19) marks an ``object_scoped`` route whose row is meant to be
+visible from every company (for example K01: blacklist entries apply across all companies; only the
+URL is per company, for the permission). It is exempt from exactly one case: "company A's object
+is invisible under company B". Every other case still runs, plus one that proves the exemption is
+not a hole: the key holder of company B reaches the row (no 404 masking) and a user of company B
+without the key gets 403. A ``global_object`` without a reason, or on a route that is not
+``object_scoped``, fails the coverage test. The route must still scope what it *returns* to the URL
+company (test that in the app).
 """
 
 from __future__ import annotations
@@ -61,6 +70,7 @@ class RouteSpec:
     permission: str | None = None
     url_kwargs: UrlKwargs | None = None
     object_scoped: bool = False
+    global_object: str | None = None  # the reason the row is visible from every company
     body: dict | None = None
     note: str = field(default="", compare=False)
 
@@ -237,6 +247,15 @@ def coverage(
             if spec.url_kwargs is None and set(route.params) - {"company"}:
                 problems.append(
                     f"{module}: RouteSpec {spec.name!r} needs url_kwargs for {route.params}"
+                )
+            if spec.global_object is not None and not spec.global_object.strip():
+                problems.append(
+                    f"{module}: RouteSpec {spec.name!r} sets global_object without a reason"
+                    " (say why every company may see this row)"
+                )
+            if spec.global_object is not None and not spec.object_scoped:
+                problems.append(
+                    f"{module}: RouteSpec {spec.name!r} sets global_object but is not object_scoped"
                 )
             if ("id" in route.params) != spec.object_scoped:
                 problems.append(

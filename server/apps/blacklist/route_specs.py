@@ -6,6 +6,7 @@ from apps.blacklist.factories import BlacklistEntryFactory
 from tests.integration.route_spec import RouteSpec
 
 KEY = "blacklist.manage"
+GLOBAL = "K01: blacklist entries apply across all companies; only the URL is per company (AS-10)"
 REASON_PROBE = {"reason": "u19 probe"}
 
 
@@ -33,6 +34,7 @@ ROUTE_SPECS: list[RouteSpec] = [
         permission=KEY,
         url_kwargs=by_id,
         object_scoped=True,
+        global_object=GLOBAL,
         body=REASON_PROBE,
     ),
     RouteSpec(
@@ -42,5 +44,6 @@ ROUTE_SPECS: list[RouteSpec] = [
         permission=KEY,
         url_kwargs=by_id,
         object_scoped=True,
+        global_object=GLOBAL,
     ),
 ]
