@@ -92,6 +92,10 @@ class Interview(BaseModel):
     attendance = models.CharField(max_length=10, choices=ATTENDANCE_CHOICES, null=True, blank=True)
     invited_at = models.DateTimeField(null=True, blank=True)
     sequence = models.PositiveIntegerField(default=0)  # .ics SEQUENCE: +1 on every change
+    # U21 additions: what the candidate is told, where the answer came from, who sent the mail.
+    candidate_note = models.TextField(blank=True, default="")  # shown to the candidate
+    responded_ip = models.GenericIPAddressField(null=True, blank=True)  # pii: ip (candidate answer)
+    sender_id = models.UUIDField(null=True, blank=True)  # mailbox of the invitation (no FK)
 
     class Meta:
         indexes = [
