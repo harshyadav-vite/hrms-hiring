@@ -1,3 +1,3 @@
-export function DayPrintActions(_props: { company: string; batchId: string }) {
+export function DayPrintActions(): null {
   return null;
 }

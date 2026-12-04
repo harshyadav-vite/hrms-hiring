@@ -14,7 +14,6 @@ import { useCompany } from "@/shared/auth";
 import { ToneChip } from "@/shared/components/chips";
 import { ForbiddenPage, Icon, LoadingScreen, NotFoundPage } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
-import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { formatDate, formatScore, formatTime } from "@/shared/utils/format";
 import { DayPrintActions } from "@/modules/printing/components/DayPrintActions";
 import { REASON_MAX, REMARK_MAX, marksProblem, marksToNumber } from "../schemas";
@@ -114,12 +113,21 @@ function ErrorText({ id, text }: { id: string; text?: string }) {
   ) : null;
 }
 
-function GridBody({ company, batchId, grid }: { company: string; batchId: string; grid: ScoreGrid }) {
+function GridBody({
+  company,
+  batchId,
+  grid,
+}: {
+  company: string;
+  batchId: string;
+  grid: ScoreGrid;
+}) {
   const save = useSaveScoreGrid(company, batchId);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, RowErrors>>({});
   const tableRef = useRef<HTMLTableElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const labels = grid.setLabels;
 
   const draftOf = useCallback(
@@ -127,8 +135,7 @@ function GridBody({ company, batchId, grid }: { company: string; batchId: string
     [drafts, labels],
   );
   const dirtyRows = useMemo(
-    () =>
-      grid.rows.filter((r) => drafts[r.applicationId] && isDirty(r, draftOf(r), labels)),
+    () => grid.rows.filter((r) => drafts[r.applicationId] && isDirty(r, draftOf(r), labels)),
     [grid.rows, drafts, draftOf, labels],
   );
 
@@ -224,6 +231,22 @@ function GridBody({ company, batchId, grid }: { company: string; batchId: string
     }
   };
 
+  // Ctrl+Enter saves from anywhere in the sheet (D13).
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return undefined;
+    const handler = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+        event.preventDefault();
+        void submitRef.current();
+      }
+    };
+    el.addEventListener("keydown", handler);
+    return () => el.removeEventListener("keydown", handler);
+  }, []);
+
   // Enter moves to the same column in the next row (Tab moves along the row).
   const onMarksKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter" || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
@@ -240,7 +263,15 @@ function GridBody({ company, batchId, grid }: { company: string; batchId: string
 
   const max = grid.maxMarks;
   return (
-    <div className="flex flex-col gap-3" onKeyDown={onCtrlEnter(() => void submit())}>
+    <form
+      className="flex flex-col gap-3"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      ref={formRef}
+    >
       {!grid.hasTestSet ? (
         <Alert severity="warning">
           This job has no test set yet, so scores cannot be entered. Set the maximum marks in the
@@ -425,8 +456,14 @@ function GridBody({ company, batchId, grid }: { company: string; batchId: string
                       {scored ? (
                         <div className="flex flex-col items-start gap-1">
                           <ToneChip
-                            tone={row.result?.revision && row.result.revision > 1 ? "info" : "success"}
-                            label={row.result?.revision && row.result.revision > 1 ? "Corrected" : "Saved"}
+                            tone={
+                              row.result?.revision && row.result.revision > 1 ? "info" : "success"
+                            }
+                            label={
+                              row.result?.revision && row.result.revision > 1
+                                ? "Corrected"
+                                : "Saved"
+                            }
                           />
                           {grid.canScore && locked ? (
                             <Button
@@ -442,7 +479,9 @@ function GridBody({ company, batchId, grid }: { company: string; batchId: string
                       ) : dirty ? (
                         <ToneChip tone="warning" label="Unsaved" />
                       ) : (
-                        <span className="text-xs text-ink-3">{index + 1} of {grid.rows.length}</span>
+                        <span className="text-xs text-ink-3">
+                          {index + 1} of {grid.rows.length}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -472,7 +511,7 @@ function GridBody({ company, batchId, grid }: { company: string; batchId: string
           </Button>
         </div>
       ) : null}
-    </div>
+    </form>
   );
 }
 
@@ -500,7 +539,7 @@ export default function ScoreGridPage() {
           { label: "Interview day" },
           { label: "Test scores" },
         ]}
-        actions={<DayPrintActions company={company} batchId={batchId} />}
+        actions={<DayPrintActions />}
       />
       <GridBody company={company} batchId={batchId} grid={g} />
     </div>
