@@ -14,7 +14,7 @@ const SENT = {
   resendAfterSeconds: 60,
   expiresInMinutes: 10,
 };
-const REFUSAL = "We are unable to accept an application from this email address.";
+const REFUSAL = "We are unable to process your application.";
 
 interface Recorded {
   send: Record<string, unknown>[];
