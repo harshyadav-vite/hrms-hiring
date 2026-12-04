@@ -24,7 +24,15 @@ from core.testing.asserts import assert_no_internal_fields
 pytestmark = pytest.mark.django_db
 
 SERVER = Path(settings.BASE_DIR) if hasattr(settings, "BASE_DIR") else Path(__file__).parents[3]
-FORBIDDEN_ROUTE_WORDS = ("assessment", "offer-template", "offer_template", "test-set", "answer")
+FORBIDDEN_ROUTE_WORDS = (
+    "assessment",
+    "offer-template",
+    "offer_template",
+    "test-set",
+    "answer",
+    "print-sheet",
+    "resumes.pdf",
+)
 
 
 def _walk(patterns, prefix=""):

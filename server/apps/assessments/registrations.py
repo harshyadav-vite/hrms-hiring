@@ -26,6 +26,10 @@ def _document_access(ctx, document, action: str) -> bool:
     panel members of that job). The answer key needs ``assessments.answer_key.view`` (HR admin and
     the hiring manager); recruiters and panel members never get it. Viewing, downloading and
     printing are all allowed under the same key and all of them are logged by core.
+
+    Printing a *paper* is narrower (plan "Print test papers": hiring manager and panel only): it
+    also needs ``assessments.score`` on the job (HR admin, hiring manager) or a seat on the job's
+    panel, so a recruiter can read a paper but not print it (U26).
     """
     if (
         ctx is None
@@ -41,8 +45,13 @@ def _document_access(ctx, document, action: str) -> bool:
     )
     for item in files:
         job = item.assessment.job_post
-        if job.company_id == ctx.company.pk and need in job_permissions(ctx, job):
-            return True
+        if job.company_id != ctx.company.pk or need not in (keys := job_permissions(ctx, job)):
+            continue
+        if action == "print" and need == PAPER_KEY:
+            on_panel = ctx.user is not None and job.panel.filter(pk=ctx.user.pk).exists()
+            if "assessments.score" not in keys and not on_panel:
+                continue
+        return True
     return False
 
 

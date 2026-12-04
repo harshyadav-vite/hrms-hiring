@@ -539,7 +539,7 @@ export default function ScoreGridPage() {
           { label: "Interview day" },
           { label: "Test scores" },
         ]}
-        actions={<DayPrintActions />}
+        actions={<DayPrintActions company={company} batchId={batchId} />}
       />
       <GridBody company={company} batchId={batchId} grid={g} />
     </div>

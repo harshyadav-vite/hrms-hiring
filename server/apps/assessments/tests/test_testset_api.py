@@ -344,6 +344,14 @@ def test_viewing_downloading_and_printing_are_logged(api, keyed):
     assert_event("document.printed", count=1)
 
 
+def test_a_recruiter_can_open_a_paper_but_not_print_it(api, keyed):
+    w, paper, _key = keyed
+    assert doc(api(w.rec), w.company, paper).status_code == 200
+    assert_problem(api(w.rec).post(f"/api/v1/c/vdtc/documents/{paper}/printed"), 403, "FORBIDDEN")
+    assert api(w.panel_user).post(f"/api/v1/c/vdtc/documents/{paper}/printed").status_code == 204
+    assert api(w.hr).post(f"/api/v1/c/vdtc/documents/{paper}/printed").status_code == 204
+
+
 # --- versioning once a score exists ---------------------------------------------------------------------
 
 
