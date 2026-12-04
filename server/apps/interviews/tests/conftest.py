@@ -14,6 +14,7 @@ from core import ids
 
 BASE = "/api/v1/c/vdtc"
 
+
 @pytest.fixture(autouse=True)
 def restore_uuid7_clock():
     saved = (ids._last_ms, ids._counter)

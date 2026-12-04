@@ -8,4 +8,8 @@ LABELS: dict[str, str] = {
     "interviews.interview.cancelled": "Cancelled the interview: {reason}",
     "interviews.interview.response_set": "Recorded the candidate's answer by hand",
     "interviews.interview.candidate_responded": "The candidate answered the interview invitation",
+    "interviews.interview.attendance_set": "Marked the candidate present or absent",
+    "interviews.decision.recorded": "Recorded the panel decision",
+    "interviews.salary.forwarded": "Forwarded the negotiated salary to the HR admin",
+    "salary.viewed": "Opened the negotiated salary",
 }
