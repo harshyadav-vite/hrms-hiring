@@ -27,6 +27,7 @@ dropped the same way, so a provider slip cannot leak.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import structlog
@@ -54,12 +55,17 @@ INTERNAL_FIELDS = frozenset(
         "interviewer interviewers interviewerId interviewerName recruiter recruiterId owner "
         "ownerId assignedTo assignedToId assignee actor actorId actorName user userId "
         "candidateId applicationId email phone"
+        # contact and staff spellings a provider might use (U20 re-check)
+        " emailAddress contactEmail personalEmail workEmail mail phoneNumber contactPhone mobile"
+        " mobileNumber whatsapp interviewerEmail panelMembers panelists staff staffName reviewer"
+        " reviewers reviewedBy approver approvedBy handledBy"
     ).split()
 )
 
 
 def _flat(key: str) -> str:
-    return key.replace("_", "").replace("-", "").lower()
+    """Lower-case with every non-alphanumeric removed: ``Email Address`` == ``email_address``."""
+    return re.sub(r"[^0-9a-z]", "", key.lower())
 
 
 def has_internal_fields(node: Any) -> bool:

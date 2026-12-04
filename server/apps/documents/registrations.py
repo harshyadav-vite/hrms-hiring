@@ -94,4 +94,19 @@ def _documents_section(application):
 registries.job_readiness.register("documents", checklist_ready)
 registries.job_clone_hooks.register("documents", clone_checklist)
 registries.document_access.register("documents.submission", _submission_file_access)
-registries.status_sections.register("documents", _documents_section, order=20)
+registries.status_sections.register(
+    "documents",
+    _documents_section,
+    order=20,
+    fields=(
+        "requestId",
+        "state",
+        "dueDate",
+        "overdue",
+        "canEdit",
+        "canSubmit",
+        "schema",
+        "answers",
+        "itemStatus",
+    ),
+)
