@@ -77,6 +77,12 @@ class DocumentRequest(BaseModel):
     )
     submitted_at = models.DateTimeField(null=True, blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
+    sent_back_at = models.DateTimeField(null=True, blank=True)  # last "send back" email (U22)
+    cancel_reason = models.TextField(blank=True, default="")  # H11: HR admin cancels, with a reason
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.RESTRICT, related_name="+"
+    )
 
     class Meta:
         constraints = [

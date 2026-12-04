@@ -646,7 +646,7 @@ def test_otp_send_for_a_blocked_email_is_the_neutral_refusal(
         format="json",
     )
     body = assert_problem(resp, 403, "APPLICATION_REFUSED")
-    assert body["detail"] == "We are unable to accept an application from this email address."
+    assert body["detail"] == "We are unable to process your application."
     assert (
         "blacklist" not in json.dumps(body).lower() and "misconduct" not in json.dumps(body).lower()
     )

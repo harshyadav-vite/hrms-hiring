@@ -66,6 +66,9 @@ class Application(BaseModel, CompanyOwned):
     stage = models.CharField(max_length=60, default="applied")  # core key or custom:<id>
     stage_before_rejection = models.CharField(max_length=60, blank=True, default="")
     status_token_hash = models.CharField(max_length=64, unique=True)  # pii: derived, never returned
+    # The raw status token, Fernet-encrypted, so routine emails can carry the same link again
+    # (``apps.candidates.status_links.status_link_for``). Lookups stay by hash; never returned.
+    status_token_enc = EncryptedTextField(null=True, blank=True)  # pii: secret
     submitted_at = models.DateTimeField()
     submitted_ip = models.GenericIPAddressField(null=True, blank=True)  # pii: ip
     declaration_at = models.DateTimeField(null=True, blank=True)  # AS-05

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from apps.documents.models import ChecklistTemplate, DocumentChecklist, DocumentRequest
+from apps.documents.models import (
+    OPEN_REQUEST_STATES,
+    ChecklistTemplate,
+    DocumentChecklist,
+    DocumentRequest,
+)
 
 
 def empty_checklist_schema() -> dict:
@@ -39,3 +44,29 @@ def templates_for(company):
 
 def get_template(company, template_id) -> ChecklistTemplate | None:
     return ChecklistTemplate.objects.filter(company=company, pk=template_id).first()
+
+
+# --- requests (U22) ---
+
+
+def open_request(application_id) -> DocumentRequest | None:
+    """The application's open request (``sent``, ``submitted`` or ``sent_back``), if any. U25 uses
+    it to lock decision changes (H11)."""
+    return DocumentRequest.objects.filter(
+        application_id=application_id, state__in=OPEN_REQUEST_STATES
+    ).first()
+
+
+def request_is_verified(application_id) -> bool:
+    """Is the application's document set fully verified? (U27's offer gate.)"""
+    return DocumentRequest.objects.filter(application_id=application_id, state="verified").exists()
+
+
+def current_request(application_id) -> DocumentRequest | None:
+    """The open request, else the newest verified one; ``None`` after a cancel or before any."""
+    return (
+        DocumentRequest.objects.filter(application_id=application_id)
+        .exclude(state="cancelled")
+        .order_by("-created_at", "-id")
+        .first()
+    )

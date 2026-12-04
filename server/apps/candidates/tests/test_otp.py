@@ -22,7 +22,7 @@ from core.testing.asserts import assert_problem, assert_runs_twice
 
 pytestmark = pytest.mark.django_db
 
-REFUSAL = "We are unable to accept an application from this email address."
+REFUSAL = "We are unable to process your application."
 EMAIL = "ravi.kumar@example.test"
 
 
