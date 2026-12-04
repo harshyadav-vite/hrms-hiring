@@ -165,6 +165,25 @@ def _lock_company_templates(ctx) -> list[StageTemplate]:
     )
 
 
+def add_stage_to_default(ctx, stage: PipelineStage, *, request=None) -> bool:
+    """Append a newly created stage to the company's default template, so it can be used at once
+    (U23 review L2). Returns False (and changes nothing) when there is no default template or it
+    already holds the most custom stages a template may have. Call inside ``atomic()``."""
+    default = next((t for t in _lock_company_templates(ctx) if t.is_default), None)
+    if default is None:
+        return False
+    before = _payload(default)
+    entries = before["entries"]
+    if sum(1 for e in entries if e.startswith(CUSTOM_PREFIX)) >= MAX_CUSTOM_PER_TEMPLATE:
+        return False
+    StageTemplateItem.objects.create(template=default, stage=stage, position=len(entries))
+    default.updated_by = ctx.actor
+    default.save(update_fields=["updated_by", "updated_at"])
+    default = StageTemplate.objects.get(pk=default.pk)
+    _event(ctx, "updated", default, {"before": before, "after": _payload(default)}, request)
+    return True
+
+
 def _duplicate() -> Conflict:
     return Conflict(
         "A template with this name already exists.",

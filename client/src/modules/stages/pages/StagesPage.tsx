@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { toastApiError } from "@/api/errors";
 import {
   useAllStages,
+  useAllTemplates,
   useSetStageActive,
   type StageRow,
   type TemplateRow,
@@ -30,6 +31,13 @@ export default function StagesPage() {
   const confirm = useConfirm();
   const setActive = useSetStageActive(slug);
   const allStages = useAllStages(slug);
+  const allTemplates = useAllTemplates(slug);
+  // A new stage joins the default template on the server; with no default there is nowhere for it
+  // to go, so say what to do next (U23 review L2).
+  const needsTemplate =
+    (allStages.data ?? []).some((s) => s.active) &&
+    allTemplates.data !== undefined &&
+    !allTemplates.data.some((t) => t.isDefault);
   const [stageDialog, setStageDialog] = useState<{ stage?: StageRow } | null>(null);
   const [templateDialog, setTemplateDialog] = useState<{ template?: TemplateRow } | null>(null);
 
@@ -175,6 +183,12 @@ export default function StagesPage() {
         <h2 id="stages-h" className="mb-2 text-base font-semibold">
           Custom stages
         </h2>
+        {needsTemplate ? (
+          <p role="note" className="mb-2 mt-0 flex items-center gap-1 text-sm text-ink-2">
+            <Icon name="Info" size={14} decorative />
+            Add this stage to a template so jobs can use it.
+          </p>
+        ) : null}
         <DataTable<StageRow>
           id="stages"
           label="Custom stages"

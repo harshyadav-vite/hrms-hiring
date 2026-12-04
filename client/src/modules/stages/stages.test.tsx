@@ -194,6 +194,29 @@ describe("StagesPage", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("hints to add the stage to a template when the company has no default template", async () => {
+    mockApi([stage()], []);
+    renderWithProviders(<StagesPage />, {
+      me: me(),
+      route: "/c/vdtc/settings/stages",
+      path: "/c/:company/settings/stages",
+    });
+    expect(
+      await screen.findByText("Add this stage to a template so jobs can use it."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no hint when a default template exists", async () => {
+    mockApi([stage()], [template()]);
+    renderWithProviders(<StagesPage />, {
+      me: me(),
+      route: "/c/vdtc/settings/stages",
+      path: "/c/:company/settings/stages",
+    });
+    await screen.findByText("Applied → Phone screen → Screening → Shortlisted");
+    expect(screen.queryByText(/so jobs can use it/)).not.toBeInTheDocument();
+  });
+
   it("opens the new stage dialog and shows the server's duplicate-name error", async () => {
     const user = userEvent.setup();
     mockApi([], []);

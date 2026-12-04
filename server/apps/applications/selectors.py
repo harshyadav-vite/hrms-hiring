@@ -464,7 +464,7 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
 OTHER_APPLICATIONS_LIMIT = 50
 
 
-def other_applications_payload(application: Application) -> list[dict]:
+def other_applications_payload(application: Application, viewer_company_id=None) -> list[dict]:
     """The same candidate's other applications in **all** companies, with only the AS-04 fields:
     company name and slug, job title, application number, the staff stage name and the applied
     date. Never answers, scores, documents, notes, contact details, or an id that would open
@@ -478,11 +478,13 @@ def other_applications_payload(application: Application) -> list[dict]:
         .order_by("-submitted_at", "number")[:OTHER_APPLICATIONS_LIMIT]
     )
     custom_ids = [r.stage[len(CUSTOM_PREFIX) :] for r in rows if r.stage.startswith(CUSTOM_PREFIX)]
+    # The viewer's own company sees its custom stage names; another company's internal stage
+    # name is not theirs to read, so a row there shows what the candidate sees (U23 review L1).
     names = {
-        f"{CUSTOM_PREFIX}{pk}": name
-        for pk, name in PipelineStage.objects.filter(pk__in=_valid_uuids(custom_ids)).values_list(
-            "pk", "name"
-        )
+        f"{CUSTOM_PREFIX}{pk}": (name if company_id == viewer_company_id else cand_label)
+        for pk, name, company_id, cand_label in PipelineStage.objects.filter(
+            pk__in=_valid_uuids(custom_ids)
+        ).values_list("pk", "name", "company_id", "candidate_label")
     }
 
     def label(stage: str) -> str:

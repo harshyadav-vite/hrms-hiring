@@ -106,6 +106,36 @@ def test_create_stage_defaults_and_event(api, hr_admin, company):
     assert_event("stages.stage.created", subject=stage)
 
 
+def test_a_new_stage_joins_the_default_template_so_it_can_be_used_at_once(api, hr_admin, company):
+    default = make_template(company, default=True)
+    other = make_template(company, default=False, name="Other")
+    resp = post(api(hr_admin), "stages", {"name": "Case study"})
+    assert resp.status_code == 201, resp.content
+    new_key = resp.json()["key"]
+    assert entries_of(StageTemplate.objects.get(pk=default.pk)) == [
+        "applied",
+        "screening",
+        "shortlisted",
+        new_key,
+    ]
+    assert new_key not in entries_of(StageTemplate.objects.get(pk=other.pk))
+    stage = PipelineStage.objects.get(pk=resp.json()["id"])
+    event = Event.objects.get(event_type="stages.stage.created", subject_id=stage.pk)
+    assert event.payload["added_to_default_template"] is True
+    assert_event("stages.template.updated", subject=default)
+    # a second stage goes after the first
+    second = post(api(hr_admin), "stages", {"name": "Reference call"}).json()["key"]
+    assert entries_of(StageTemplate.objects.get(pk=default.pk))[-2:] == [new_key, second]
+
+
+def test_a_new_stage_without_a_default_template_changes_no_template(api, hr_admin, company):
+    resp = post(api(hr_admin), "stages", {"name": "Case study"})
+    assert resp.status_code == 201
+    assert StageTemplate.objects.filter(company=company).count() == 0
+    event = Event.objects.get(event_type="stages.stage.created", subject_id=resp.json()["id"])
+    assert event.payload["added_to_default_template"] is False
+
+
 def test_create_stage_twice_is_a_conflict_even_in_another_case(api, hr_admin):
     client = api(hr_admin)
     assert post(client, "stages", {"name": "Phone screen"}).status_code == 201

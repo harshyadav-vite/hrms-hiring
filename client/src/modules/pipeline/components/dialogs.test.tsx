@@ -96,6 +96,56 @@ describe("MoveSingle", () => {
   });
 });
 
+describe("MoveSingle custom stages", () => {
+  const columns = (...custom: string[]) => ({
+    jobId: "job-1",
+    templateId: null,
+    templateName: null,
+    usesDefault: true,
+    columns: [
+      { stage: "applied", label: "Applied", count: 0 },
+      ...custom.map((stage) => ({ stage, label: stage, count: 0 })),
+      { stage: "screening", label: "Screening", count: 0 },
+    ],
+    closed: [],
+  });
+
+  function open(pipeline: Record<string, unknown>) {
+    mockPipeline([makeRow(1)]);
+    server.use(
+      http.get("*/api/v1/c/vdtc/applications/stage-options", () =>
+        HttpResponse.json({
+          results: [
+            { value: "applied", label: "Applied" },
+            { value: "screening", label: "Screening" },
+            { value: "custom:a", label: "Case study" },
+            { value: "custom:b", label: "Reference call" },
+          ],
+        }),
+      ),
+      http.get("*/api/v1/c/vdtc/jobs/job-1/pipeline-columns", () => HttpResponse.json(pipeline)),
+    );
+    renderWithProviders(
+      <MoveSingle company="vdtc" application={makeRow(1)} onDone={vi.fn()} onClose={vi.fn()} />,
+      { ...opts, me: me() },
+    );
+  }
+
+  it("offers only the custom stages that are in the job's pipeline", async () => {
+    open(columns("custom:a"));
+    expect(await screen.findByRole("radio", { name: "Case study" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Screening" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Reference call" })).not.toBeInTheDocument();
+  });
+
+  it("offers no custom stage when the pipeline could not be read", async () => {
+    mockPipeline([makeRow(1)]);
+    open({ code: "NOT_FOUND" });
+    expect(await screen.findByRole("radio", { name: "Screening" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Case study" })).not.toBeInTheDocument();
+  });
+});
+
 describe("AnswersTab compensation", () => {
   it("shows salary as hidden, unmasks only with a long enough reason, then hides again", async () => {
     mockPipeline([makeRow(1)]);

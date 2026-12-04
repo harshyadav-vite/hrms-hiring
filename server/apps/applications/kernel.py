@@ -206,7 +206,28 @@ def move_stage(
     if custom_id is not None:
         from apps.stages.models import PipelineStage
 
-        stage_row = PipelineStage.objects.filter(pk=custom_id, company_id=app.company_id).first()
+        # Same locks the stage and template services take (stage row, the company's templates in
+        # pk order, the job row), so a move cannot race a deactivation of the stage or an edit that
+        # drops it from the template: whichever commits second sees the other (U23 review M1).
+        stage_row = (
+            PipelineStage.objects.select_for_update(no_key=True)
+            .filter(pk=custom_id, company_id=app.company_id)
+            .first()
+        )
+        if source != "restore":
+            from apps.jobs.models import JobPost
+            from apps.stages.models import StageTemplate
+
+            list(
+                StageTemplate.objects.select_for_update(no_key=True)
+                .filter(company_id=app.company_id)
+                .order_by("pk")
+            )
+            app.job_post = (
+                JobPost.objects.select_for_update(no_key=True, of=("self",))
+                .select_related("company", "stage_template")
+                .get(pk=app.job_post_id)
+            )
         # A restore goes back to where the candidate was, even if that sub-stage is off now.
         if stage_row is None or (not stage_row.active and source != "restore"):
             raise _refuse("That custom stage does not exist or is switched off.")

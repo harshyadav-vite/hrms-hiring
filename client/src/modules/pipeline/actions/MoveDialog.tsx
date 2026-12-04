@@ -37,6 +37,18 @@ export function useMovableStages(company: string) {
   };
 }
 
+/** The manual targets for one application: core stages plus the custom columns of its job's pipeline. */
+export function movableForJob(
+  all: StageOption[],
+  current: string,
+  columns: Array<{ stage: string }> | undefined,
+): StageOption[] {
+  const inPipeline = new Set((columns ?? []).map((c) => c.stage));
+  return all.filter(
+    (s) => s.value !== current && (!s.value.startsWith("custom:") || inPipeline.has(s.value)),
+  );
+}
+
 interface BaseProps {
   company: string;
   rows: ApplicationRow[];
@@ -89,14 +101,10 @@ export function MoveSingle({
 }) {
   const titleId = useId();
   const stages = useMovableStages(company);
-  // A custom stage is offered only if it is in this job's pipeline (the job's stage template, H01).
+  // A custom stage is offered only once the job's pipeline has loaded and holds it (the job's stage
+  // template, H01); while it loads or if it fails, only the core stages show (U23 review L3).
   const pipeline = usePipelineColumns(company, application.jobId);
-  const inPipeline = pipeline.data ? new Set(pipeline.data.columns.map((c) => c.stage)) : null;
-  const options = (stages.data ?? []).filter(
-    (s) =>
-      s.value !== application.stage &&
-      (!s.value.startsWith("custom:") || inPipeline === null || inPipeline.has(s.value)),
-  );
+  const options = movableForJob(stages.data ?? [], application.stage, pipeline.data?.columns);
   const [target, setTarget] = useState("");
   const move = useMoveApplication(company);
   const [error, setError] = useState<string | null>(null);

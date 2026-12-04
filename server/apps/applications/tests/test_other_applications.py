@@ -68,10 +68,29 @@ def test_vdtc_viewer_sees_the_other_companys_rows_with_exactly_the_as04_fields(w
     assert one["jobTitle"] == "Tax Analyst" and one["stageLabel"] == "Shortlisted"
     assert one["appliedAt"].endswith("Z")
     two = vite[history["vite_two"].number]
-    assert two["stageLabel"] == "Partner round"  # the staff name of that company's custom stage
+    # another company's internal stage name is not shown: the candidate-facing label is (L1)
+    assert two["stageLabel"] == "Under review"
     same = next(r for r in rows if r["companySlug"] == "vdtc")
     assert same["number"] == history["vdtc_other"].number and same["stageLabel"] == "Screening"
     assert w.a1.number not in {r["number"] for r in rows}
+
+
+def test_a_custom_stage_name_shows_only_in_its_own_company(w, api, history, other_company):
+    own = PipelineStageFactory(company=w.a1.company, name="Own review round")
+    ApplicationFactory(
+        job_post=JobPostFactory(company=w.a1.company, state="published"),
+        candidate=history["candidate"],
+        stage=f"custom:{own.pk}",
+    )
+    rows = other(api(w.hr), w.a1)
+    assert "Own review round" in {r["stageLabel"] for r in rows}
+    assert "Partner round" not in json.dumps(rows)
+    vite_hr = member(other_company, ["hr_admin"])
+    resp = api(vite_hr).get(
+        f"/api/v1/c/vite/applications/{history['vite_two'].pk}/other-applications"
+    )
+    labels = {r["stageLabel"] for r in resp.json()["results"]}
+    assert "Own review round" not in labels  # VDTC's internal name is hidden from Vite
 
 
 def test_nothing_else_of_the_other_company_leaks(w, api, history):
@@ -182,3 +201,13 @@ def test_the_flag_follows_phone_matches_and_removal(w, api):
     entry.remove_reason = "Cleared on appeal"
     entry.save()
     assert detail(api(w.hr), app)["blacklisted"] is False
+
+
+def test_rate_limit_is_60_a_minute_per_user_so_events_cannot_be_flooded(w, api):
+    client = api(w.hr)
+    url = f"{BASE}/applications/{w.a2.pk}/other-applications"
+    for _ in range(60):
+        assert client.get(url).status_code == 200
+    assert_problem(client.get(url), 429, "RATE_LIMITED")
+    assert Event.objects.filter(event_type="applications.other_applications.viewed").count() == 60
+    assert api(w.rec).get(url).status_code == 200  # another user is unaffected

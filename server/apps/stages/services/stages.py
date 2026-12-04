@@ -109,7 +109,18 @@ def create_stage(ctx, data: dict, *, request=None) -> PipelineStage:
                 )
         except IntegrityError:  # two people saving the same name at once
             raise _duplicate(name) from None
-        _event(ctx, "created", stage, {"after": snapshot(stage, FIELDS)}, request)
+        # Usable at once: the default template gets it (L2). Without a default template the
+        # screen tells the HR admin to add the stage to one.
+        from apps.stages.services.templates import add_stage_to_default
+
+        added = add_stage_to_default(ctx, stage, request=request)
+        _event(
+            ctx,
+            "created",
+            stage,
+            {"after": snapshot(stage, FIELDS), "added_to_default_template": added},
+            request,
+        )
     return stage
 
 

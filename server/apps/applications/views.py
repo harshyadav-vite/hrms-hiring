@@ -141,11 +141,12 @@ class OtherApplicationsView(CompanyAPIView):
     application must be visible to the viewer (else 404); every call is an event."""
 
     permission_classes = [*CompanyAPIView.permission_classes, CanRead]
+    throttle_classes = [throttle("other-applications", "60/m")]  # audit events can't be flooded
 
     def get(self, request, company, id):
         ctx = request.ctx
         found = selectors.get_readable(ctx, id)
-        rows = selectors.other_applications_payload(found)
+        rows = selectors.other_applications_payload(found, ctx.company.pk)
         record_event(
             event_type="applications.other_applications.viewed",
             actor=ctx.actor,
