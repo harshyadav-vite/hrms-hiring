@@ -3,14 +3,15 @@
 * ``document_access`` for ``assessment.paper`` and ``assessment.answer_key``;
 * ``file_rules``: PDF only, 10 MB;
 * ``job_readiness``: ``MAX_MARKS_MISSING`` until the job has a test set with max marks;
-* ``job_clone_hooks``: a cloned job starts with a copy of the test set.
+* ``job_clone_hooks``: a cloned job starts with a copy of the test set;
+* ``applicant_summary_fields``: ``assessment`` = the latest score for team views (U26).
 """
 
 from __future__ import annotations
 
 from apps.assessments import services
 from apps.assessments.models import AssessmentFile
-from apps.assessments.selectors import current_assessment
+from apps.assessments.selectors import current_assessment, summary_provider
 from apps.jobs.scoping import job_permissions
 from core import registries
 
@@ -62,3 +63,4 @@ registries.file_rules.register(
 )
 registries.job_readiness.register("assessments", _max_marks_ready)
 registries.job_clone_hooks.register("assessments", _clone)
+registries.applicant_summary_fields.register("assessment", summary_provider)
