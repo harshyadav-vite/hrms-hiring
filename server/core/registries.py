@@ -6,7 +6,7 @@ imports an app. ``clear`` exists for tests.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,13 +50,30 @@ class DocumentAccessRegistry(_Registry):
 
 
 class StatusSectionRegistry(_Registry):
-    """``register(section_id, order, fn(application) -> dict | None)``."""
+    """``register(section_id, fn(application) -> dict | None, order=100, fields=None)``.
 
-    def register(self, name: str, fn: Callable, order: int = 100) -> None:  # type: ignore[override]
-        self._items[name] = (order, fn)
+    ``fields`` (optional, U20 security review) is an allowlist of top-level keys: when given, the
+    status page keeps only those keys of the provider's answer, so a provider can never leak a key
+    it did not name. Providers that return items inside a list or nested dict should pass it.
+    """
+
+    def register(  # type: ignore[override]
+        self,
+        name: str,
+        fn: Callable,
+        order: int = 100,
+        fields: Iterable[str] | None = None,
+    ) -> None:
+        allowed = frozenset(fields) if fields is not None else None
+        self._items[name] = (order, fn, allowed)
 
     def ordered(self) -> list[tuple[str, Callable]]:
-        return [(n, fn) for n, (_, fn) in sorted(self._items.items(), key=lambda kv: kv[1][0])]
+        return [(n, v[1]) for n, v in sorted(self._items.items(), key=lambda kv: kv[1][0])]
+
+    def fields_of(self, name: str) -> frozenset[str] | None:
+        """The registered allowlist of top-level keys, or None when the provider gave none."""
+        entry = self._items.get(name)
+        return entry[2] if entry else None
 
 
 class Notifier:

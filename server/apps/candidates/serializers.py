@@ -30,3 +30,17 @@ class OtpSendInputSerializer(serializers.Serializer):
 
 class OtpVerifyInputSerializer(OtpSendInputSerializer):
     code = serializers.CharField(max_length=12)
+
+
+class ApplyInputSerializer(serializers.Serializer):
+    """``POST /public/jobs/<id>/apply``. ``answers`` is checked by the form engine, not here."""
+
+    form_token = serializers.CharField(max_length=2000)
+    answers = serializers.DictField(child=serializers.JSONField(), allow_empty=True)
+    website = serializers.CharField(required=False, allow_blank=True, default="")  # honeypot
+    whatsapp_opt_in = serializers.BooleanField(required=False, default=False)
+
+    def validate_answers(self, value):
+        if len(value) > 300:
+            raise serializers.ValidationError("Too many answers.")
+        return value

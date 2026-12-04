@@ -40,6 +40,12 @@ PUBLIC_ROUTES = {
     "candidates:public-job",
     "candidates:otp-send",
     "candidates:otp-verify",
+    "candidates:apply-upload",
+    "candidates:apply-submit",
+    "candidates:status",
+    "candidates:status-withdraw",
+    "candidates:status-otp-send",
+    "candidates:status-otp-verify",
     "messaging:whatsapp-webhook",
 }
 
@@ -77,6 +83,12 @@ def leaky(company, attach_logo, pdf_document):
     return p
 
 
+def status_token(p) -> str:
+    from apps.candidates.status_links import status_link_for
+
+    return status_link_for(p.application).rsplit("/status/", 1)[1]
+
+
 def probes(p) -> dict[str, tuple[str, str, dict | None]]:
     slug = p.company.slug
     job_slug = p.job.slug
@@ -94,6 +106,26 @@ def probes(p) -> dict[str, tuple[str, str, dict | None]]:
             "post",
             "/api/v1/public/otp/verify",
             {"purpose": "apply", "email": EMAIL, "jobId": str(p.job.pk), "code": "000000"},
+        ),
+        # U20: no apply token / no trusted device, so these answer with their refusal; the populated
+        # status payload itself is checked with a trusted device below
+        "candidates:apply-upload": ("post", f"/api/v1/public/jobs/{p.job.pk}/uploads", {}),
+        "candidates:apply-submit": ("post", f"/api/v1/public/jobs/{p.job.pk}/apply", {}),
+        "candidates:status": ("get", f"/api/v1/public/applications/{status_token(p)}", None),
+        "candidates:status-withdraw": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/withdraw",
+            {},
+        ),
+        "candidates:status-otp-send": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/otp/send",
+            {},
+        ),
+        "candidates:status-otp-verify": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/otp/verify",
+            {"code": "000000"},
         ),
         # no provider is connected, so the webhook has no valid input; it must still not leak
         "messaging:whatsapp-webhook": ("post", "/api/v1/public/webhooks/whatsapp/none", {}),
@@ -139,6 +171,26 @@ def test_no_test_set_key_or_internal_marker_in_any_public_response(anon_api, lea
         text = call(anon_api, method, url, body).content.decode("utf-8", "replace")
         for marker in MARKERS:
             assert marker not in text, f"{marker} leaked by {name}"
+
+
+def test_the_status_page_of_a_populated_application_leaks_nothing(anon_api, leaky):
+    """With a trusted device the page answers 200 for an application that has scores, notes,
+    tags, knockout flags and an offer; none of that, and no internal key, reaches it."""
+    from apps.candidates import access
+
+    app = leaky.application
+    anon_api.cookies[access.DEVICE_COOKIE] = access.issue_device(app.candidate.email_hash)
+    resp = anon_api.get(f"/api/v1/public/applications/{status_token(leaky)}")
+    assert resp.status_code == 200, resp.content[:200]
+    assert_no_internal_fields(resp.json())
+    text = resp.content.decode("utf-8", "replace")
+    for marker in MARKERS:
+        assert marker not in text, f"{marker} leaked by the status page"
+    withdrawn = anon_api.post(
+        f"/api/v1/public/applications/{status_token(leaky)}/withdraw", {}, format="json"
+    )
+    assert withdrawn.status_code == 200
+    assert_no_internal_fields(withdrawn.json())
 
 
 def test_no_marker_in_any_outbound_message(anon_api, leaky, mail_outbox):
