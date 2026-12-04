@@ -371,3 +371,24 @@ def test_release_is_never_idempotency_free(api, w, converted):
     assert first.status_code == second.status_code == 201
     assert OfferLetter.objects.filter(application=w.app).count() == 1
     assert first.json() == second.json()
+
+
+# --- real LibreOffice (slow; run with -m libreoffice) -----------------------------------------------
+
+
+@pytest.mark.libreoffice
+def test_release_with_real_libreoffice_makes_a_pdf_with_the_reference_and_no_placeholders(
+    api, w, monkeypatch
+):
+    from core.pdf import convert, pdf_text
+
+    real = convert.docx_to_pdf
+    monkeypatch.setattr(letters, "docx_to_pdf", lambda data, **kw: real(data, timeout=400))
+    pv, rel = previewed_and_released(api, w)
+    letter = OfferLetter.objects.get(pk=rel["letter"]["id"])
+    data = storage.read_bytes(letter.pdf)
+    assert storage.is_valid_pdf(data)
+    text = " ".join(pdf_text(data))
+    assert letter.reference_no in text
+    assert w.candidate.full_name in text
+    assert "{{" not in text and "(assigned on release)" not in text
