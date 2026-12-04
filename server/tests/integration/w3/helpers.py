@@ -16,14 +16,15 @@ from django.utils import timezone
 
 from apps.forms.factories import ensure_form_version
 from apps.jobs.factories import JobPostFactory
-from core.testing.clients import anonymous_client
 
 IST = ZoneInfo("Asia/Kolkata")
 CANDIDATE_EMAIL = "w3.candidate@example.test"
 CANDIDATE_PHONE = "+919812345678"
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 EXE = b"MZ\x90\x00\x03\x00\x00\x00" + b"\x00" * 64
-NUMBER_RE = re.compile(r"^VDTC-[A-Z]+-\d{4}-\d{4}$")
+# The department segment follows the masters code rule (^[A-Z][A-Z0-9]{1,15}$), so it may hold a
+# digit. The brief's [A-Z]+ is narrower; see QUESTION-U28-01 in the status notes.
+NUMBER_RE = re.compile(r"^VDTC-[A-Z][A-Z0-9]{1,15}-\d{4}-\d{4}$")
 STATUS_LINK_RE = re.compile(r"/status/(?P<token>[A-Za-z0-9_\-]+)$")
 
 

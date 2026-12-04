@@ -7,11 +7,7 @@ block); the OTP and the status page use the real clock otherwise.
 
 from __future__ import annotations
 
-import datetime as dt
-
 import pytest
-import time_machine
-from django.utils import timezone
 
 from apps.applications.models import Application
 from apps.applications.pipeline import build_full_pipeline
@@ -27,12 +23,11 @@ from tests.integration.w3.helpers import (
     PDF,
     answers,
     apply_now,
-    fresh_form_token,
     form_token_aged,
+    fresh_form_token,
     frozen_ist,
     ok,
     open_job,
-    public_base_job,
     request_code,
     sign_in_candidate,
     status_token_from,
@@ -79,8 +74,6 @@ def test_d06_full_apply_numbers_the_application_and_mails_a_working_status_link(
 
 def test_resume_is_checked_by_content_not_by_its_name(anon_api, job, sent_code):
     """A renamed .exe named cv.pdf is refused on its magic bytes: FILE_CONTENT_MISMATCH."""
-    from apps.candidates.services import otp  # noqa: F401 - the OTP path is the usual one
-
     sign_in_candidate(anon_api, job, sent_code)
     resp = upload_resume(anon_api, job, data=EXE, name="cv.pdf")
     assert_problem(resp, 400, "FILE_CONTENT_MISMATCH")
@@ -168,7 +161,9 @@ def test_blacklisted_phone_gets_the_same_neutral_refusal(anon_api, job):
 # --- re-apply rules (G01) -------------------------------------------------------------------------
 
 
-def test_g01_reapply_after_withdrawn_is_allowed(anon_api, job, sent_code, captured_application_mails):
+def test_g01_reapply_after_withdrawn_is_allowed(
+    anon_api, job, sent_code, captured_application_mails
+):
     """A withdrawn application is closed for the candidate, so a fresh application is allowed."""
     first = apply_now(anon_api, job, sent_code)
     token = status_token_from(captured_application_mails)
@@ -225,8 +220,6 @@ def test_untrusted_browser_on_the_status_page_gets_otp_required_with_a_masked_em
 ):
     apply_now(anon_api, job, sent_code)
     token = status_token_from(captured_application_mails)
-
-    from django.test import Client as DjangoClient  # noqa: F401 - a fresh browser below
 
     from core.testing.clients import anonymous_client
 
