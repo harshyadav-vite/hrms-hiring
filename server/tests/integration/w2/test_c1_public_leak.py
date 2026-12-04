@@ -55,6 +55,9 @@ PUBLIC_ROUTES = {
     "documents:public-remove-file",
     "documents:public-file",
     "documents:public-submit",
+    "interviews:public-ics",
+    "interviews:public-confirm",
+    "interviews:public-decline",
 }
 
 
@@ -166,6 +169,22 @@ def probes(p) -> dict[str, tuple[str, str, dict | None]]:
             f"/api/v1/public/applications/{status_token(p)}/documents/submit",
             {},
         ),
+        # U21: no trusted device, so these answer with their refusal; they must still not leak
+        "interviews:public-ics": (
+            "get",
+            f"/api/v1/public/applications/{status_token(p)}/interviews/{uuid.uuid4()}/ics",
+            None,
+        ),
+        "interviews:public-confirm": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/interviews/{uuid.uuid4()}/confirm",
+            {},
+        ),
+        "interviews:public-decline": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/interviews/{uuid.uuid4()}/decline",
+            {"reason": "Not available"},
+        ),
         # no provider is connected, so the webhook has no valid input; it must still not leak
         "messaging:whatsapp-webhook": ("post", "/api/v1/public/webhooks/whatsapp/none", {}),
     }
@@ -230,6 +249,31 @@ def test_the_status_page_of_a_populated_application_leaks_nothing(anon_api, leak
     )
     assert withdrawn.status_code == 200
     assert_no_internal_fields(withdrawn.json())
+
+
+def test_the_interview_card_and_answers_of_a_scheduled_round_leak_nothing(anon_api, leaky):
+    """U21: with a trusted device the status page carries the interview card, and the calendar file
+    and the confirm answer carry no internal marker or internal key."""
+    from apps.candidates import access
+    from apps.interviews.factories import InterviewFactory
+
+    app = leaky.application
+    interview = InterviewFactory(application=app, round_no=2)
+    anon_api.cookies[access.DEVICE_COOKIE] = access.issue_device(app.candidate.email_hash)
+    base = f"/api/v1/public/applications/{status_token(leaky)}"
+    page = anon_api.get(base)
+    assert page.status_code == 200, page.content[:200]
+    assert_no_internal_fields(page.json())
+    assert "interviews" in page.json()["sections"], "the interview card is on the status page"
+    ics = anon_api.get(f"{base}/interviews/{interview.pk}/ics")
+    assert ics.status_code == 200, ics.content[:200]
+    confirmed = anon_api.post(f"{base}/interviews/{interview.pk}/confirm", {}, format="json")
+    assert confirmed.status_code == 200, confirmed.content[:200]
+    assert_no_internal_fields(confirmed.json())
+    for resp in (page, ics, confirmed):
+        text = resp.content.decode("utf-8", "replace")
+        for marker in MARKERS:
+            assert marker not in text, f"{marker} leaked by the interview page"
 
 
 def test_no_marker_in_any_outbound_message(anon_api, leaky, mail_outbox):

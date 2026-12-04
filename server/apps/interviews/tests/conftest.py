@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import importlib.util
 
 import pytest
 from django.utils import timezone
@@ -14,18 +13,6 @@ from apps.jobs.factories import JobPostFactory, build_scoping_world
 from core import ids
 
 BASE = "/api/v1/c/vdtc"
-
-if importlib.util.find_spec("apps.candidates.status_links") is None:  # U20 not on main yet
-
-    @pytest.fixture(autouse=True)
-    def _status_link_stub(monkeypatch):
-        """``apps.candidates.status_links.status_link_for`` is U20's; until it is on main the
-        interview emails get a fixed link built from the application id."""
-        monkeypatch.setattr(
-            "apps.interviews.links.status_link",
-            lambda application: f"http://localhost:5221/status/tok-{application.pk}",
-        )
-
 
 @pytest.fixture(autouse=True)
 def restore_uuid7_clock():

@@ -55,7 +55,7 @@ def test_schedule_moves_to_interview_and_emails_the_invitation(w, api, mail_outb
     assert message.application_id == w.short.pk and message.sender_id == w.sender.pk
     assert message.to == [w.short.candidate.email] and message.triggered_by_id == w.rec.pk
     assert message.ics and message.ics["uid"] == f"{interview.pk}@hrms"
-    assert f"tok-{w.short.pk}" in message.body_html  # the status link
+    assert f"#interview-{interview.pk}" in message.body_html  # the status link, at the card
     assert_event("interviews.interview.scheduled", subject=interview)
 
 
