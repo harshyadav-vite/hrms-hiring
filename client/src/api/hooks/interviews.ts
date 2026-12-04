@@ -350,3 +350,147 @@ export function useSetAttendance(company: string) {
     onSettled: invalidate,
   });
 }
+
+// --- the interview packet (U25 C2) -------------------------------------------------------------
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+export interface DecisionRow {
+  id: string;
+  interviewId: string;
+  roundNo: number;
+  roundName: string;
+  decision: DecisionValue;
+  score: number;
+  panelPresent: PersonRef[];
+  /** Team-only text. */
+  note: string;
+  decidedBy: PersonRef | null;
+  decidedAt: string;
+  changeReason: string;
+  supersedesId: string | null;
+  /** True for the entry that counts (one per interview). */
+  isLatest: boolean;
+}
+
+export interface TestScore {
+  attended: boolean;
+  marks: number | null;
+  maxMarks: number;
+  passMarks: number | null;
+  passed: boolean | null;
+  setLabel: string;
+  remark: string;
+  enteredBy: string;
+  enteredAt: string;
+}
+
+export interface PacketPayload {
+  applicationId: string;
+  jobId: string;
+  summary: {
+    number: string;
+    candidateName: string;
+    /** Masked unless the viewer holds applications.contact.view. */
+    email: string;
+    phone: string;
+    contactMasked: boolean;
+    jobTitle: string;
+    experience: { years: number; months: number } | null;
+    currentEmployer: string;
+    stage: string;
+    stageLabel: string;
+    isOpen: boolean;
+  };
+  interview: {
+    id: string;
+    roundNo: number;
+    roundName: string;
+    startsAt: string;
+    durationMinutes: number;
+    mode: InterviewMode;
+    venue: string;
+    state: InterviewState;
+    attendance: Attendance | null;
+    batchId: string | null;
+  } | null;
+  testScore: TestScore | null;
+  /** Same shape as the applicant Answers tab; compensation answers are ids only. */
+  form: {
+    formVersionId: string;
+    schema: Record<string, unknown>;
+    answers: Record<string, unknown>;
+    sensitiveQuestionIds: string[];
+    canUnmask: boolean;
+  };
+  resume: { documentId: string; filename: string; sizeBytes: number | null } | null;
+  decisions: DecisionRow[];
+  scoreMax: number;
+  /** Active panel members of the job (for "panel present"). */
+  panel: PersonRef[];
+  /** Only when and by whom: never the amount. */
+  salaryForwarded: { forwardedAt: string; forwardedBy: string } | null;
+  canDecide: boolean;
+  canForwardSalary: boolean;
+  decideBlockedReason: string;
+  canAttend: boolean;
+  can: { print: boolean; salaryView: boolean };
+}
+
+const packetKey = (company: string, interviewId: string) =>
+  ["interviews", company, "packet", interviewId] as const;
+
+export function usePacket(
+  company: string,
+  interviewId: string,
+): UseQueryResult<PacketPayload, ApiError> {
+  return useQuery<PacketPayload, ApiError>({
+    queryKey: packetKey(company, interviewId),
+    queryFn: () =>
+      api
+        .get<PacketPayload>(cpath(company, `/interviews/${interviewId}/packet`))
+        .then((r) => r.data),
+  });
+}
+
+/** The decisions of one application (the drawer tab) come with its packet. */
+export function useApplicationPacket(
+  company: string,
+  applicationId: string,
+): UseQueryResult<PacketPayload, ApiError> {
+  return useQuery<PacketPayload, ApiError>({
+    queryKey: ["interviews", company, "packet-app", applicationId],
+    queryFn: () =>
+      api
+        .get<PacketPayload>(cpath(company, `/applications/${applicationId}/packet`))
+        .then((r) => r.data),
+  });
+}
+
+// --- decisions (U25 C3) ------------------------------------------------------------------------
+
+export interface DecisionInput {
+  decision: DecisionValue;
+  /** One decimal, 0..job score max. */
+  score: number;
+  panelPresentIds: string[];
+  note?: string;
+  /** Required once a decision exists for the interview. */
+  changeReason?: string;
+}
+
+export function useRecordDecision(company: string) {
+  const invalidate = useInvalidate(company);
+  return useIdempotentMutation<{ id: string } & DecisionInput, DecisionRow>({
+    mutationFn: ({ id, ...body }, ctx) =>
+      api
+        .post<DecisionRow>(cpath(company, `/interviews/${id}/decision`), body, {
+          idempotencyKey: ctx.idempotencyKey,
+        })
+        .then((r) => r.data),
+    onSettled: invalidate,
+  });
+}

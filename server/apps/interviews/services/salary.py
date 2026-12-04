@@ -19,7 +19,7 @@ from apps.interviews.models import SALARY_BASES, Interview, InterviewDecision, N
 from apps.interviews.textclean import strip_controls
 from apps.notifications.selectors import users_with_permission
 from apps.notifications.services.notify import notify
-from core.errors import Conflict, Forbidden, StateNotAllowed, ValidationFailed
+from core.errors import Conflict, StateNotAllowed, ValidationFailed
 from core.events import record_event
 
 MAX_AMOUNT = 100_000_000_000  # INR; a sanity bound, not a policy
@@ -71,7 +71,10 @@ def forward_salary(
         application = lock_application(found.application_id)
         interview = Interview.objects.select_for_update().get(pk=found.pk)
         if not selectors.is_panel_member(ctx, application.job_post):
-            raise Forbidden("Only a member of this job's panel can forward the negotiated salary.")
+            # Only the technical admin can get here (the key check passed without a panel seat).
+            raise StateNotAllowed(
+                "Only a member of this job's panel can forward the negotiated salary."
+            )
         if not application.is_open:
             raise StateNotAllowed("This application is closed, so no salary can be forwarded.")
         decision = (
@@ -93,11 +96,9 @@ def forward_salary(
         text = strip_controls(note, keep_newlines=True).strip()[:MAX_NOTE]
         reason = " ".join(strip_controls(correction_reason).split())[:MAX_REASON]
 
-        latest = (
-            NegotiatedSalary.objects.select_for_update()
-            .filter(application=application, superseded_by__isnull=True)
-            .first()
-        )
+        latest = NegotiatedSalary.objects.filter(
+            application=application, superseded_by__isnull=True
+        ).first()
         if latest is not None:
             same = (
                 latest.amount_enc == str(value)

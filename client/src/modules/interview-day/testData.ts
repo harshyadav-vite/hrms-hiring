@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { BatchDay, BatchSlot } from "@/api/hooks/interviews";
+import type { BatchDay, BatchSlot, PacketPayload } from "@/api/hooks/interviews";
 import { server } from "@/test/msw";
 
 export function makeSlot(n: number, over: Partial<BatchSlot> = {}): BatchSlot {
@@ -62,6 +62,103 @@ export function mockDay(day: BatchDay): Posted[] {
         body: await request.json().catch(() => null),
       });
       return HttpResponse.json({});
+    }),
+  );
+  return log;
+}
+
+export function makePacket(over: Partial<PacketPayload> = {}): PacketPayload {
+  return {
+    applicationId: "app-1",
+    jobId: "job-1",
+    summary: {
+      number: "VDTC-AUD-2026-0001",
+      candidateName: "Meera Rao",
+      email: "me****@example.com",
+      phone: "+91 ••••• 43210",
+      contactMasked: true,
+      jobTitle: "Audit Associate",
+      experience: { years: 4, months: 3 },
+      currentEmployer: "Acme LLP",
+      stage: "interview",
+      stageLabel: "Interview",
+      isOpen: true,
+    },
+    interview: {
+      id: "iv-1",
+      roundNo: 1,
+      roundName: "Technical",
+      startsAt: "2026-12-20T04:30:00Z",
+      durationMinutes: 30,
+      mode: "in_person",
+      venue: "Head office",
+      state: "scheduled",
+      attendance: "present",
+      batchId: "batch-1",
+    },
+    testScore: {
+      attended: true,
+      marks: 32.5,
+      maxMarks: 50,
+      passMarks: 20,
+      passed: true,
+      setLabel: "Set B",
+      remark: "",
+      enteredBy: "Hari HM",
+      enteredAt: "2026-12-20T03:00:00Z",
+    },
+    form: {
+      formVersionId: "fv-1",
+      schema: {
+        schemaVersion: 1,
+        kind: "application",
+        settings: { layout: "single" },
+        sections: [
+          {
+            id: "s1",
+            title: "About you",
+            items: [{ id: "qnote", type: "short_text", label: "Why this role", pii: "none" }],
+          },
+        ],
+      },
+      answers: { qnote: "I like audit work" },
+      sensitiveQuestionIds: [],
+      canUnmask: false,
+    },
+    resume: { documentId: "doc-1", filename: "cv.pdf", sizeBytes: 1200 },
+    decisions: [],
+    scoreMax: 10,
+    panel: [
+      { id: "u1", name: "Asha Verma" },
+      { id: "u-2", name: "Omar Other" },
+    ],
+    salaryForwarded: null,
+    canDecide: false,
+    canForwardSalary: false,
+    decideBlockedReason: "",
+    canAttend: false,
+    can: { print: true, salaryView: false },
+    ...over,
+  };
+}
+
+export function mockPacket(packet: PacketPayload): void {
+  server.use(
+    http.get("*/api/v1/c/vdtc/interviews/:id/packet", () => HttpResponse.json(packet)),
+    http.get("*/api/v1/c/vdtc/applications/:id/packet", () => HttpResponse.json(packet)),
+  );
+}
+
+export function mockDecisionPost(): Posted[] {
+  const log: Posted[] = [];
+  server.use(
+    http.post("*/api/v1/c/vdtc/interviews/:id/decision", async ({ request }) => {
+      log.push({
+        method: "POST",
+        url: new URL(request.url).pathname,
+        body: await request.json().catch(() => null),
+      });
+      return HttpResponse.json({ id: "d-1" }, { status: 201 });
     }),
   );
   return log;

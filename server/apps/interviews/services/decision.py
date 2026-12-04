@@ -133,9 +133,9 @@ def record_decision(
         text = clean_note(note)
         reason = " ".join(strip_controls(change_reason).split())[:MAX_REASON]
 
+        # The interview and application row locks above serialise writers of this chain.
         latest = (
-            InterviewDecision.objects.select_for_update()
-            .filter(interview=interview, superseded_by__isnull=True)
+            InterviewDecision.objects.filter(interview=interview, superseded_by__isnull=True)
             .prefetch_related("panel_present")
             .first()
         )

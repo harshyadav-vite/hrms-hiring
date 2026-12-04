@@ -38,17 +38,20 @@ describe("interview day screen", () => {
     renderWithProviders(<InterviewDayPage />, opts);
     expect(await screen.findByRole("heading", { level: 1, name: "Interview day" })).toBeVisible();
     expect(screen.getByText(/Audit Associate · Technical · 20-12-2026/)).toBeVisible();
-    const items = within(screen.getByRole("list", { name: /candidates in slot order/i })).getAllByRole(
-      "listitem",
-    );
+    const items = within(
+      screen.getByRole("list", { name: /candidates in slot order/i }),
+    ).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(within(items[0]!).getByText("Meera Rao")).toBeVisible();
     expect(within(items[0]!).getByText("10:00 AM")).toBeVisible();
     expect(within(items[1]!).getByText("10:30 AM")).toBeVisible();
-    expect(screen.getByText(/2 candidates · 1 present · 0 absent · 1 not marked yet/)).toBeVisible();
     expect(
-      within(items[0]!).getByRole("button", { name: "Present" }),
-    ).toHaveAttribute("aria-pressed", "true");
+      screen.getByText(/2 candidates · 1 present · 0 absent · 1 not marked yet/),
+    ).toBeVisible();
+    expect(within(items[0]!).getByRole("button", { name: "Present" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("marks a candidate absent with one press and sends nothing for the value already set", async () => {

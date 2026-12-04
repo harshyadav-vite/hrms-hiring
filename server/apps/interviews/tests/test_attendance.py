@@ -30,7 +30,10 @@ def iv(w):
 
 def mark(client, interview, value, **extra):
     return client.post(
-        f"{BASE}/interviews/{interview.pk}/attendance", {"attendance": value}, format="json", **extra
+        f"{BASE}/interviews/{interview.pk}/attendance",
+        {"attendance": value},
+        format="json",
+        **extra,
     )
 
 

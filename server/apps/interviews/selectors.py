@@ -571,7 +571,7 @@ def packet_payload(ctx, application: Application, *, interview: Interview | None
             "batch_id": str(focus.batch_id) if focus.batch_id else None,
         },
         "test_score": _latest_test_score(application),
-        "answers": answers,
+        "form": answers,
         "resume": _resume(application),
         "decisions": history,
         "score_max": _number(job.score_max),

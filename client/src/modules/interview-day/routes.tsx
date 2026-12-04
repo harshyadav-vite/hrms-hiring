@@ -11,4 +11,11 @@ export const routes: ModuleRoute[] = [
     title: "Interview day",
     load: () => import("./pages/InterviewDayPage"),
   },
+  {
+    path: "interviews/:id/packet",
+    area: "company",
+    permission: "interviews.view",
+    title: "Interview packet",
+    load: () => import("./pages/PacketPage"),
+  },
 ];
