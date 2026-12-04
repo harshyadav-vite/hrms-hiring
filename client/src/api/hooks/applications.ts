@@ -66,6 +66,8 @@ export type ApplicationDetail = ApplicationRow & {
   rejection: { reason: string; comment: string; at: string | null; by: string } | null;
   resume: { documentId: string; filename: string; sizeBytes: number | null } | null;
   hasCompensationAnswers: boolean;
+  /** Is the candidate on the blacklist (any company)? `null` when this viewer may not manage it. */
+  blacklisted: boolean | null;
   /** Each provider's dict under its name (assessment latest score, next interview …). */
   summary: Record<string, unknown>;
   createdAt: string;
@@ -114,6 +116,7 @@ const keys = {
   all: (company: string) => ["applications", company] as const,
   detail: (company: string, id: string) => ["applications", company, "detail", id] as const,
   answers: (company: string, id: string) => ["applications", company, "answers", id] as const,
+  other: (company: string, id: string) => ["applications", company, "other", id] as const,
   notes: (company: string, id: string) => ["applications", company, "notes", id] as const,
   board: (company: string, jobId: string) => ["applications", company, "board", jobId] as const,
   tags: (company: string) => ["applications", company, "tags"] as const,
@@ -133,6 +136,36 @@ export function useApplication(
     enabled: Boolean(id),
     // Every fetch of the detail is an audited contact view for HR admins: do not refetch just
     // because the window regained focus or the tab was re-opened within a few minutes.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** One application of the same candidate in any company: the AS-04 fields and nothing else. */
+export interface OtherApplication {
+  companyName: string;
+  companySlug: string;
+  jobTitle: string;
+  number: string;
+  /** The staff stage name. */
+  stageLabel: string;
+  /** ISO-8601 UTC. */
+  appliedAt: string;
+}
+
+/** Every call is an audited event, so this is fetched only when the panel is opened. */
+export function useOtherApplications(
+  company: string,
+  id: string,
+): UseQueryResult<OtherApplication[], ApiError> {
+  return useQuery<OtherApplication[], ApiError>({
+    queryKey: keys.other(company, id),
+    queryFn: () =>
+      api
+        .get<{ results: OtherApplication[] }>(
+          cpath(company, `/applications/${id}/other-applications`),
+        )
+        .then((r) => r.data.results),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
   });

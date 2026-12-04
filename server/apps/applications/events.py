@@ -3,6 +3,7 @@
 LABELS: dict[str, str] = {
     "applications.application.submitted": "Application {number} submitted",
     "applications.application.stage_changed": "Moved to stage {stage}",
+    "applications.other_applications.viewed": "Viewed the candidate's other applications",
     "applications.note.added": "Added an internal note",
     "applications.tag.added": "Added the tag {tag}",
     "applications.tag.removed": "Removed the tag {tag}",
