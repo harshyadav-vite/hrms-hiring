@@ -3,6 +3,7 @@
 import datetime as dt
 
 import pytest
+import time_machine
 
 from apps.applications.services import access
 from apps.applications.tests.conftest import BASE
@@ -83,15 +84,20 @@ def test_the_board_logs_one_event_only_when_it_shows_unmasked_contact(w, api):
 
 
 def test_unmask_is_throttled_per_user(w, api):
-    client = api(w.hr)
     url = f"{BASE}/applications/{w.a1.pk}/unmask-compensation"
-    for _ in range(10):
-        assert client.post(url, {"reason": "Offer budget check"}, format="json").status_code == 200
-    assert_problem(
-        client.post(url, {"reason": "Offer budget check"}, format="json"), 429, "RATE_LIMITED"
-    )
-    # another HR admin has their own allowance
-    assert api(w.hr2).post(url, {"reason": "Offer budget check"}, format="json").status_code == 200
+    # the limiter uses fixed one-minute windows: keep all calls inside one window (past moment);
+    # sign in inside the frozen clock so the tokens are valid at that moment
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        client = api(w.hr)
+        for _ in range(10):
+            ok = client.post(url, {"reason": "Offer budget check"}, format="json")
+            assert ok.status_code == 200
+        assert_problem(
+            client.post(url, {"reason": "Offer budget check"}, format="json"), 429, "RATE_LIMITED"
+        )
+        # another HR admin has their own allowance
+        other = api(w.hr2).post(url, {"reason": "Offer budget check"}, format="json")
+        assert other.status_code == 200
     assert Event.objects.filter(event_type="pii.compensation_unmasked").count() == 11
 
 
