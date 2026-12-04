@@ -178,5 +178,7 @@ def test_the_flag_follows_phone_matches_and_removal(w, api):
     from django.utils import timezone
 
     entry.removed_at = timezone.now()
+    entry.removed_by = w.hr
+    entry.remove_reason = "Cleared on appeal"
     entry.save()
     assert detail(api(w.hr), app)["blacklisted"] is False

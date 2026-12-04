@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { ApplicantAction, ApplicantTab } from "@/app/registry-types";
 import { useApplication } from "@/api/hooks/applications";
+import { setKnownBlocked } from "@/modules/blacklist/blockedCache";
 import { holdsPermission, useCurrentCompany, usePermission } from "@/shared/auth";
 import { Icon } from "@/shared/components/feedback";
 import { registeredActions, registeredTabs } from "../registry";
@@ -91,6 +92,12 @@ export function ApplicantPanel({
   }
   const application = query.data;
   const row = asRow(application);
+  // The server says whether the candidate is blacklisted (null = this viewer may not manage the
+  // blacklist). Feeding the sync cache here lets the "Blacklist" action read "Already blacklisted"
+  // without waiting for its dialog to be opened (U19 follow-up).
+  if (application.blacklisted !== null && application.blacklisted !== undefined) {
+    setKnownBlocked(company, application.id, application.blacklisted);
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">

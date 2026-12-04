@@ -47,6 +47,7 @@ export function makeDetail(n: number, over: Partial<ApplicationDetail> = {}): Ap
     rejection: null,
     resume: null,
     hasCompensationAnswers: false,
+    blacklisted: null,
     summary: {},
     createdAt: "2026-11-30T09:00:00Z",
     ...over,
