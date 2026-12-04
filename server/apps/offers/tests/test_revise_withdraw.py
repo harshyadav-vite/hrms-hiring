@@ -1,0 +1,216 @@
+"""Revise and withdraw an offer letter (U27 C2)."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+from django.utils import timezone
+
+from apps.applications.models import Application, StageMove
+from apps.documents import selectors as document_selectors
+from apps.offers.models import OfferLetter
+from core.models import Event, OutboundMessage
+from core.pdf import docx_text
+from core.sequences import ist_today
+from core.testing.asserts import (
+    assert_event,
+    assert_other_company_denied,
+    assert_permission_matrix,
+    assert_problem,
+)
+
+from .conftest import inputs, preview, previewed_and_released, release, url
+
+pytestmark = pytest.mark.django_db
+
+
+def revise(api, w, letter_id, preview_id, user=None, **body):
+    payload = {"reason": "Joining date moved", "previewId": preview_id, **body}
+    return api(user or w.hm).post(
+        f"/api/v1/c/vdtc/offer-letters/{letter_id}/revise", payload, format="json"
+    )
+
+
+def withdraw(api, w, letter_id, user=None, reason="Role put on hold"):
+    return api(user or w.hm).post(
+        f"/api/v1/c/vdtc/offer-letters/{letter_id}/withdraw", {"reason": reason}, format="json"
+    )
+
+
+@pytest.fixture
+def released(api, w, converted):
+    _, rel = previewed_and_released(api, w)
+    return rel["letter"]["id"]
+
+
+# --- revise ---------------------------------------------------------------------------------------
+
+
+def test_revise_creates_a_superseding_letter_and_emails_again(api, w, converted, released):
+    new_date = (ist_today() + dt.timedelta(days=45)).isoformat()
+    pv = preview(api, w, joiningDate=new_date).json()
+    assert pv["warnings"] == []  # revising does not count as another opening
+    resp = revise(api, w, released, pv["previewId"], joiningDate=new_date)
+    assert resp.status_code == 201, resp.content
+    new = OfferLetter.objects.get(pk=resp.json()["letter"]["id"])
+    old = OfferLetter.objects.get(pk=released)
+    assert old.state == "superseded" and new.state == "released"
+    assert new.supersedes_id == old.pk and new.revise_reason == "Joining date moved"
+    assert new.reference_no != old.reference_no and new.reference_no.endswith("/0002")
+    assert new.joining_date.isoformat() == new_date and old.joining_date.isoformat() != new_date
+    assert OutboundMessage.objects.filter(email_type="offer_letter").count() == 2
+    w.app.refresh_from_db()
+    assert w.app.stage == "offer"  # a revision is not a stage move
+    assert StageMove.objects.filter(application=w.app, to_stage="offer").count() == 1
+    event = Event.objects.get(event_type="offers.letter.revised")
+    assert event.payload["before"]["letter_id"] == str(old.pk)
+    assert event.payload["after"]["letter_id"] == str(new.pk)
+    assert event.payload["reason"] == "Joining date moved"
+    assert "Reference: " + new.reference_no in docx_text(converted.docx[-1])
+
+
+def test_the_released_letter_row_is_never_edited_in_place(api, w, converted, released):
+    before = OfferLetter.objects.get(pk=released)
+    pv = preview(api, w, designation="Senior Associate").json()
+    revise(api, w, released, pv["previewId"])
+    after = OfferLetter.objects.get(pk=released)
+    assert (after.designation, after.reference_no, after.pdf_id) == (
+        before.designation,
+        before.reference_no,
+        before.pdf_id,
+    )
+    assert OfferLetter.objects.get(supersedes=after).designation == "Senior Associate"
+
+
+def test_revise_needs_a_reason_and_a_matching_preview(api, w, converted, released):
+    pv = preview(api, w).json()
+    body = assert_problem(
+        revise(api, w, released, pv["previewId"], reason="  "), 400, "VALIDATION_ERROR"
+    )
+    assert "reason" in body["fieldErrors"]
+    assert_problem(
+        revise(api, w, released, pv["previewId"], designation="Partner"), 409, "PREVIEW_STALE"
+    )
+    assert OfferLetter.objects.filter(application=w.app).count() == 1
+
+
+def test_revise_runs_twice_safely(api, w, converted, released):
+    pv = preview(api, w, designation="Senior Associate").json()
+    assert revise(api, w, released, pv["previewId"]).status_code == 201
+    again = revise(api, w, released, pv["previewId"])
+    assert_problem(again, 409, "STATE_NOT_ALLOWED")  # the old letter is superseded now
+    assert OfferLetter.objects.filter(application=w.app).count() == 2
+    assert OutboundMessage.objects.filter(email_type="offer_letter").count() == 2
+
+
+def test_revising_a_withdrawn_letter_is_refused(api, w, converted, released):
+    pv = preview(api, w).json()
+    assert withdraw(api, w, released).status_code == 200
+    assert_problem(revise(api, w, released, pv["previewId"]), 409, "STATE_NOT_ALLOWED")
+
+
+def test_revising_an_accepted_letter_is_refused(api, w, converted, released):
+    pv = preview(api, w).json()
+    OfferLetter.objects.filter(pk=released).update(
+        state="accepted", responded_at=timezone.now(), accepted_name="Candidate Name"
+    )
+    Application.objects.filter(pk=w.app.pk).update(stage="hired", is_open=False)
+    assert_problem(revise(api, w, released, pv["previewId"]), 409, "STATE_NOT_ALLOWED")
+
+
+# --- withdraw -------------------------------------------------------------------------------------
+
+
+def test_withdraw_returns_the_candidate_to_documents_still_verified(api, w, converted, released):
+    resp = withdraw(api, w, released)
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["letter"]["state"] == "withdrawn"
+    letter = OfferLetter.objects.get(pk=released)
+    assert letter.state == "withdrawn" and letter.withdraw_reason == "Role put on hold"
+    assert letter.withdrawn_at is not None
+    w.app.refresh_from_db()
+    assert w.app.stage == "documents" and w.app.is_open
+    assert document_selectors.request_is_verified(w.app.pk)
+    move = StageMove.objects.filter(application=w.app).order_by("-created_at", "-id").first()
+    assert (move.from_stage, move.to_stage, move.source) == (
+        "offer",
+        "documents",
+        "offers.withdraw",
+    )
+    event = Event.objects.get(event_type="offers.letter.withdrawn")
+    assert event.payload["before"]["stage"] == "offer"
+    assert event.payload["after"]["stage"] == "documents"
+
+
+def test_withdraw_twice_is_refused(api, w, converted, released):
+    assert withdraw(api, w, released).status_code == 200
+    assert_problem(withdraw(api, w, released), 409, "STATE_NOT_ALLOWED")
+    assert_event("offers.letter.withdrawn", count=1)
+    assert StageMove.objects.filter(application=w.app, source="offers.withdraw").count() == 1
+
+
+def test_withdraw_needs_a_reason(api, w, converted, released):
+    body = assert_problem(withdraw(api, w, released, reason=""), 400, "VALIDATION_ERROR")
+    assert "reason" in body["fieldErrors"]
+    assert OfferLetter.objects.get(pk=released).state == "released"
+
+
+def test_after_a_withdrawal_the_manager_can_release_again(api, w, converted, released):
+    assert withdraw(api, w, released).status_code == 200
+    pv = preview(api, w, designation="Senior Associate").json()
+    rel = release(api, w, pv["previewId"])
+    assert rel.status_code == 201, rel.content
+    states = sorted(OfferLetter.objects.filter(application=w.app).values_list("state", flat=True))
+    assert states == ["released", "withdrawn"]
+    w.app.refresh_from_db()
+    assert w.app.stage == "offer"
+
+
+def test_the_manager_can_reject_after_a_withdrawal(api, w, converted, released):
+    assert withdraw(api, w, released).status_code == 200
+    w.app.refresh_from_db()
+    assert w.app.stage == "documents"  # a rejectable open stage again (I07)
+
+
+def test_withdraw_after_the_candidate_answered_is_refused(api, w, converted, released):
+    OfferLetter.objects.filter(pk=released).update(state="declined", responded_at=timezone.now())
+    Application.objects.filter(pk=w.app.pk).update(stage="offer_declined", is_open=False)
+    assert_problem(withdraw(api, w, released), 409, "STATE_NOT_ALLOWED")
+
+
+# --- permissions ----------------------------------------------------------------------------------
+
+
+def test_permission_matrix_revise_and_withdraw(
+    api, w, converted, released, recruiter, hr_admin, panel_user, outsider
+):
+    pid = "00000000-0000-4000-8000-000000000001"
+    for tail, body in (
+        ("revise", {"reason": "r", "previewId": pid}),
+        ("withdraw", {"reason": "r"}),
+    ):
+        address = f"/api/v1/c/vdtc/offer-letters/{released}/{tail}"
+        assert_permission_matrix(
+            address,
+            "post",
+            allowed=[],
+            denied=[recruiter, hr_admin, panel_user],
+            data_factory=lambda user, body=body: body,
+        )
+        assert_other_company_denied(api(outsider), "post", address, body)
+
+
+def test_letters_list_shows_the_chain_and_what_the_manager_may_do(
+    api, w, converted, released, recruiter
+):
+    resp = api(w.hm).get(url(w, "offer-letters"))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [x["state"] for x in body["letters"]] == ["released"]
+    assert body["canRelease"] is True and body["mode"] == "revise"
+    assert body["hiringRecord"] is None  # the manager has no hiring_record.view
+    assert "salary" not in str(body).lower()
+    ro = api(recruiter).get(url(w, "offer-letters")).json()
+    assert ro["canRelease"] is False and ro["release"]["eligible"] is False
+    assert api(w.hr).get(url(w, "offer-letters")).json()["hiringRecord"] == {"available": False}
