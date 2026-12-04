@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.documents import views
+from apps.documents import public_views, request_views, views
 
 company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
     path(
@@ -18,7 +18,78 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         views.ChecklistTemplateDetailView.as_view(),
         name="documents:checklist-template",
     ),
+    path(
+        "applications/<uuid:id>/document-request/eligibility",
+        request_views.EligibilityView.as_view(),
+        name="documents:eligibility",
+    ),
+    path(
+        "applications/<uuid:id>/document-requests",
+        request_views.RequestCreateView.as_view(),
+        name="documents:request-create",
+    ),
+    path(
+        "applications/document-requests/bulk",
+        request_views.RequestBulkView.as_view(),
+        name="documents:request-bulk",
+    ),
+    path(
+        "applications/<uuid:id>/document-request",
+        request_views.CurrentRequestView.as_view(),
+        name="documents:request-current",
+    ),
+    path(
+        "document-submissions/<uuid:id>/verify",
+        request_views.VerifyItemView.as_view(),
+        name="documents:item-verify",
+    ),
+    path(
+        "document-submissions/<uuid:id>/send-back",
+        request_views.SendBackItemView.as_view(),
+        name="documents:item-send-back",
+    ),
+    path(
+        "document-requests/<uuid:id>/return",
+        request_views.ReturnRequestView.as_view(),
+        name="documents:request-return",
+    ),
+    path(
+        "document-requests/<uuid:id>/cancel",
+        request_views.CancelRequestView.as_view(),
+        name="documents:request-cancel",
+    ),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/
-public_urlpatterns: list = []  # mounted at /api/v1/public/
+public_urlpatterns: list = [  # mounted at /api/v1/public/
+    path(
+        "applications/<str:token>/documents",
+        public_views.DocumentsSectionView.as_view(),
+        name="documents:public-section",
+    ),
+    path(
+        "applications/<str:token>/documents/uploads",
+        public_views.DocumentUploadView.as_view(),
+        name="documents:public-upload",
+    ),
+    path(
+        "applications/<str:token>/documents/items/<str:item_id>/value",
+        public_views.ItemAnswerView.as_view(),
+        name="documents:public-value",
+    ),
+    path(
+        "applications/<str:token>/documents/items/<str:item_id>/remove-file",
+        public_views.RemoveFileView.as_view(),
+        name="documents:public-remove-file",
+    ),
+    path(
+        "applications/<str:token>/documents/files/<uuid:document_id>",
+        public_views.OwnFileView.as_view(),
+        name="documents:public-file",
+    ),
+    path(
+        "applications/<str:token>/documents/submit",
+        public_views.SubmitView.as_view(),
+        name="documents:public-submit",
+    ),
+]
 dev_urlpatterns: list = []  # mounted at /api/v1/dev/ (dev and e2e only)
