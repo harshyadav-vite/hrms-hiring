@@ -144,7 +144,12 @@ function ColumnView({
         id={headingId}
         className="m-0 flex items-center justify-between px-2 py-1.5 text-sm font-semibold"
       >
-        <span>{column.label}</span>
+        <span>
+          {column.label}
+          {column.stage.startsWith("custom:") ? (
+            <span className="ml-1 text-xs font-normal text-ink-3">(custom)</span>
+          ) : null}
+        </span>
         <span className="flex items-center gap-1 text-xs font-normal text-ink-3">
           {column.movable ? null : (
             <>

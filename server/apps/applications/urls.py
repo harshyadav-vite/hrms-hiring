@@ -50,6 +50,11 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         name="applications:application-answers",
     ),
     path(
+        "applications/<uuid:id>/other-applications",
+        views.OtherApplicationsView.as_view(),
+        name="applications:application-other-applications",
+    ),
+    path(
         "applications/<uuid:id>/unmask-compensation",
         views.UnmaskCompensationView.as_view(),
         name="applications:application-unmask-compensation",

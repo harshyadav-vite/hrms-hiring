@@ -178,7 +178,8 @@ def move_stage(
     ``rejection_reason`` (an optional ``masters.RejectionReason``) is stored on the application
     when rejecting and cleared when restoring. Errors (all 409 unless noted):
     ``ALREADY_IN_STAGE``, ``STAGE_TRANSITION_NOT_ALLOWED`` (no such transition, wrong source,
-    unknown / inactive / other-company custom stage), ``ALREADY_APPLIED`` (a restore while the
+    unknown / inactive / other-company custom stage, or one that is not in the job's stage
+    template), ``ALREADY_APPLIED`` (a restore while the
     candidate has a new open application for the job), ``VALIDATION_ERROR`` 400 (reason missing
     for reject / restore; ``rejection_reason`` of another company or inactive), ``NOT_FOUND``
     (application of another company).
@@ -205,10 +206,36 @@ def move_stage(
     if custom_id is not None:
         from apps.stages.models import PipelineStage
 
-        stage_row = PipelineStage.objects.filter(pk=custom_id, company_id=app.company_id).first()
+        # Same locks the stage and template services take (stage row, the company's templates in
+        # pk order, the job row), so a move cannot race a deactivation of the stage or an edit that
+        # drops it from the template: whichever commits second sees the other (U23 review M1).
+        stage_row = (
+            PipelineStage.objects.select_for_update(no_key=True)
+            .filter(pk=custom_id, company_id=app.company_id)
+            .first()
+        )
+        if source != "restore":
+            from apps.jobs.models import JobPost
+            from apps.stages.models import StageTemplate
+
+            list(
+                StageTemplate.objects.select_for_update(no_key=True)
+                .filter(company_id=app.company_id)
+                .order_by("pk")
+            )
+            app.job_post = (
+                JobPost.objects.select_for_update(no_key=True, of=("self",))
+                .select_related("company", "stage_template")
+                .get(pk=app.job_post_id)
+            )
         # A restore goes back to where the candidate was, even if that sub-stage is off now.
         if stage_row is None or (not stage_row.active and source != "restore"):
             raise _refuse("That custom stage does not exist or is switched off.")
+        if source != "restore":
+            from apps.stages.selectors import custom_keys_allowed
+
+            if to_stage not in custom_keys_allowed(app.job_post):  # H01: this job's template
+                raise _refuse("That custom stage is not part of this job's pipeline.")
 
     if to_stage == "rejected" and rejection_reason is not None:
         if rejection_reason.company_id != app.company_id or rejection_reason.status != "active":
