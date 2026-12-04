@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from apps.applications.models import Application
 from apps.jobs.factories import JobPostFactory
-from apps.offers.models import OfferLetter, OfferTemplate
+from apps.offers.models import HiringRecord, OfferLetter, OfferTemplate
 from core import storage
 from core.pdf import docx_fields
 from core.pdf.tests.helpers import make_docx
@@ -71,6 +71,16 @@ def _application(company) -> Application:
 
 def application_kwargs(company) -> dict:
     return {"id": str(_application(company).pk)}
+
+
+def record_kwargs(company) -> dict:
+    """An application with a hiring record, so a read answers 200 for the technical admin."""
+    application = _application(company)
+    if not HiringRecord.objects.filter(application=application).exists():
+        from apps.offers.factories import HiringRecordFactory
+
+        HiringRecordFactory(application=application)
+    return {"id": str(application.pk)}
 
 
 def letter_kwargs(company) -> dict:
@@ -184,7 +194,7 @@ ROUTE_SPECS: list[RouteSpec] = [
         ("GET",),
         access="permission",
         permission="hiring_record.view",
-        url_kwargs=application_kwargs,
+        url_kwargs=record_kwargs,
         object_scoped=True,
         note="HR admin and technical admin only; no record yet is a 404",
     ),

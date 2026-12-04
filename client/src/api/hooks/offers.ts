@@ -263,9 +263,12 @@ export function useOfferLetters(company: string, applicationId: string, enabled 
     enabled,
     queryFn: async ({ signal }) =>
       (
-        await api.get<OfferLetters>(cpath(company, `/applications/${applicationId}/offer-letters`), {
-          signal,
-        })
+        await api.get<OfferLetters>(
+          cpath(company, `/applications/${applicationId}/offer-letters`),
+          {
+            signal,
+          },
+        )
       ).data,
   });
 }

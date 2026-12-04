@@ -18,7 +18,7 @@ from apps.applications.pipeline import build_full_pipeline
 from apps.assessments.factories import make_document
 from apps.assessments.models import AssessmentFile
 from apps.forms.factories import FormTemplateFactory
-from tests.integration.route_spec import iter_routes
+from tests.integration.route_spec import iter_routes, load_specs
 from tests.integration.w2.helpers import pdf_bytes
 
 pytestmark = pytest.mark.django_db
@@ -137,6 +137,12 @@ def world_b(other_company):
     return World(other_company)
 
 
+def _hr_admin_permissions() -> set[str]:
+    from core.permissions import registry
+
+    return set(registry.ROLE_BUNDLES["hr_admin"])
+
+
 def send(client, method: str, url: str):
     call = getattr(client, method.lower())
     if method in ("GET", "DELETE"):
@@ -169,8 +175,15 @@ def test_company_b_ids_under_company_a_are_404(hr_admin, world_a, world_b, route
     values = {p: param_value(route, p, world_b) for p in route.params}
     values["company"] = world_a.company.slug  # the URL is company A's; the ids are B's
     url = route.url(**values)
+    held = _hr_admin_permissions()
+    needs = {s.permission for _m, s in load_specs() if s.name == route.name}
     for method in route.methods:
         resp = send(client, method, url)
+        if needs and not needs & held:
+            # the role does not hold the key (U27: offers.release is the hiring manager's): refused
+            # before any lookup, which is the stronger answer
+            assert resp.status_code == 403, f"{method} {route.name}: {resp.status_code}"
+            continue
         assert resp.status_code == 404, (
             f"{method} {route.name} with B ids under A: {resp.status_code} {resp.content[:200]!r}"
         )
