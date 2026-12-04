@@ -63,9 +63,9 @@ def test_the_record_is_generated_once_with_every_section(h):
         "35.0 out of 50.0",
         "Qualified, round 1, score 8.0",
         "₹ 6,50,000 per annum (includes travel allowance)",
-        "qpan: verified",
     ):
         assert needle in text, needle
+    assert text.count(": verified (") == 2  # both items of the verified request
     assert_event("offers.hiring_record.generated", count=1)
     # a second run (a retry, a double enqueue) changes nothing
     assert hiring_record.generate(h.application.pk) == {"generated": 0, "reason": "exists"}

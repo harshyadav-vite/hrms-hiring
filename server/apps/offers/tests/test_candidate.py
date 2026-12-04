@@ -12,10 +12,10 @@ from apps.applications.kernel import rotate_status_token
 from apps.applications.models import Application, StageMove
 from apps.candidates import access
 from apps.candidates.public_status import public_status_payload
+from apps.notifications.models import Notification
 from apps.offers import candidate_service
 from apps.offers.models import OfferLetter
 from apps.offers.tasks import generate_hiring_record
-from apps.notifications.models import Notification
 from core.models import Event
 from core.testing.asserts import assert_event, assert_no_internal_fields, assert_problem
 
@@ -27,12 +27,7 @@ def o(company, full_pipeline, anon_api):
     """An application at Offer with a released letter; ``o.client`` is the candidate's trusted
     browser, ``o.base`` the public path of the status link."""
     p = full_pipeline("offer", company=company)
-    letter = p.offer_letter
-    letter.reference_no = "VDTC/HR/OL/2026-27/0007"
-    # the factory letter is released; make accept-by tomorrow by default
-    OfferLetter.objects.filter(pk=letter.pk).update(
-        accept_by=dt.date.today() + dt.timedelta(days=3)
-    )
+    letter = p.offer_letter  # released, accept-by in a week
     token = rotate_status_token(p.application)
     anon_api.cookies[access.DEVICE_COOKIE] = access.issue_device(p.candidate.email_hash)
     return SimpleNamespace(
@@ -66,7 +61,7 @@ def test_the_section_payload_has_no_staff_or_salary_fields(o):
     body = resp.json()
     assert body == {
         "state": "released",
-        "referenceNo": "VDTC/HR/OL/2026-27/0007",
+        "referenceNo": o.letter.reference_no,
         "designation": "Audit Associate",
         "joiningDate": o.letter.joining_date.isoformat(),
         "acceptBy": o.letter.accept_by.isoformat(),
@@ -104,8 +99,15 @@ def test_no_section_before_a_letter_exists(company, full_pipeline):
 
 
 def test_overdue_is_never_shown_to_the_candidate_and_they_can_still_respond(o):
-    OfferLetter.objects.filter(pk=o.letter.pk).update(
-        accept_by=dt.date.today() - dt.timedelta(days=5)
+    from apps.offers.factories import OfferLetterFactory
+
+    OfferLetter.objects.filter(pk=o.letter.pk).update(state="superseded")
+    OfferLetterFactory(
+        application=o.app,
+        template=o.letter.template,
+        reference_no="VDTC/HR/OL/2026-27/0099",
+        accept_by=dt.date.today() - dt.timedelta(days=5),
+        released_by=o.hm,
     )
     body = o.client.get(f"{o.base}/offer").json()
     assert body["overdue"] is False and body["canRespond"] is True
@@ -115,7 +117,7 @@ def test_overdue_is_never_shown_to_the_candidate_and_they_can_still_respond(o):
 def test_the_letter_streams_inline_and_is_logged(o):
     resp = o.client.get(f"{o.base}/offer/pdf")
     assert resp.status_code == 200 and resp["Content-Type"] == "application/pdf"
-    assert "inline" in resp["Content-Disposition"] and resp["Cache-Control"].startswith("private")
+    assert "inline" in resp["Content-Disposition"] and resp["Cache-Control"] == "no-store"
     assert_event("offers.letter.viewed", count=1)
     dl = o.client.get(f"{o.base}/offer/pdf?download=1")
     assert "attachment" in dl["Content-Disposition"]
@@ -225,7 +227,9 @@ def test_accept_after_withdraw_is_refused(o):
 
 
 def test_accept_after_the_candidate_withdrew_the_application_is_refused(o):
-    Application.objects.filter(pk=o.app.pk).update(stage="withdrawn", is_open=False)
+    Application.objects.filter(pk=o.app.pk).update(
+        stage="withdrawn", is_open=False, withdrawn_at=timezone.now()
+    )
     assert_problem(accept(o), 409, "OFFER_NOT_OPEN")
 
 

@@ -20,7 +20,7 @@ from core.testing.asserts import (
     assert_problem,
 )
 
-from .conftest import inputs, preview, previewed_and_released, release, url
+from .conftest import preview, previewed_and_released, release, url
 
 pytestmark = pytest.mark.django_db
 

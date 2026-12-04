@@ -58,6 +58,10 @@ PUBLIC_ROUTES = {
     "interviews:public-ics",
     "interviews:public-confirm",
     "interviews:public-decline",
+    "offers:public-section",
+    "offers:public-pdf",
+    "offers:public-accept",
+    "offers:public-decline",
 }
 
 
@@ -184,6 +188,27 @@ def probes(p) -> dict[str, tuple[str, str, dict | None]]:
             "post",
             f"/api/v1/public/applications/{status_token(p)}/interviews/{uuid.uuid4()}/decline",
             {"reason": "Not available"},
+        ),
+        # U27: no trusted device, so these answer with their refusal; they must still not leak
+        "offers:public-section": (
+            "get",
+            f"/api/v1/public/applications/{status_token(p)}/offer",
+            None,
+        ),
+        "offers:public-pdf": (
+            "get",
+            f"/api/v1/public/applications/{status_token(p)}/offer/pdf",
+            None,
+        ),
+        "offers:public-accept": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/offer/accept",
+            {"accept": True, "fullName": "Someone"},
+        ),
+        "offers:public-decline": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/offer/decline",
+            {"reason": "No"},
         ),
         # no provider is connected, so the webhook has no valid input; it must still not leak
         "messaging:whatsapp-webhook": ("post", "/api/v1/public/webhooks/whatsapp/none", {}),
@@ -324,3 +349,32 @@ def test_link_only_job_opens_by_link_but_is_not_listed(anon_api, leaky):
     assert str(leaky.job.pk) not in [r["id"] for r in listed]
     opened = anon_api.get(f"/api/v1/public/companies/{slug}/jobs/{leaky.job.slug}")
     assert opened.status_code == 200
+
+
+def test_the_offer_section_and_its_answers_of_a_released_letter_leak_nothing(anon_api, leaky):
+    """U27: the status page carries the offer section; the section, the letter and the accept answer
+    show no staff name, no salary and no internal key."""
+    from apps.candidates import access
+
+    app = leaky.application
+    anon_api.cookies[access.DEVICE_COOKIE] = access.issue_device(app.candidate.email_hash)
+    base = f"/api/v1/public/applications/{status_token(leaky)}"
+    page = anon_api.get(base)
+    assert page.status_code == 200, page.content[:200]
+    assert "offer" in page.json()["sections"], "the offer section is on the status page"
+    section = anon_api.get(f"{base}/offer")
+    assert section.status_code == 200
+    pdf = anon_api.get(f"{base}/offer/pdf")
+    assert pdf.status_code == 200
+    accepted = anon_api.post(
+        f"{base}/offer/accept",
+        {"accept": True, "fullName": app.candidate.full_name},
+        format="json",
+    )
+    assert accepted.status_code == 200, accepted.content[:200]
+    for resp in (page, section, accepted):
+        assert_no_internal_fields(resp.json())
+        text = resp.content.decode("utf-8", "replace")
+        for marker in MARKERS:
+            assert marker not in text, f"{marker} leaked by the offer section"
+        assert leaky.hiring_manager.full_name not in text
