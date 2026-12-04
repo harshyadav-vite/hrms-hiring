@@ -8,6 +8,8 @@ and no OutboundMessage may contain one, and every JSON body must pass ``assert_n
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from apps.applications.factories import ApplicationTagFactory, NoteFactory, TagFactory
@@ -47,6 +49,12 @@ PUBLIC_ROUTES = {
     "candidates:status-otp-send",
     "candidates:status-otp-verify",
     "messaging:whatsapp-webhook",
+    "documents:public-section",
+    "documents:public-upload",
+    "documents:public-value",
+    "documents:public-remove-file",
+    "documents:public-file",
+    "documents:public-submit",
 }
 
 
@@ -126,6 +134,37 @@ def probes(p) -> dict[str, tuple[str, str, dict | None]]:
             "post",
             f"/api/v1/public/applications/{status_token(p)}/otp/verify",
             {"code": "000000"},
+        ),
+        # U22: no trusted device, so these answer with their refusal; they must still not leak
+        "documents:public-section": (
+            "get",
+            f"/api/v1/public/applications/{status_token(p)}/documents",
+            None,
+        ),
+        "documents:public-upload": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/documents/uploads",
+            {},
+        ),
+        "documents:public-value": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/documents/items/q1/value",
+            {},
+        ),
+        "documents:public-remove-file": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/documents/items/q1/remove-file",
+            {},
+        ),
+        "documents:public-file": (
+            "get",
+            f"/api/v1/public/applications/{status_token(p)}/documents/files/{uuid.uuid4()}",
+            None,
+        ),
+        "documents:public-submit": (
+            "post",
+            f"/api/v1/public/applications/{status_token(p)}/documents/submit",
+            {},
         ),
         # no provider is connected, so the webhook has no valid input; it must still not leak
         "messaging:whatsapp-webhook": ("post", "/api/v1/public/webhooks/whatsapp/none", {}),

@@ -130,6 +130,8 @@ class SendBackItemView(CompanyAPIView):
 
     def post(self, request, company, id):
         submission_id = id
+        # scope first: another company's or an invisible item is 404 whatever the body holds
+        review_service.get_submission_for(request.ctx, submission_id, need="documents.verify")
         data = ReasonInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         doc_request = review_service.send_back_item(
@@ -143,6 +145,8 @@ class ReturnRequestView(CompanyAPIView):
 
     def post(self, request, company, id):
         request_id = id
+        # scope first: another company's or an invisible request is 404 whatever the body holds
+        request_service.get_request_for(request.ctx, request_id, need="documents.verify")
         data = SendFieldsSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         doc_request = review_service.return_request(
@@ -156,6 +160,8 @@ class CancelRequestView(CompanyAPIView):
 
     def post(self, request, company, id):
         request_id = id
+        # scope first: another company's or an invisible request is 404 whatever the body holds
+        request_service.get_request_for(request.ctx, request_id, need="documents.cancel")
         data = ReasonInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         doc_request = request_service.cancel_request(

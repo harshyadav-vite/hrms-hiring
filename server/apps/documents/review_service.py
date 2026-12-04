@@ -38,6 +38,11 @@ def _submission_and_request(ctx, submission_id, *, need: str):
     return found
 
 
+def get_submission_for(ctx, submission_id, *, need: str) -> DocumentSubmission:
+    """A submission of an application the user may act on with ``need`` (404 otherwise)."""
+    return _submission_and_request(ctx, submission_id, need=need)
+
+
 def _require_open(application) -> None:
     if not application.is_open:
         raise StateNotAllowed(
