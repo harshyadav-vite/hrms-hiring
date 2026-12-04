@@ -60,6 +60,9 @@ ROUTE_SPECS = [
     _spec("application", ("GET",), READ, url_kwargs=by_id, object_scoped=True),
     _spec("application-answers", ("GET",), READ, url_kwargs=by_id, object_scoped=True),
     _spec(
+        "application-other-applications", ("GET",), READ, url_kwargs=by_id, object_scoped=True
+    ),
+    _spec(
         "application-unmask-compensation",
         ("POST",),
         "applications.compensation.view",

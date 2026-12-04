@@ -2,6 +2,7 @@
 
 GET    applications                         grid (filters, sort, cursor)         read | read_panel
 GET    applications/<id>                    detail (+ one contact-view event)    read | read_panel
+GET    applications/<id>/other-applications  same candidate elsewhere (AS-04) read | read_panel
 GET    applications/<id>/answers            submitted form, compensation hidden  read | read_panel
 POST   applications/<id>/unmask-compensation {reason}                           compensation.view
 POST   applications/<id>/move               {toStage}                            move
@@ -42,7 +43,7 @@ from apps.jobs.scoping import get_job_for, panel_jobs
 from core import registries
 from core.bulk import ASYNC_THRESHOLD, Rejected, resolve_selection, run_bulk
 from core.errors import Forbidden, NotFound, ValidationFailed
-from core.events import history_for
+from core.events import history_for, record_event
 from core.exporter import ExportColumn, ListExportView
 from core.filters import apply_filters
 from core.pagination import paginate
@@ -133,6 +134,28 @@ class ApplicationAnswersView(CompanyAPIView):
             Application.objects.select_related("job_post", "form_version").filter(pk=found.pk).get()
         )
         return Response(selectors.answers_payload(application, Viewer(ctx)))
+
+
+class OtherApplicationsView(CompanyAPIView):
+    """The candidate's other applications in every company (G02): AS-04 fields only. The current
+    application must be visible to the viewer (else 404); every call is an event."""
+
+    permission_classes = [*CompanyAPIView.permission_classes, CanRead]
+
+    def get(self, request, company, id):
+        ctx = request.ctx
+        found = selectors.get_readable(ctx, id)
+        rows = selectors.other_applications_payload(found)
+        record_event(
+            event_type="applications.other_applications.viewed",
+            actor=ctx.actor,
+            company=ctx.company,
+            subject=found,
+            payload={"count": len(rows)},
+            request=request,
+            source=ctx.source,
+        )
+        return Response({"results": rows})
 
 
 class UnmaskCompensationView(CompanyAPIView):

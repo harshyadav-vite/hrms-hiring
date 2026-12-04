@@ -309,6 +309,18 @@ def compose_summary(application: Application, ctx) -> dict:
     return summary
 
 
+def _blacklisted_flag(application: Application, viewer: Viewer) -> bool | None:
+    """Is this candidate blacklisted (any company, K01)? Only for viewers who may manage the
+    blacklist on this job; ``None`` (unknown) for everyone else, so it reveals nothing to them.
+    The drawer's "Blacklist this email/phone" action reads it instead of a client-side cache."""
+    if not viewer.can(application.job_post, "blacklist.manage"):
+        return None
+    from apps.blacklist.selectors import is_blocked
+
+    candidate = application.candidate
+    return is_blocked(email=candidate.email, phone=candidate.phone)
+
+
 def detail_payload(application: Application, viewer: Viewer) -> dict:
     """``ApplicationDetail`` = the row plus the things the drawer shows."""
     from apps.applications.kernel import candidate_label
@@ -327,6 +339,7 @@ def detail_payload(application: Application, viewer: Viewer) -> dict:
         "rejection": _rejection_note(application),
         "resume": _resume_of(application),
         "has_compensation_answers": has_sensitive,
+        "blacklisted": _blacklisted_flag(application, viewer),
         "summary": compose_summary(application, viewer.ctx),
         "created_at": _iso(application.created_at),
     }
@@ -446,6 +459,64 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
     }
 
 
+# --- the candidate's applications in every company (G02, AS-04) -----------------------------
+
+OTHER_APPLICATIONS_LIMIT = 50
+
+
+def other_applications_payload(application: Application) -> list[dict]:
+    """The same candidate's other applications in **all** companies, with only the AS-04 fields:
+    company name and slug, job title, application number, the staff stage name and the applied
+    date. Never answers, scores, documents, notes, contact details, or an id that would open
+    another company's record. The caller has already checked that ``application`` is visible."""
+    from apps.stages.models import PipelineStage
+
+    rows = list(
+        Application.objects.filter(candidate_id=application.candidate_id)
+        .exclude(pk=application.pk)
+        .select_related("company", "job_post")
+        .order_by("-submitted_at", "number")[:OTHER_APPLICATIONS_LIMIT]
+    )
+    custom_ids = [r.stage[len(CUSTOM_PREFIX) :] for r in rows if r.stage.startswith(CUSTOM_PREFIX)]
+    names = {
+        f"{CUSTOM_PREFIX}{pk}": name
+        for pk, name in PipelineStage.objects.filter(pk__in=_valid_uuids(custom_ids)).values_list(
+            "pk", "name"
+        )
+    }
+
+    def label(stage: str) -> str:
+        if stage in STAGE_LABELS:
+            return STAGE_LABELS[stage]
+        if stage.startswith(CUSTOM_PREFIX):
+            return names.get(stage, "Custom stage")
+        return stage.replace("_", " ").capitalize()
+
+    return [
+        {
+            "company_name": r.company.name,
+            "company_slug": r.company.slug,
+            "job_title": r.job_post.title,
+            "number": r.number,
+            "stage_label": label(r.stage),
+            "applied_at": _iso(r.submitted_at),
+        }
+        for r in rows
+    ]
+
+
+def _valid_uuids(values: list[str]) -> list:
+    import uuid
+
+    out = []
+    for value in values:
+        try:
+            out.append(uuid.UUID(value))
+        except ValueError:
+            continue
+    return out
+
+
 __all__ = [
     "COMPENSATION_KEY",
     "CONTACT_KEY",
@@ -456,6 +527,7 @@ __all__ = [
     "board_payload",
     "detail_payload",
     "get_readable",
+    "other_applications_payload",
     "filter_spec_for",
     "readable_applications",
     "row_payload",
