@@ -309,6 +309,18 @@ def compose_summary(application: Application, ctx) -> dict:
     return summary
 
 
+def _blacklisted_flag(application: Application, viewer: Viewer) -> bool | None:
+    """Is this candidate blacklisted (any company, K01)? Only for viewers who may manage the
+    blacklist on this job; ``None`` (unknown) for everyone else, so it reveals nothing to them.
+    The drawer's "Blacklist this email/phone" action reads it instead of a client-side cache."""
+    if not viewer.can(application.job_post, "blacklist.manage"):
+        return None
+    from apps.blacklist.selectors import is_blocked
+
+    candidate = application.candidate
+    return is_blocked(email=candidate.email, phone=candidate.phone)
+
+
 def detail_payload(application: Application, viewer: Viewer) -> dict:
     """``ApplicationDetail`` = the row plus the things the drawer shows."""
     from apps.applications.kernel import candidate_label
@@ -327,6 +339,7 @@ def detail_payload(application: Application, viewer: Viewer) -> dict:
         "rejection": _rejection_note(application),
         "resume": _resume_of(application),
         "has_compensation_answers": has_sensitive,
+        "blacklisted": _blacklisted_flag(application, viewer),
         "summary": compose_summary(application, viewer.ctx),
         "created_at": _iso(application.created_at),
     }
@@ -411,24 +424,17 @@ BOARD_CARD_LIMIT = 100
 
 
 def board_payload(ctx, job, viewer: Viewer) -> dict:
-    """Columns for one job: the movable group (applied, screening, shortlisted, custom sub-stages),
-    then read-only interview..hired, plus counts of closed applications (H02)."""
-    from apps.stages.models import PipelineStage
+    """Columns for one job: the movable group from the job's stage template (Applied, Screening,
+    Shortlisted and the custom sub-stages in the template's order, H01), then read-only
+    interview..hired, plus counts of closed applications (H02)."""
+    from apps.stages.selectors import column_spec
 
     base = readable_applications(ctx).filter(job_post=job)
     counts = dict(base.values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
-    customs = list(
-        PipelineStage.objects.filter(company_id=ctx.company.pk, active=True).order_by(
-            "position", "name"
-        )
-    )
-    spec: list[tuple[str, str, bool]] = [(s, STAGE_LABELS[s], True) for s in MANUAL_STAGES[:1]]
-    spec += [("screening", STAGE_LABELS["screening"], True)]
-    spec += [("shortlisted", STAGE_LABELS["shortlisted"], True)]
-    spec += [(f"{CUSTOM_PREFIX}{c.pk}", c.name, True) for c in customs]
-    spec += [(s, STAGE_LABELS[s], False) for s in LATER_STAGES]
+    occupied = {k for k, n in counts.items() if k.startswith(CUSTOM_PREFIX) and n}
     columns = []
-    for stage, label, movable in spec:
+    for spec in column_spec(job, extra_custom_keys=occupied):
+        stage = spec["stage"]
         cards = with_related(base.filter(stage=stage)).order_by("-submitted_at", "number")[
             :BOARD_CARD_LIMIT
         ]
@@ -436,8 +442,8 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
         columns.append(
             {
                 "stage": stage,
-                "label": label,
-                "movable": movable,
+                "label": spec["label"],
+                "movable": spec["movable"],
                 "count": count,
                 "has_more": count > BOARD_CARD_LIMIT,
                 "cards": [row_payload(a, viewer) for a in cards],
@@ -453,6 +459,66 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
     }
 
 
+# --- the candidate's applications in every company (G02, AS-04) -----------------------------
+
+OTHER_APPLICATIONS_LIMIT = 50
+
+
+def other_applications_payload(application: Application, viewer_company_id=None) -> list[dict]:
+    """The same candidate's other applications in **all** companies, with only the AS-04 fields:
+    company name and slug, job title, application number, the staff stage name and the applied
+    date. Never answers, scores, documents, notes, contact details, or an id that would open
+    another company's record. The caller has already checked that ``application`` is visible."""
+    from apps.stages.models import PipelineStage
+
+    rows = list(
+        Application.objects.filter(candidate_id=application.candidate_id)
+        .exclude(pk=application.pk)
+        .select_related("company", "job_post")
+        .order_by("-submitted_at", "number")[:OTHER_APPLICATIONS_LIMIT]
+    )
+    custom_ids = [r.stage[len(CUSTOM_PREFIX) :] for r in rows if r.stage.startswith(CUSTOM_PREFIX)]
+    # The viewer's own company sees its custom stage names; another company's internal stage
+    # name is not theirs to read, so a row there shows what the candidate sees (U23 review L1).
+    names = {
+        f"{CUSTOM_PREFIX}{pk}": (name if company_id == viewer_company_id else cand_label)
+        for pk, name, company_id, cand_label in PipelineStage.objects.filter(
+            pk__in=_valid_uuids(custom_ids)
+        ).values_list("pk", "name", "company_id", "candidate_label")
+    }
+
+    def label(stage: str) -> str:
+        if stage in STAGE_LABELS:
+            return STAGE_LABELS[stage]
+        if stage.startswith(CUSTOM_PREFIX):
+            return names.get(stage, "Custom stage")
+        return stage.replace("_", " ").capitalize()
+
+    return [
+        {
+            "company_name": r.company.name,
+            "company_slug": r.company.slug,
+            "job_title": r.job_post.title,
+            "number": r.number,
+            "stage_label": label(r.stage),
+            "applied_at": _iso(r.submitted_at),
+        }
+        for r in rows
+    ]
+
+
+def _valid_uuids(values: list[str]) -> list:
+    import uuid
+
+    out = []
+    for value in values:
+        try:
+            out.append(uuid.UUID(value))
+        except ValueError:
+            continue
+    return out
+
+
 __all__ = [
     "COMPENSATION_KEY",
     "CONTACT_KEY",
@@ -463,6 +529,7 @@ __all__ = [
     "board_payload",
     "detail_payload",
     "get_readable",
+    "other_applications_payload",
     "filter_spec_for",
     "readable_applications",
     "row_payload",
