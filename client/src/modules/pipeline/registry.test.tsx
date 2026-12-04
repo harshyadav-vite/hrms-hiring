@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ApplicantAction, ApplicantTab } from "@/app/registry-types";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
+import { isKnownBlocked } from "@/modules/blacklist/blockedCache";
 import { ApplicantPanel } from "./components/ApplicantPanel";
 import { collectActions, collectTabs } from "./registry";
 import { ALL_PERMISSIONS, makeRow, mockPipeline } from "./testData";
@@ -62,6 +63,7 @@ describe("registries", () => {
       "interviews",
       "emails",
       "notes",
+      "other-applications",
       "history",
     ]);
     expect(() =>
@@ -116,5 +118,13 @@ describe("ApplicantPanel", () => {
   it("shows the knockout flag with its text", async () => {
     setup([], applicantTabs, { knockoutFlags: [{ questionId: "q1", label: "Needs a licence" }] });
     expect((await screen.findAllByText("Knockout: Needs a licence")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("ApplicantPanel blacklist flag", () => {
+  it("hands the server's blacklisted flag to the sync cache the Blacklist action reads", async () => {
+    setup([], [], { blacklisted: true } as never);
+    await screen.findByText(/Candidate 1/);
+    expect(isKnownBlocked("app-1", "vdtc")).toBe(true);
   });
 });

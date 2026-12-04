@@ -7,7 +7,7 @@ from apps.applications.models import StageMove
 from apps.applications.tests.conftest import BASE
 from apps.companies.models import SenderAddress
 from apps.requisitions.factories import RejectionReasonFactory
-from apps.stages.factories import PipelineStageFactory
+from apps.stages.factories import PipelineStageFactory, make_template
 from core.models import Event
 from core.testing.asserts import (
     assert_other_company_denied,
@@ -79,6 +79,7 @@ def test_move_refuses_applications_past_screening(w, api, stage):
 
 def test_move_to_a_custom_stage_and_back(w, api):
     custom = PipelineStageFactory(company=w.company, name="Phone screen")
+    make_template(w.company, custom)  # the default template: every job without its own uses it
     client = api(w.hr)
     resp = post(client, f"applications/{w.a1.pk}/move", {"toStage": f"custom:{custom.pk}"})
     assert resp.status_code == 200 and resp.json()["stageLabel"] == "Phone screen"
