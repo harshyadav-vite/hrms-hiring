@@ -28,6 +28,7 @@ from tests.integration.w4.helpers import (
     NAME_A,
     attach_resume,
     base,
+    build_world,
     candidate_accepts,
     candidate_browser,
     candidate_fills_documents,
@@ -302,3 +303,31 @@ def test_the_day_prints_in_slot_order_with_every_print_logged(world, api):
     printed = Event.objects.filter(event_type="document.printed")
     assert printed.count() == 2
     assert {e.payload["batch_id"] for e in printed} == {str(w.batch.pk)}
+
+
+# --- real LibreOffice ---------------------------------------------------------------------------------
+
+
+@pytest.mark.libreoffice
+def test_release_with_real_libreoffice_writes_the_letter_with_the_reference(company, api, settings):
+    """The one C1 path that needs the converter for real: the released letter is a valid PDF that
+    carries its reference number and the candidate's name, with no placeholders left."""
+    import os
+
+    from core import storage
+    from core.pdf import pdf_text
+
+    path = getattr(settings, "SOFFICE_PATH", "") or ""
+    if not os.path.isfile(path):
+        pytest.skip("SOFFICE_PATH is not set to an existing file")
+    w = build_world(company)  # no fake converter: the real one runs inside the release
+    run_to_verified(api, w)
+    pv = ok(preview(api, w), 201)
+    ok(release(api, w, pv["previewId"]), 201)
+    letter = OfferLetter.objects.get(application=w.a)
+    data = storage.read_bytes(letter.pdf)
+    assert storage.is_valid_pdf(data)
+    text = " ".join(pdf_text(data))
+    assert letter.reference_no in text
+    assert NAME_A in text
+    assert "{{" not in text
