@@ -8,12 +8,18 @@ PublicAPIView    /api/v1/public/...     no auth, per-IP rate limit, never sets `
 
 from __future__ import annotations
 
+import functools
+
 import structlog
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.db import transaction
+from django.http import Http404
+from rest_framework import exceptions as drf
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from core import idempotency
-from core.errors import Forbidden, Unauthenticated
+from core.errors import DomainError, Forbidden, Unauthenticated
 from core.ratelimit import check_or_raise, client_ip
 from core.tenancy import build_context, get_active_company
 
@@ -23,10 +29,30 @@ WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 PUBLIC_RATE_LIMIT = 120  # per IP per minute (CONTRACTS section 4.13)
 
 
+def _is_client_error(exc: Exception) -> bool:
+    """A refusal the caller caused (4xx): validation, permission, rate limit, state conflict.
+
+    These keep what the handler already wrote: failed-attempt counters, rate-limit buckets and
+    lockouts must survive the refusal (OWASP A07/API4). Services guard their own multi-step state
+    changes with ``atomic()``, so a refusal never leaves half a change behind.
+    """
+    if isinstance(exc, DomainError):
+        return exc.http_status < 500
+    if isinstance(exc, drf.APIException):
+        return exc.status_code < 500
+    return isinstance(exc, (Http404, DjangoPermissionDenied))
+
+
 class BaseAPIView(APIView):
     idempotent: bool = True  # set False only on the documented exemptions (CONTRACTS section 4.9)
+    # Every write (POST/PUT/PATCH/DELETE) runs its handler in one transaction (BUG-U31-03): an
+    # unexpected exception, a database error or a 5xx response rolls back every row, event and
+    # queued ``on_commit`` job of that request; they run only after the commit. The idempotency
+    # record, the throttles and the public rate limit run in ``initial``, outside it, so they are
+    # kept. Set False only for a view that must commit before failing.
+    atomic_writes: bool = True
     # A user who must change their password (C08, AS-11) may only reach views that set this True:
-    # /me, password change, logout. Everything else answers 403 PASSWORD_CHANGE_REQUIRED.
+    # /me, password change, logout; anything else answers 403 PASSWORD_CHANGE_REQUIRED.
     allow_when_password_change_pending: bool = False
     permission_classes = [IsAuthenticated]
 
@@ -59,6 +85,32 @@ class BaseAPIView(APIView):
                 )
         if request.method in WRITE_METHODS and self.idempotent:
             self._idempotency = idempotency.begin(request, scope=self.idempotency_scope(request))
+        if request.method in WRITE_METHODS and self.atomic_writes:
+            self._wrap_handler_in_transaction(request.method.lower())
+
+    def _wrap_handler_in_transaction(self, name: str) -> None:
+        handler = getattr(self, name, None)
+        if handler is None:
+            return
+
+        @functools.wraps(handler)
+        def atomic_handler(*args, **kwargs):
+            refusal: Exception | None = None
+            with transaction.atomic():
+                try:
+                    response = handler(*args, **kwargs)
+                except Exception as exc:
+                    if not _is_client_error(exc):
+                        raise  # leaving the block rolls everything back
+                    refusal = exc
+                else:
+                    if getattr(response, "status_code", 200) >= 500:
+                        transaction.set_rollback(True)
+            if refusal is not None:
+                raise refusal
+            return response
+
+        setattr(self, name, atomic_handler)
 
     def handle_exception(self, exc):
         if isinstance(exc, idempotency.Replay):
