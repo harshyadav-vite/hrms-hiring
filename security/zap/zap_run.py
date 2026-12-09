@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -42,7 +43,7 @@ def check_local(url: str) -> str:
 def zap(path: str, **params) -> dict:
     query = urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
     url = f"{ZAP}{path}" + (f"?{query}" if query else "")
-    with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310 (localhost ZAP API only)
+    with urllib.request.urlopen(url, timeout=900) as resp:  # noqa: S310 (localhost ZAP API only)
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -108,6 +109,10 @@ def api(target: str, api_prefix: str, schema_url: str, token: str | None) -> Non
     check_local(schema_url)
     host_override = urllib.parse.urlparse(target).netloc
     if token:
+        try:  # a rule left by an earlier failed run would make addRule return already_exists
+            zap("/JSON/replacer/action/removeRule/", description=RULE_NAME)
+        except urllib.error.HTTPError:
+            pass
         zap("/JSON/replacer/action/addRule/", description=RULE_NAME, enabled="true", matchType="REQ_HEADER",
             matchRegex="false", matchString="Authorization", replacement=f"Bearer {token}", initiators="")
     imp = zap("/JSON/openapi/action/importUrl/", url=schema_url, hostOverride=host_override)

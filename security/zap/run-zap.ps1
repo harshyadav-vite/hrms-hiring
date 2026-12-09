@@ -9,7 +9,7 @@
   Stop ZAP:   python -I security\zap\zap_run.py shutdown
 #>
 [CmdletBinding()]
-param()
+param([switch]$SkipBaseline)
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $serverPy = "D:\HRMS-Hiring_module\hrms\server\.venv\Scripts\python.exe"
@@ -24,9 +24,11 @@ $apiBase = "http://localhost:$djangoPort"
 $spaBase = "http://localhost:$vitePort"
 Push-Location $repo
 try {
-    Write-Host "== baseline (SPA $spaBase)"
-    & $serverPy -I security\zap\zap_run.py baseline --target $spaBase
-    if ($LASTEXITCODE -ne 0) { throw "baseline failed" }
+    if (-not $SkipBaseline) {
+        Write-Host "== baseline (SPA $spaBase)"
+        & $serverPy -I security\zap\zap_run.py baseline --target $spaBase
+        if ($LASTEXITCODE -ne 0) { throw "baseline failed" }
+    }
 
     Write-Host "== fetch staff token (kept in env var only)"
     $env:HRMS_U32_TOKEN = (& $serverPy -I security\zap\fetch_token.py $apiBase)
