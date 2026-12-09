@@ -214,7 +214,7 @@ def test_the_normal_size_makes_about_twenty_five_applications_with_every_state(w
     assert set(OfferLetter.objects.values_list("state", flat=True)) == {
         "released", "accepted", "declined", "withdrawn", "superseded",
     }  # fmt: skip
-    assert NegotiatedSalary.objects.count() == 1
+    assert NegotiatedSalary.objects.count() == 1  # one negotiated salary (job a's hire)
     assert HiringRecord.objects.count() == OfferLetter.objects.filter(state="accepted").count()
 
 

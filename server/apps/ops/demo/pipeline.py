@@ -314,6 +314,8 @@ class Pipeline:
         self._decide(app, 1, "not_qualified", "3.5")
 
     def step_salary(self, app, _arg):
+        if app.job_post_id != self.jobs["a"].pk:  # one negotiated salary per company
+            return
         if NegotiatedSalary.objects.filter(application=app).exists():
             return
         interview = Interview.objects.get(application=app, round_no=2)
