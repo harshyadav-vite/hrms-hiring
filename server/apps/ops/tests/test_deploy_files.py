@@ -376,6 +376,7 @@ def test_client_image_runs_nginx_as_a_non_root_user_on_high_ports():
     assert "http://127.0.0.1:8081/nginx-health" in runtime
     ports = [int(p) for p in re.findall(r"^\s*listen\s+(\d+)", conf, re.MULTILINE)]
     assert ports and all(p >= 1024 for p in ports), ports
+    assert "absolute_redirect off;" in conf  # no container port in a redirect Location (L7)
     web = load(PROD)["services"]["web"]
     assert web["cap_drop"] == ["ALL"] and "cap_add" not in web
     assert [str(p) for p in web["ports"]] == ["80:8080", "443:8443"]
