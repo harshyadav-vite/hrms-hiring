@@ -45,6 +45,9 @@ test.describe("VDTC job post from requisition to publication", () => {
     await expect(page).toHaveURL(/\/requisitions\/[^/]+$/);
     saveState({ requisitionId: new URL(page.url()).pathname.split("/").pop() ?? "" });
 
+    // A rerun on the same database finds the requisition already decided: nothing left to submit.
+    if ((await page.getByRole("button", { name: "Edit", exact: true }).count()) === 0) return;
+
     // Submit needs a budget and a target joining date (the server's VALIDATION_ERROR otherwise).
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Edit requisition" });
@@ -65,6 +68,11 @@ test.describe("VDTC job post from requisition to publication", () => {
   test("HR admin approves the requisition", async ({ page }) => {
     await signInAs(page, "vdtc.hrAdmin");
     await openPath(page, `/c/${COMPANY}/requisitions/${requireState("requisitionId")}`);
+    // A rerun finds the requisition approved already.
+    if ((await page.getByRole("button", { name: "Approve", exact: true }).count()) === 0) {
+      await expect(page.getByText("Approved — locked").first()).toBeVisible();
+      return;
+    }
     await page.getByRole("button", { name: "Approve", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: /^Approve / });
     await expect(confirm).toContainText(ROLE);
@@ -77,7 +85,7 @@ test.describe("VDTC job post from requisition to publication", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/${COMPANY}/jobs`);
     if (!readState().jobId) {
-      await page.getByRole("button", { name: "New job post" }).click();
+      await page.getByRole("button", { name: "New job", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "New job post" });
       const option = dialog.locator("option", { hasText: ROLE }).first();
       await dialog.getByLabel(/^Requisition/).selectOption(String(await option.getAttribute("value")));
@@ -92,28 +100,38 @@ test.describe("VDTC job post from requisition to publication", () => {
     await expect(details.getByLabel(/^Job title/)).toHaveValue(JOB_TITLE);
     await details.getByLabel(/^Description/).fill("Articled assistant for the statutory audit of mid-size clients.");
     await details.getByLabel(/^Requirements/).fill("B.Com graduate; CA Inter cleared or appearing.");
-    await details.getByLabel(/^Hiring manager/).selectOption({ label: /Kavita Menon/ });
+    const manager = details.getByLabel(/^Hiring manager/);
+    const managerOption = manager.locator("option", { hasText: "Kavita Menon" }).first();
+    await expect(managerOption).toBeAttached({ timeout: 20_000 });
+    await manager.selectOption(String(await managerOption.getAttribute("value")));
     await expectNoIsoTimestamps(page);
   });
 
   test("hiring manager builds the application form with two questions and a knockout", async ({ page }) => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/${COMPANY}/jobs/${requireState("jobId")}/build`);
-    await page.getByRole("tab", { name: "Application form" }).click();
+    await page.getByRole("tab", { name: /Application form/ }).click();
+    // The builder starts empty: add a section first (a rerun keeps the section it made).
+    if ((await page.locator("[data-add-question]").count()) === 0) {
+      await page.locator("[data-add-section]").click();
+    }
+    // A section needs a title before the form can be published (the builder flags it otherwise).
+    const sectionTitle = page.getByLabel(/^Section title/).first();
+    if ((await sectionTitle.inputValue()) === "") await sectionTitle.fill("About you");
     // Question 1: a Yes/No question that is a knockout flag when the answer is No.
     await page.locator("[data-add-question]").first().click();
-    await page.getByLabel("Question", { exact: true }).fill("Are you a registered articled trainee with ICAI?");
-    await page.getByLabel("Type", { exact: true }).selectOption({ label: "Yes / No" });
-    await page.getByLabel("Required").check();
-    await page.getByLabel("Flag the application if the answer").check();
-    await page.getByLabel("Flag when the answer").selectOption({ label: "is" });
-    await page.getByLabel("Knockout value").selectOption({ label: "No" });
-    await page.getByLabel("Flag label").fill("Not registered with ICAI");
+    await page.getByLabel(/^Question/).fill("Are you a registered articled trainee with ICAI?");
+    await page.getByLabel(/^Type/).selectOption({ label: "Yes / No" });
+    await page.getByLabel(/^Required/).check();
+    await page.getByLabel(/^Flag the application if the answer/).check();
+    await page.getByLabel(/^Flag when the answer/).selectOption({ label: "is" });
+    await page.getByLabel(/^Knockout value/).selectOption({ label: "No" });
+    await page.getByLabel(/^Flag label/).fill("Not registered with ICAI");
     await page.getByRole("button", { name: "Done", exact: true }).click();
     // Question 2: a number question.
     await page.locator("[data-add-question]").first().click();
-    await page.getByLabel("Question", { exact: true }).fill("Years of audit or accounts experience");
-    await page.getByLabel("Type", { exact: true }).selectOption({ label: "Number" });
+    await page.getByLabel(/^Question/).fill("Years of audit or accounts experience");
+    await page.getByLabel(/^Type/).selectOption({ label: "Number" });
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page.getByText("Knockout flag").first()).toBeVisible();
     await expectNoIsoTimestamps(page);
@@ -122,15 +140,22 @@ test.describe("VDTC job post from requisition to publication", () => {
   test("hiring manager uploads the test set paper and sets the marks", async ({ page }) => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/${COMPANY}/jobs/${requireState("jobId")}/build`);
-    await page.getByRole("tab", { name: "Test set" }).click();
-    await page.getByLabel("Paper label").fill("Set A");
-    await page.getByLabel("Paper (PDF)").setInputFiles(PDF);
-    await page.getByRole("button", { name: "Add paper", exact: true }).click();
-    await expect(page.getByRole("list", { name: "Papers" }).getByText("Set A")).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("tab", { name: /Test set/ }).click();
+    // The paper uploader opens only after the maximum marks are saved (the UI says so).
     await page.getByLabel("Maximum marks").fill("50");
     await page.getByLabel("Pass mark").fill("20");
-    await page.getByRole("button", { name: "Save test set", exact: true }).click();
-    await expect(page.getByText(/saved|Saved/).first()).toBeVisible({ timeout: 20_000 });
+    // A rerun finds the marks saved already: the save button is then disabled (nothing changed).
+    const save = page.getByRole("button", { name: /^Save test set$|^Save changes$/ });
+    if (await save.isEnabled()) {
+      await save.click();
+      await expect(page.getByText(/saved|Saved/).first()).toBeVisible({ timeout: 20_000 });
+    }
+    if ((await page.getByRole("list", { name: "Papers" }).getByText("Set A").count()) === 0) {
+      await page.getByLabel(/^Paper label/).fill("Set A");
+      await page.getByLabel("Paper (PDF)").setInputFiles(PDF);
+      await page.getByRole("button", { name: "Add paper", exact: true }).click();
+    }
+    await expect(page.getByRole("list", { name: "Papers" }).getByText("Set A")).toBeVisible({ timeout: 30_000 });
     await expectNoIsoTimestamps(page);
   });
 
@@ -138,7 +163,8 @@ test.describe("VDTC job post from requisition to publication", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/${COMPANY}/jobs/${requireState("jobId")}/build`);
 
-    await page.getByRole("tab", { name: /^Panel/ }).click();
+    // Tab names carry a number and an audience line ("4 · Panel and scoring Team only"): match by part.
+    await page.getByRole("tab", { name: /Panel and scoring/ }).click();
     const panel = page.getByRole("form", { name: "Panel and scoring" });
     for (const name of ["Arjun Kapoor", "Nisha Varma"]) {
       await panel.getByLabel("Panel members").fill(name);
@@ -147,17 +173,31 @@ test.describe("VDTC job post from requisition to publication", () => {
     await panel.getByLabel(/^Score scale/).fill("10");
     await expectNoIsoTimestamps(page);
 
-    await page.getByRole("tab", { name: "Documents" }).click();
+    await page.getByRole("tab", { name: /Documents/ }).click();
+    // The checklist starts empty: add an upload section first, then its items (a rerun keeps what exists).
+    // Sections are counted by their headings (one per section). Earlier runs may have left untitled, empty
+    // sections behind: select each one and delete it (the server rejects a section without a title).
+    const headings = page.getByRole("heading", { name: /^Upload section \d+$/ });
+    if ((await headings.count()) === 0) await page.locator("[data-add-section]").click();
+    for (let i = (await headings.count()) - 1; i >= 1; i--) {
+      const title = page.getByLabel(/^Upload section title/).nth(i);
+      if ((await title.inputValue()) !== "") continue;
+      await title.click();
+      await page.getByRole("button", { name: `Delete section ${i + 1}`, exact: true }).click();
+    }
+    const uploadTitle = page.getByLabel(/^Upload section title/).first();
+    if ((await uploadTitle.inputValue()) === "") await uploadTitle.fill("Identity and income documents");
     for (const item of ["Aadhaar card", "Last salary slip or offer letter"]) {
-      await page.getByRole("button", { name: "Add item" }).first().click();
-      await page.getByLabel("Item", { exact: true }).fill(item);
+      if ((await page.getByText(item, { exact: true }).count()) > 0) continue;
+      await page.locator("[data-add-question]").first().click();
+      await page.getByLabel(/^(Question|Item)/).fill(item);
       await page.getByRole("button", { name: "Done", exact: true }).click();
     }
     await expect(page.getByText("Aadhaar card").first()).toBeVisible();
 
-    await page.getByRole("tab", { name: "Offer letter template" }).click();
-    await page.getByLabel(/^Offer letter template/).selectOption({ index: 1 });
-    await expect(page.getByText(/draft placeholder/).first()).toBeVisible();
+    await page.getByRole("tab", { name: /Offer and settings/ }).click();
+    await page.locator("select#job-offer-template").selectOption({ index: 1 });
+    await expect(page.getByText(/This is the DRAFT placeholder/).first()).toBeVisible();
     await expectNoIsoTimestamps(page);
   });
 
