@@ -41,7 +41,10 @@ test.describe("VDTC job post from requisition to publication", () => {
       await expect(page.getByText("Requisition saved as a draft").first()).toBeVisible({ timeout: 20_000 });
       await expect(page.getByRole("dialog", { name: "New requisition" })).toHaveCount(0);
     }
-    await page.getByRole("gridcell", { name: ROLE, exact: true }).first().click();
+    // Saving a new requisition opens its page; otherwise open the row from the list.
+    if (!/\/requisitions\/[^/]+$/.test(page.url())) {
+      await page.getByRole("gridcell", { name: ROLE, exact: true }).first().click();
+    }
     await expect(page).toHaveURL(/\/requisitions\/[^/]+$/);
     saveState({ requisitionId: new URL(page.url()).pathname.split("/").pop() ?? "" });
 
@@ -134,6 +137,11 @@ test.describe("VDTC job post from requisition to publication", () => {
     await page.getByLabel(/^Type/).selectOption({ label: "Number" });
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page.getByText("Knockout flag").first()).toBeVisible();
+    // Publish the form (version 1) before the post goes live: candidates apply to a published form version.
+    // (A form published after the post is live sends the post back to review.)
+    await page.getByRole("button", { name: /^Publish version/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText(/Form version 1 published/).first()).toBeVisible({ timeout: 30_000 });
     await expectNoIsoTimestamps(page);
   });
 

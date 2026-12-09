@@ -23,7 +23,7 @@ test.describe("VDTC candidate applies on a phone", () => {
 
   test("candidate opens the published job from the careers page and reaches the apply form", async ({ page }) => {
     await openPath(page, `/careers/${COMPANY}`);
-    await page.getByRole("link", { name: new RegExp(JOB_TITLE) }).first().click();
+    await page.getByRole("link", { name: JOB_TITLE, exact: true }).first().click();
     await expect(page).toHaveURL(/\/careers\/vdtc\/jobs\/[^/]+$/);
     saveState({ jobSlugPath: new URL(page.url()).pathname });
     await page.getByRole("link", { name: /^Apply/ }).or(page.getByRole("button", { name: /^Apply/ })).first().click();
