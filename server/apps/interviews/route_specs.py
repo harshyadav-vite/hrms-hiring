@@ -7,8 +7,8 @@ company. The public routes carry a status token and a trusted-device cookie.
 from __future__ import annotations
 
 from apps.applications.factories import ApplicationFactory
-from apps.interviews.factories import InterviewFactory
-from apps.interviews.models import Interview
+from apps.interviews.factories import InterviewBatchFactory, InterviewFactory
+from apps.interviews.models import Interview, InterviewBatch
 from apps.jobs.factories import JobPostFactory
 from tests.integration.route_spec import RouteSpec
 
@@ -27,6 +27,13 @@ def by_id(company) -> dict:
 
 def application_id(company) -> dict:
     return {"id": str(_interview(company).application_id)}
+
+
+def batch_id(company) -> dict:
+    found = InterviewBatch.objects.filter(job_post__company=company).order_by("created_at").first()
+    if found is None:
+        found = InterviewBatchFactory(job_post=JobPostFactory(company=company, state="published"))
+    return {"id": str(found.pk)}
 
 
 def _spec(name: str, methods: tuple[str, ...], permission: str, **kw) -> RouteSpec:
@@ -81,6 +88,54 @@ ROUTE_SPECS = [
             "mode": "virtual",
             "meetingUrl": "https://meet.example.test/x",
         },
+    ),
+    # Interview day (U25). Decide and forward are panel keys: no role holds them, so only a panel
+    # member of the job (and the technical admin) gets past the permission check.
+    _spec("batch", ("GET",), "interviews.view", url_kwargs=batch_id, object_scoped=True),
+    _spec(
+        "interview-attendance",
+        ("POST",),
+        "interviews.attendance",
+        url_kwargs=by_id,
+        object_scoped=True,
+        body={"attendance": "present"},
+    ),
+    _spec(
+        "interview-packet",
+        ("GET",),
+        "interviews.packet.view",
+        url_kwargs=by_id,
+        object_scoped=True,
+    ),
+    _spec(
+        "application-packet",
+        ("GET",),
+        "interviews.packet.view",
+        url_kwargs=application_id,
+        object_scoped=True,
+    ),
+    _spec(
+        "interview-decision",
+        ("POST",),
+        "interviews.decide",
+        url_kwargs=by_id,
+        object_scoped=True,
+        body={"decision": "qualified", "score": 7.5, "panelPresentIds": []},
+    ),
+    _spec(
+        "interview-negotiated-salary",
+        ("POST",),
+        "salary.forward",
+        url_kwargs=by_id,
+        object_scoped=True,
+        body={"amount": 100000, "basis": "per_annum"},
+    ),
+    _spec(
+        "application-negotiated-salary",
+        ("GET",),
+        "salary.view",
+        url_kwargs=application_id,
+        object_scoped=True,
     ),
     RouteSpec(
         "interviews:public-ics",

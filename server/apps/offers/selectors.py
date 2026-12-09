@@ -7,7 +7,7 @@ from typing import Any
 from django.db.models import Count, Exists, OuterRef, QuerySet, Subquery
 
 from apps.offers import merge_fields
-from apps.offers.models import JobOfferTemplate, OfferTemplate
+from apps.offers.models import JobOfferTemplate, OfferLetter, OfferTemplate
 from core.base_models import json_safe
 from core.filters import BoolFilter, FilterSpec
 
@@ -113,4 +113,86 @@ def job_template_payload(job) -> dict[str, Any]:
     return {
         "template": template_payload(choice.template),
         "effective": template_payload(effective) if effective is not None else None,
+    }
+
+
+# --- letters (U27) ------------------------------------------------------------------------------
+
+
+def _today_ist():
+    from core.sequences import ist_today
+
+    return ist_today()
+
+
+def is_overdue(letter: OfferLetter, today=None) -> bool:
+    """Accept-by has passed and the candidate has not answered (I05). A flag for staff only: the
+    candidate can still respond, and nothing happens automatically."""
+    return letter.state == "released" and letter.accept_by < (today or _today_ist())
+
+
+def letters_for(application_id) -> QuerySet[OfferLetter]:
+    """Every letter of the application, newest first (the chain: revised, withdrawn, answered)."""
+    return (
+        OfferLetter.objects.filter(application_id=application_id)
+        .select_related("released_by", "template")
+        .order_by("-created_at", "-id")
+    )
+
+
+def current_letter(application_id) -> OfferLetter | None:
+    """The letter that stands: the released or answered one; else the newest withdrawn."""
+    letters = list(letters_for(application_id)[:20])
+    for wanted in (("released", "accepted", "declined"), ("withdrawn",)):
+        for letter in letters:
+            if letter.state in wanted:
+                return letter
+    return None
+
+
+def letter_payload(letter: OfferLetter, *, today=None) -> dict[str, Any]:
+    """Staff view of one letter. No IP, no salary; the candidate's typed name is shown because
+    the manager needs to see who accepted."""
+    released_by = letter.released_by
+    return {
+        "id": str(letter.pk),
+        "reference_no": letter.reference_no,
+        "state": letter.state,
+        "designation": letter.designation,
+        "joining_date": letter.joining_date,
+        "accept_by": letter.accept_by,
+        "overdue": is_overdue(letter, today),
+        "released_at": letter.released_at,
+        "released_by_name": getattr(released_by, "full_name", "") or "",
+        "document_id": str(letter.pdf_id),
+        "template_name": letter.template.name,
+        "template_version": letter.template.version,
+        "supersedes_id": str(letter.supersedes_id) if letter.supersedes_id else None,
+        "revise_reason": letter.revise_reason,
+        "withdraw_reason": letter.withdraw_reason,
+        "withdrawn_at": letter.withdrawn_at,
+        "responded_at": letter.responded_at,
+        "response_reason": letter.response_reason,
+        "accepted_name": letter.accepted_name,
+    }
+
+
+def offer_summary(application) -> dict[str, Any]:
+    """The drawer's one-glance summary of the offer (CONTRACTS section U27). Staff only; salary
+    is never part of it."""
+    today = _today_ist()
+    letter = current_letter(application.pk)
+    count = OfferLetter.objects.filter(application_id=application.pk).count()
+    if letter is None:
+        return {"state": None, "letter_count": count}
+    return {
+        "state": letter.state,
+        "reference_no": letter.reference_no,
+        "designation": letter.designation,
+        "joining_date": letter.joining_date,
+        "accept_by": letter.accept_by,
+        "overdue": is_overdue(letter, today),
+        "released_at": letter.released_at,
+        "responded_at": letter.responded_at,
+        "letter_count": count,
     }

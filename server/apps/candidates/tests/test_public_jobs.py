@@ -6,6 +6,7 @@ import datetime as dt
 import json
 
 import pytest
+import time_machine
 from django.test import override_settings
 from django.utils import timezone
 
@@ -545,8 +546,10 @@ def test_public_writes_are_accepted_only_from_the_apps_own_origin(anon_api, comp
 
 def test_the_public_listing_is_rate_limited_per_ip(anon_api, company):
     url = f"/api/v1/public/companies/{company.slug}"
-    for _ in range(120):
-        assert anon_api.get(url, REMOTE_ADDR="10.9.9.9").status_code == 200
-    over = anon_api.get(url, REMOTE_ADDR="10.9.9.9")
-    assert_problem(over, 429, "RATE_LIMITED")
-    assert anon_api.get(url, REMOTE_ADDR="10.9.9.8").status_code == 200
+    # fixed one-minute windows: keep every call inside one window (a past moment)
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        for _ in range(120):
+            assert anon_api.get(url, REMOTE_ADDR="10.9.9.9").status_code == 200
+        over = anon_api.get(url, REMOTE_ADDR="10.9.9.9")
+        assert_problem(over, 429, "RATE_LIMITED")
+        assert anon_api.get(url, REMOTE_ADDR="10.9.9.8").status_code == 200

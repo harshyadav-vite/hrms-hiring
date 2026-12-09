@@ -18,7 +18,7 @@ from apps.applications.pipeline import build_full_pipeline
 from apps.assessments.factories import make_document
 from apps.assessments.models import AssessmentFile
 from apps.forms.factories import FormTemplateFactory
-from tests.integration.route_spec import iter_routes
+from tests.integration.route_spec import iter_routes, load_specs
 from tests.integration.w2.helpers import pdf_bytes
 
 pytestmark = pytest.mark.django_db
@@ -53,6 +53,7 @@ class World:
         self.requisition_id = p.job.requisition_id
         self.job_id = p.job.pk
         self.application_id = p.application.pk
+        self.letter_id = p.offer_letter.pk
         self.offer_template_id = p.offer_template.pk
         self.form_template_id = FormTemplateFactory(company=company).pk
         from apps.documents.factories import ChecklistTemplateFactory
@@ -96,6 +97,15 @@ def param_value(route, name: str, world: World):
             return world.requisition_id
         if name_.startswith("jobs:"):
             return world.job_id
+        if name_ in ("offers:letter-revise", "offers:letter-withdraw"):
+            return world.letter_id
+        if name_ in (
+            "offers:letter-preview",
+            "offers:letter-release",
+            "offers:letters",
+            "offers:hiring-record",
+        ):
+            return world.application_id
         if name_.startswith("offers:"):
             return world.offer_template_id
         if name_.startswith("applications:") or name_.startswith("messaging:application"):
@@ -137,11 +147,17 @@ def world_b(other_company):
     return World(other_company)
 
 
-def send(client, method: str, url: str):
+def _role_permissions(role: str) -> set[str]:
+    from core.permissions import registry
+
+    return set(registry.ROLE_BUNDLES[role])
+
+
+def send(client, method: str, url: str, body: dict | None = None):
     call = getattr(client, method.lower())
     if method in ("GET", "DELETE"):
         return call(url)
-    return call(url, {}, format="json")
+    return call(url, body or {}, format="json")
 
 
 @pytest.mark.parametrize("route", ROUTES, ids=lambda r: r.name)
@@ -165,12 +181,23 @@ def test_company_b_ids_under_company_a_are_404(hr_admin, world_a, world_b, route
     if "<uuid:" not in route.pattern:
         # no row id in the path: routes keyed by a catalogue slug (email_type) or by nothing at all
         pytest.skip("no company-owned row id in this route")
-    client = client_for(hr_admin)
+    specs = [s for _m, s in load_specs() if s.name == route.name]
+    needs = {s.permission for s in specs if s.permission}
+    body = next((s.body for s in specs if s.body), None)  # a body that passes validation first
+    user = hr_admin
+    if needs and not needs & _role_permissions("hr_admin"):
+        # the HR admin does not hold the key (offers.release is the hiring manager's): the sweep
+        # runs as a user of company A who does, so company B's ids must still answer 404
+        user = world_a.p.hiring_manager
+        assert needs & _role_permissions("hiring_manager"), (
+            f"{route.name}: neither hr_admin nor hiring_manager holds {needs}; add a holder here"
+        )
+    client = client_for(user)
     values = {p: param_value(route, p, world_b) for p in route.params}
     values["company"] = world_a.company.slug  # the URL is company A's; the ids are B's
     url = route.url(**values)
     for method in route.methods:
-        resp = send(client, method, url)
+        resp = send(client, method, url, body)
         assert resp.status_code == 404, (
             f"{method} {route.name} with B ids under A: {resp.status_code} {resp.content[:200]!r}"
         )
