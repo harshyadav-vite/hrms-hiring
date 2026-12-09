@@ -75,7 +75,7 @@ def test_prod_port_8000_is_not_published():
         for port in service.get("ports", []):
             assert "8000" not in str(port), f"{name} publishes {port}"
     assert "8000" in [str(p) for p in services["api"]["expose"]]
-    assert [str(p) for p in services["web"]["ports"]] == ["80:80", "443:443"]
+    assert [str(p) for p in services["web"]["ports"]] == ["80:8080", "443:8443"]
     assert "ports" not in services["db"] and "ports" not in services["redis"]
 
 
@@ -271,7 +271,7 @@ def test_prod_services_are_hardened_with_documented_exceptions():
         assert service["cap_drop"] == ["ALL"], name
         assert service["logging"]["options"]["max-size"] == "20m", name  # incl. redis
     assert set(services["db"]["cap_add"]) == {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}
-    assert set(services["web"]["cap_add"]) == {"CHOWN", "SETGID", "SETUID", "NET_BIND_SERVICE"}
+    assert "cap_add" not in services["web"]  # nginx runs unprivileged on 8080/8443 (BUG-U31-01)
     for name in ("api", "worker", "beat", "migrate", "redis"):
         assert "cap_add" not in services[name], name
     assert "Exceptions" in PROD.read_text(encoding="utf-8")
@@ -343,3 +343,19 @@ def test_shell_scripts_have_valid_syntax(rel):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_client_image_runs_nginx_as_a_non_root_user_on_high_ports():
+    """BUG-U31-01: the web image has a USER line, listens above 1024 and keeps its pid in /tmp."""
+    docker = (ROOT / "docker" / "Dockerfile.client").read_text(encoding="utf-8")
+    conf = (ROOT / "docker" / "nginx.conf").read_text(encoding="utf-8")
+    runtime = docker.rsplit("FROM ", 1)[1]
+    users = [line.split()[1] for line in runtime.splitlines() if line.startswith("USER ")]
+    assert users and users[-1] == "nginx"
+    assert "/tmp/nginx.pid" in runtime and "/^user /d" in runtime
+    assert "http://127.0.0.1:8081/nginx-health" in runtime
+    ports = [int(p) for p in re.findall(r"^\s*listen\s+(\d+)", conf, re.MULTILINE)]
+    assert ports and all(p >= 1024 for p in ports), ports
+    web = load(PROD)["services"]["web"]
+    assert web["cap_drop"] == ["ALL"] and "cap_add" not in web
+    assert [str(p) for p in web["ports"]] == ["80:8080", "443:8443"]
