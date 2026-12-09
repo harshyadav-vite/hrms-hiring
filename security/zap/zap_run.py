@@ -119,14 +119,10 @@ def api(target: str, api_prefix: str, schema_url: str, token: str | None) -> Non
     # ZAP's OpenAPI importer needs a servers entry; the dev schema has none. Import a copy with one added.
     with urllib.request.urlopen(schema_url, timeout=120) as resp:  # noqa: S310 (localhost only)
         spec = resp.read().decode("utf-8")
-    if "
-servers:" not in spec:
-        spec = spec.replace("openapi: 3.0.3", f"openapi: 3.0.3
-servers:
-  - url: {target}", 1)
+    if "\nservers:" not in spec:
+        spec = spec.replace("openapi: 3.0.3", f"openapi: 3.0.3\nservers:\n  - url: {target}", 1)
     copy = Path(tempfile.gettempdir()) / "u32-schema-servers.yml"
-    copy.write_text(spec, encoding="utf-8", newline="
-")
+    copy.write_text(spec, encoding="utf-8", newline="\n")
     imp = zap("/JSON/openapi/action/importFile/", file=str(copy), hostOverride=host_override)
     print(f"openapi import: {len(imp.get('importFile', []))} new urls (0 when the urls were already in the site tree)")
     auth_base = f"{target}{api_prefix}/"
