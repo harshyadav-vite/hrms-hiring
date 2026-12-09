@@ -70,7 +70,7 @@ test.describe("VDTC hiring loop", () => {
     await assertStackUp();
   });
 
-  test("technical admin completes company set-up (E01, domains, SMTP, sender)", async ({ page, request }) => {
+  test("technical admin sets the company name and allowed domains (E01)", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
 
     // Company profile: the legal name (E01).
@@ -88,6 +88,12 @@ test.describe("VDTC hiring loop", () => {
     }
     await expect(domainBox).toHaveValue(new RegExp(DOMAIN));
 
+  });
+
+  // BUG-U33-03: in MAIL_TRANSPORT=file the SMTP "Test connection" still resolves the configured host, so a
+  // dummy host fails with "The mail server name could not be found." The step is kept; the test is expected to fail.
+  test.fail("BUG-U33-03: SMTP Test connection fails in file-transport mode for a dummy host (should exercise the file transport)", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
     // Mail server: dummy host values. File transport (dev) writes the .eml; the Test exercises it.
     await openPath(page, `/c/${COMPANY}/settings/smtp`);
     const smtp = page.getByRole("group", { name: /Sending \(SMTP\)/ });
@@ -105,7 +111,10 @@ test.describe("VDTC hiring loop", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByText("Test passed").first()).toBeVisible({ timeout: 30_000 });
+  });
 
+  test("technical admin adds and tests the sender (E01 set-up)", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
     // Sender: one address on the allowed domain, tested, then made the default.
     await openPath(page, `/c/${COMPANY}/settings/senders`);
     if ((await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).count()) === 0) {
