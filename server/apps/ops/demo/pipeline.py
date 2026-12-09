@@ -42,7 +42,7 @@ from apps.interviews.services.salary import forward_salary
 from apps.interviews.services.schedule import schedule_interview
 from apps.jobs.models import JobPost
 from apps.offers import candidate_service as offer_candidate
-from apps.offers import letters
+from apps.offers import hiring_record, letters
 from apps.offers.models import OfferLetter
 from apps.ops.demo import content, marks
 from apps.ops.demo.foundation import CompanyBundle, make_upload
@@ -82,6 +82,7 @@ TARGETS: dict[str, tuple[str, ...]] = {
         "docs_verify",
         "offer_release",
         "offer_accept",
+        "record",
     ),
     "offer_declined": (*_TO_DOCS, "offer_release", "offer_decline"),
     "rejected_early": ("screening", "reject"),
@@ -428,6 +429,11 @@ class Pipeline:
     def step_offer_accept(self, app, _arg):
         if self._released(app) is not None:
             offer_candidate.accept(app, accepted=True, full_name=app.candidate.full_name)
+
+    def step_record(self, app, _arg):
+        """The hiring record is made after the accept commits; make it here if that task failed."""
+        if app.stage == "hired" and hiring_record.record_for(app) is None:
+            hiring_record.generate(app.pk)
 
     def step_offer_decline(self, app, _arg):
         if self._released(app) is not None:

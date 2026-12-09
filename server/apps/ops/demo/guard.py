@@ -26,6 +26,19 @@ def assert_dev_only() -> None:
         raise CommandError(REFUSAL)
 
 
+CONVERT_TIMEOUT = 600  # seconds: LibreOffice can take over a minute on a busy machine
+
+
+def _patient(module):
+    """The module's ``docx_to_pdf`` with a long timeout (the normal one is sized for a request)."""
+    original = module.docx_to_pdf
+
+    def convert(data, **kwargs):
+        return original(data, **{**kwargs, "timeout": CONVERT_TIMEOUT})
+
+    return mock.patch.object(module, "docx_to_pdf", convert)
+
+
 def _stub_smtp_test(**_kwargs) -> tuple[bool, str]:
     return True, "Demo data: no real mail server is contacted."
 
@@ -39,6 +52,7 @@ def demo_runtime() -> Iterator[None]:
     """Run-time settings for one demo command. Mail goes to the file transport (or stays in memory
     under tests), never to a mailbox; background tasks run in the process."""
     from apps.companies.integrations import imap, smtp
+    from apps.offers import hiring_record, letters
     from config.celery import app as celery_app
 
     transport = "locmem" if settings.MAIL_TRANSPORT == "locmem" else "file"
@@ -50,6 +64,8 @@ def demo_runtime() -> Iterator[None]:
             override_settings(MAIL_TRANSPORT=transport, DEV_MAIL_REDIRECT_TO=""),
             mock.patch.object(smtp, "test_smtp", _stub_smtp_test),
             mock.patch.object(imap, "test_imap", _stub_imap_test),
+            _patient(letters),
+            _patient(hiring_record),
         ):
             yield
     finally:
