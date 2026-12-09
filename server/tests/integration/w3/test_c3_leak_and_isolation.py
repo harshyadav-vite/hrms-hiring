@@ -242,6 +242,9 @@ def param_value(route, name: str, world):
         n = route.name
         if n.startswith("blacklist:"):
             return _blacklist_entry()
+        if n == "interviews:batch":  # U25: interview-batches/<id>
+            batch_id = world.interview.batch_id if world.interview is not None else None
+            return batch_id or uuid.uuid4()
         if n.startswith("interviews:interview") and "application" not in n:
             return world.interview.pk if world.interview is not None else uuid.uuid4()
         if n.startswith("interviews:application") or n.startswith("applications:application-other"):
