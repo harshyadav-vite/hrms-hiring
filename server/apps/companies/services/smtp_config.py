@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+import structlog
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -21,6 +22,8 @@ from core.errors import ValidationFailed
 from core.events import record_event
 from core.messaging import registry
 from core.messaging.transports import Envelope
+
+log = structlog.get_logger("hrms.mail")
 
 SECURITIES = (SmtpConfig.SECURITY_STARTTLS, SmtpConfig.SECURITY_SSL)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -164,6 +167,7 @@ def _test_local_transport(company) -> tuple[bool, str]:
     """``MAIL_TRANSPORT`` is ``file`` or ``console`` (worktrees, e2e, dev): the saved host is a
     placeholder, so exercise the transport the app really sends with instead of opening a socket."""
     name = settings.MAIL_TRANSPORT
+    log.warning("companies.smtp.test_local_transport", transport=name, company=str(company.pk))
     domains = company.allowed_email_domains or []
     address = f"no-reply@{domains[0]}" if domains else "no-reply@localhost.invalid"
     envelope = Envelope(
@@ -185,8 +189,14 @@ def _test_local_transport(company) -> tuple[bool, str]:
     except Exception as exc:  # noqa: BLE001 - the detail names the class only, never a path or secret
         return False, f"The test message could not be written ({type(exc).__name__})."
     if name == "file":
-        return True, "Test message written to the outbox file (mail transport is 'file')."
-    return True, "Test message printed to the server console (mail transport is 'console')."
+        return True, (
+            "Test message written to the outbox file. No mail server was contacted "
+            "(mail transport is 'file', so this does not prove the saved SMTP settings work)."
+        )
+    return True, (
+        "Test message printed to the server console. No mail server was contacted "
+        "(mail transport is 'console', so this does not prove the saved SMTP settings work)."
+    )
 
 
 def run_test(*, ctx, request=None) -> dict:

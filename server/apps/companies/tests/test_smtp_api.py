@@ -285,11 +285,17 @@ def test_u33_03_file_transport_test_writes_the_outbox_file_and_opens_no_socket(
     client = api(tech_admin)
     client.put(url(company), body())
     _no_socket(monkeypatch)
-    resp = client.post(url(company, "smtp/test"))
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logs:
+        resp = client.post(url(company, "smtp/test"))
+    warned = [r for r in logs if r["event"] == "companies.smtp.test_local_transport"]
+    assert warned and warned[0]["log_level"] == "warning" and warned[0]["transport"] == "file"
     assert resp.status_code == 200, resp.content
     data = resp.json()
     assert data["ok"] is True and data["smtp"]["ok"] and data["imap"]["ok"]
     assert "written to the outbox file" in data["smtp"]["detail"]
+    assert "No mail server was contacted" in data["smtp"]["detail"]
     assert "Not contacted" in data["imap"]["detail"]
     assert len(list(tmp_path.glob("*.eml"))) == 1
     no_secrets(resp.content.decode())
@@ -323,6 +329,7 @@ def test_u33_03_console_transport_test_prints_the_message(
     resp = client.post(url(company, "smtp/test"))
     assert resp.status_code == 200 and resp.json()["ok"] is True
     assert "server console" in resp.json()["smtp"]["detail"]
+    assert "No mail server was contacted" in resp.json()["smtp"]["detail"]
     assert "Mail server test" in capsys.readouterr().out
 
 
