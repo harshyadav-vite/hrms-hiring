@@ -176,7 +176,7 @@ def test_company_b_ids_under_company_a_are_404(hr_admin, world_a, world_b, route
     values["company"] = world_a.company.slug  # the URL is company A's; the ids are B's
     url = route.url(**values)
     held = _hr_admin_permissions()
-    needs = {s.permission for _m, s in load_specs() if s.name == route.name}
+    needs = {s.permission for _m, s in load_specs() if s.name == route.name and s.permission}
     for method in route.methods:
         resp = send(client, method, url)
         if needs and not needs & held:
