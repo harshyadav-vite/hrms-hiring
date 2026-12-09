@@ -1,4 +1,14 @@
-# gitleaks config for U32. Start from the default ruleset with NO allowlist.
-# Add [[allowlist]] entries only for test fixtures proven fake (path + reason), never for real-looking secrets.
+# gitleaks config for U32. Default ruleset plus a path allowlist approved by the orchestrator (sign-off in
+# security/reports/triage.md, gitleaks section). The allowlist covers test files only: no fixtures, factories,
+# settings, scripts or application code. Do not widen it without a new sign-off.
 [extend]
 useDefault = true
+
+[allowlist]
+description = "Test files only (orchestrator sign-off, U32): dummy literals used in tests"
+paths = [
+  '''^server/apps/[^/]+/tests/.*''',
+  '''^server/apps/[^/]+/[^/]+/tests/.*''',
+  '''^server/core/tests/.*''',
+  '''^client/src/.*\.test\.tsx?$''',
+]

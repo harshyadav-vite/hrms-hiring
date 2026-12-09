@@ -25,15 +25,23 @@ Decision vocabulary: `fixed-needed (BUG-U32-NN)`, `false-positive (why)`, `accep
 
 ### npm audit
 - client, `--omit=dev`: 0 vulnerabilities. pass.
-- client, full: 1 low, `minimatch` (dev-only transitive via the lint toolchain; fix available only through a lockfile change). accepted-risk: low severity, not in the shipped bundle, lockfile change needs orchestrator sign-off.
+- client, full: 1 low, `minimatch` (low-severity advisory; details in security/reports/npm-audit-client.json). accepted-risk, approved by the orchestrator (sign-off 09-12-2026). Reason: it is a dev-only transitive dependency of the lint toolchain, so it is not in the shipped bundle (`npm audit --omit=dev` on client is clean). The only fix is a lockfile change, which U32 may not make; it is to be picked up by the dependency owner as routine hygiene.
 - e2e, `--omit=dev` and full: 0. pass.
 
-### gitleaks (full git history, `--redact`, default ruleset, `.gitleaks.toml` with no allowlist): 22 findings across 15 commits, all rule `generic-api-key`, all in test files.
+### gitleaks (full git history, `--redact`, config `.gitleaks.toml`): 0 findings after sign-off
 
-Every hit is a literal string in a test file: idempotency keys, test passwords and test tokens (`HTTP_IDEMPOTENCY_KEY=...`, `LINK_TOKEN = ...`, `temporaryPassword`, `BROWSER_GUARD_BYPASS_SECRET = ...` in tests). Locations (file:line at scan time): interviews/tests/test_decision.py:149,150; offers/tests/test_candidate.py:158; candidates/tests/test_status.py:332,335; messaging/tests/test_review_fixes.py:335 (historic commit b8f44e2b2a); messaging/tests/test_secret_redaction.py:18; messaging/tests/test_whatsapp.py:129 (historic commit b2489ac19d); messaging/tests/test_history_log.py:480; jobs/tests/test_api_review.py:87,90; messaging/tests/test_templates.py:402; jobs/tests/test_api_details.py:182,188; client/src/modules/admin-users/UsersPage.test.tsx:195,261; accounts/tests/test_lockout.py:20; core/tests/test_middleware_formatting.py:134,287; core/tests/test_events.py:321; core/tests/test_idempotency.py:91; core/tests/test_logging.py:76.
+Before the allowlist: 22 generic-api-key hits across 15 commits, all in test files, all literal test values
+(idempotency keys, test passwords and tokens). Decision: false-positive (test literals).
 
-Decision: false-positive (test literals). I did NOT add allowlist entries: the brief allows allowlisting only fixtures proven fake, and I have not verified all 22 values one by one. The orchestrator should either approve path-scoped allowlist entries for these test files or ask for the literals to be made obviously fake. Until then gitleaks is reported as `fail` in tools-summary.json (22 unresolved, all false positives).
-Secret values are not reproduced here. A separate gitleaks run over `security/reports` (no-git) found 0 leaks, so the committed reports contain no secret values.
+Allowlist (approved by the orchestrator, sign-off on 09-12-2026 after re-running gitleaks on main and spot-checking
+the values as dummy literals). Limited to test files only:
+- `^server/apps/[^/]+/tests/.*`, `^server/apps/[^/]+/[^/]+/tests/.*`
+- `^server/core/tests/.*`
+- `^client/src/.*\.test\.tsx?$`
+
+Nothing broader: no fixtures, factories, settings, scripts or application code. Re-run result: 0 findings, and 0 findings
+outside those paths. A no-git gitleaks scan of `security/reports` finds 0 leaks, so the committed reports hold no
+secret values. Secret values are not reproduced here.
 
 ## C2 OWASP ZAP 2.17.1 (localhost only: SPA http://localhost:5232, API http://localhost:8132)
 
