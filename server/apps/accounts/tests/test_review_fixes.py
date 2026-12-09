@@ -237,8 +237,8 @@ def test_five_wrong_current_passwords_lock_the_change_for_fifteen_minutes(api, h
 
 def test_the_change_lock_ends_and_is_per_user(api, hr_admin, recruiter):
     start = timezone.now()
-    client = api(hr_admin)
     with time_machine.travel(start, tick=False):
+        client = api(hr_admin)  # signed in inside the frozen clock: its token is not future-dated
         for _ in range(5):
             wrong(client)
         assert_problem(wrong(client), 429, "LOGIN_LOCKED")

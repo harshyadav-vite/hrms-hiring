@@ -1,6 +1,9 @@
 """Global search: scope, masking, limits, validation, rate limit, no search text recorded (U23 C2)."""
 
+import datetime as dt
+
 import pytest
+import time_machine
 
 from apps.applications.factories import ApplicationFactory
 from apps.candidates.factories import CandidateFactory
@@ -137,11 +140,15 @@ def test_wildcards_are_treated_as_text(api, w):
 
 
 def test_rate_limit_is_60_a_minute_per_user(api, w):
-    client = api(w.hr)
-    for _ in range(60):
-        assert client.get(URL, {"search": "ab"}).status_code == 200
-    assert_problem(client.get(URL, {"search": "ab"}), 429, "RATE_LIMITED")
-    assert api(w.rec).get(URL, {"search": "ab"}).status_code == 200  # another user is unaffected
+    # fixed one-minute windows: keep every call inside one window (a past moment), and sign in
+    # inside the frozen clock so the tokens are valid at that moment
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        client = api(w.hr)
+        for _ in range(60):
+            assert client.get(URL, {"search": "ab"}).status_code == 200
+        assert_problem(client.get(URL, {"search": "ab"}), 429, "RATE_LIMITED")
+        other = api(w.rec).get(URL, {"search": "ab"})
+        assert other.status_code == 200  # another user is unaffected
 
 
 def test_the_search_text_is_not_recorded_in_events_or_logs(api, w, capsys):
