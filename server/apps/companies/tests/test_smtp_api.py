@@ -263,3 +263,80 @@ def test_other_company_denied(method, tail, api, outsider, company):
     assert_other_company_denied(
         api(outsider), method, url(company, tail), body() if method == "put" else None
     )
+
+
+def _no_socket(monkeypatch):
+    """Any attempt to open a real SMTP/IMAP connection fails the test."""
+    from apps.companies.integrations import imap, smtp
+
+    def refuse(**_kw):
+        raise AssertionError("a socket was opened in a local mail transport mode")
+
+    monkeypatch.setattr(smtp, "open_smtp", refuse)
+    monkeypatch.setattr(imap, "open_imap", refuse)
+
+
+def test_u33_03_file_transport_test_writes_the_outbox_file_and_opens_no_socket(
+    api, tech_admin, company, monkeypatch, settings, tmp_path
+):
+    """BUG-U33-03: with MAIL_TRANSPORT=file the saved (dummy) host is never contacted."""
+    settings.MAIL_TRANSPORT = "file"
+    settings.MAIL_FILE_DIR = str(tmp_path)
+    client = api(tech_admin)
+    client.put(url(company), body())
+    _no_socket(monkeypatch)
+    resp = client.post(url(company, "smtp/test"))
+    assert resp.status_code == 200, resp.content
+    data = resp.json()
+    assert data["ok"] is True and data["smtp"]["ok"] and data["imap"]["ok"]
+    assert "written to the outbox file" in data["smtp"]["detail"]
+    assert "Not contacted" in data["imap"]["detail"]
+    assert len(list(tmp_path.glob("*.eml"))) == 1
+    no_secrets(resp.content.decode())
+    config = SmtpConfig.objects.get()
+    assert config.last_test_ok is True and "outbox file" in config.last_test_detail
+    assert Event.objects.filter(event_type="companies.smtp.tested", payload__ok=True).count() == 1
+
+
+def test_u33_03_file_transport_failure_is_a_readable_failed_test(
+    api, tech_admin, company, monkeypatch, settings, tmp_path
+):
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("x")
+    settings.MAIL_TRANSPORT = "file"
+    settings.MAIL_FILE_DIR = str(blocker / "outbox")  # cannot be created under a file
+    client = api(tech_admin)
+    client.put(url(company), body())
+    _no_socket(monkeypatch)
+    problem = assert_problem(client.post(url(company, "smtp/test")), 400, "SMTP_TEST_FAILED")
+    assert set(problem["fieldErrors"]) == {"smtp"}
+    assert str(tmp_path) not in json.dumps(problem)  # no server path in the answer
+
+
+def test_u33_03_console_transport_test_prints_the_message(
+    api, tech_admin, company, monkeypatch, settings, capsys
+):
+    settings.MAIL_TRANSPORT = "console"
+    client = api(tech_admin)
+    client.put(url(company), body())
+    _no_socket(monkeypatch)
+    resp = client.post(url(company, "smtp/test"))
+    assert resp.status_code == 200 and resp.json()["ok"] is True
+    assert "server console" in resp.json()["smtp"]["detail"]
+    assert "Mail server test" in capsys.readouterr().out
+
+
+def test_u33_03_real_smtp_mode_still_connects_to_the_saved_host(
+    api, tech_admin, company, monkeypatch, settings
+):
+    settings.MAIL_TRANSPORT = "smtp"
+    client = api(tech_admin)
+    client.put(url(company), body())
+    calls = fakes.install(monkeypatch)
+    resp = client.post(url(company, "smtp/test"))
+    assert resp.status_code == 200
+    assert [c[0] for c in calls][:3] == ["open_smtp", "noop", "quit"] and "select" in [
+        c[0] for c in calls
+    ]
+    assert "Connected, logged in" in resp.json()["smtp"]["detail"]
+
