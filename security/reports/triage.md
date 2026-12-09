@@ -34,3 +34,37 @@ Every hit is a literal string in a test file: idempotency keys, test passwords a
 
 Decision: false-positive (test literals). I did NOT add allowlist entries: the brief allows allowlisting only fixtures proven fake, and I have not verified all 22 values one by one. The orchestrator should either approve path-scoped allowlist entries for these test files or ask for the literals to be made obviously fake. Until then gitleaks is reported as `fail` in tools-summary.json (22 unresolved, all false positives).
 Secret values are not reproduced here. A separate gitleaks run over `security/reports` (no-git) found 0 leaks, so the committed reports contain no secret values.
+
+## C2 OWASP ZAP 2.17.1 (localhost only: SPA http://localhost:5232, API http://localhost:8132)
+
+Staff bearer token: a demo HR admin (hr.u32@vdtc.co.in in the hrms_u32 database), set and signed in by
+security/zap/fetch_token.py per run. The token lives only in the process environment and the ZAP replacer rule
+(removed afterwards). It is not in any report (the script refuses to write a report containing it).
+
+### Baseline (zap-baseline.json, passive spider of the SPA origin): High 0, Medium 6, Low 5, Informational 4
+| Alert | Where | Decision |
+|---|---|---|
+| Missing anti-clickjacking header (x-frame-options) x3 (10020) | Vite dev server `/`, `/robots.txt`, `/sitemap.xml` | n_a-dev. Prod: docker/nginx-security-headers.conf sets `X-Frame-Options: DENY` on the server block. |
+| CSP header not set x3 (10038) | same paths | n_a-dev. Prod: docker/nginx-security-headers.conf sets Content-Security-Policy; a dev-only Vite page needs inline scripts. |
+| X-Content-Type-Options missing x3 (10021) | same paths and `/src/main.tsx`, `/@vite/client` | n_a-dev. Prod: `nosniff` in docker/nginx-security-headers.conf. |
+| Modern Web Application (10109) x3, Suspicious comments (10027) on `/@vite/client` | Vite dev client | Informational: Vite's own client code, not app code. false-positive. |
+
+### API (zap-api.json): High 1, Medium 179, Low 317, Informational 1692
+Authenticated active scan of `/api/v1/` (296 API URLs in the ZAP site tree from the OpenAPI import and spider), then an unauthenticated pass over `/api/v1/public/` (41 URLs). The public pass runs without the token.
+
+| Alert | Count | Decision |
+|---|---|---|
+| Spring4Shell (40045), High, confidence Medium, POST `/api/v1/public/companies/slug` with payload `class.module.classLoader.DefaultAssertionStatus=nonsense` | 1 | false-positive. The application is Django, not Spring. The evidence is a plain `HTTP/1.1 400 Bad Request` for an unparsed body; no Java class loading is possible here. |
+| CSP header not set (10038) on JSON API responses | 177 | n_a-dev. Prod: `location /api/` in docker/nginx.conf:78-97 includes the security-headers snippet (CSP there at docker/nginx-security-headers.conf:11). |
+| HTTP Only Site (plain http) | 2 | n_a-dev (B07: HSTS and Secure cookies only in prod settings). Prod: TLS plus `Strict-Transport-Security` (docker/nginx-security-headers.conf:3). |
+| Server header leaks version | 317 | n_a-dev. Prod: `server_tokens off;` at docker/nginx.conf:5 hides the version. The dev server is Django runserver. |
+| User Agent Fuzzer | 1692 | Informational: ZAP's own fuzzing responses, no finding. |
+
+Authenticated pass: High 0, Medium 140, Low 279 (the rest are the public pass). No authorization, injection, or data-exposure alert was raised.
+
+Coverage gaps (honest limits):
+- The `/api/v1/dev/` endpoints (dev only) were not in the ZAP site tree; the OpenAPI import does not cover them.
+- The first OpenAPI import attempts failed (the dev schema has no `servers` entry, so ZAP's importer rejected it). The site tree already held the 296 API URLs from earlier attempts. The script now adds a servers entry to a copy before importing (security/zap/zap_run.py), but the final API pass was not re-run end to end after that fix.
+- ZAP active scan is limited to what the spider and schema found; this is not a full penetration test.
+
+Result: no true positives from ZAP. No BUG ids raised by the ZAP run.

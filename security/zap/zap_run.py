@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -115,8 +116,19 @@ def api(target: str, api_prefix: str, schema_url: str, token: str | None) -> Non
             pass
         zap("/JSON/replacer/action/addRule/", description=RULE_NAME, enabled="true", matchType="REQ_HEADER",
             matchRegex="false", matchString="Authorization", replacement=f"Bearer {token}", initiators="")
-    imp = zap("/JSON/openapi/action/importUrl/", url=schema_url, hostOverride=host_override)
-    print(f"openapi import: {len(imp.get('urlsImported', []))} urls")
+    # ZAP's OpenAPI importer needs a servers entry; the dev schema has none. Import a copy with one added.
+    with urllib.request.urlopen(schema_url, timeout=120) as resp:  # noqa: S310 (localhost only)
+        spec = resp.read().decode("utf-8")
+    if "
+servers:" not in spec:
+        spec = spec.replace("openapi: 3.0.3", f"openapi: 3.0.3
+servers:
+  - url: {target}", 1)
+    copy = Path(tempfile.gettempdir()) / "u32-schema-servers.yml"
+    copy.write_text(spec, encoding="utf-8", newline="
+")
+    imp = zap("/JSON/openapi/action/importFile/", file=str(copy), hostOverride=host_override)
+    print(f"openapi import: {len(imp.get('importFile', []))} new urls (0 when the urls were already in the site tree)")
     auth_base = f"{target}{api_prefix}/"
     sc = zap("/JSON/ascan/action/scan/", url=auth_base, recurse="true", inScopeOnly="false", scanPolicyName="",
              method="", postData="", contextId="")
