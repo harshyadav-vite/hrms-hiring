@@ -111,7 +111,8 @@ def test_refresh_rotates_the_cookie_and_keeps_the_absolute_cap(anon_api, hr_admi
     assert_event("auth.token_refreshed")
 
 
-def test_refresh_token_reuse_revokes_the_family_runs_twice(anon_api, hr_admin):
+def test_refresh_token_reuse_revokes_the_family_runs_twice(anon_api, hr_admin, settings):
+    settings.REFRESH_GRACE_SECONDS = 0  # grace off: a replay is reuse at once (grace: test_refresh_grace.py)
     old = login(anon_api, hr_admin).cookies["hrms_rt"].value
     fresh = anon_api.post(REFRESH).cookies["hrms_rt"].value  # first use: fine
     thief = anonymous_client()

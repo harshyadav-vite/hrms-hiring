@@ -4,6 +4,7 @@ LABELS: dict[str, str] = {
     "auth.login_locked": "Sign-in locked after repeated failures",
     "auth.logout": "Signed out",
     "auth.token_refreshed": "Session renewed",
+    "auth.refresh.grace_used": "Session renewed again inside the grace window (duplicate request)",
     "auth.token_reused": "A sign-in token was used twice; the session was ended",
     "auth.password_changed": "Changed own password",
     "auth.password_reset_requested": "Asked for a password reset link",

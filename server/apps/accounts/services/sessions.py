@@ -5,6 +5,13 @@ string held only in the httpOnly ``hrms_rt`` cookie; the database keeps its keye
 rotates it and moves the old hash into ``rotated_hashes``: presenting a rotated hash again means the
 token was copied, so the whole family is revoked (``TOKEN_REUSED``). ``absolute_expires_at`` is set
 at login and never slides.
+
+Grace window (BUG-U33-04): two refreshes carrying the same cookie can arrive together (two tabs
+reloading, a retry after a slow response). Within ``REFRESH_GRACE_SECONDS`` of a rotation the one
+immediately previous token is accepted once more and answered with the *same* successor token (so
+the chain stays linear). The successor is not stored: it is derived from the presented token with
+the server's HMAC key (``next_refresh_token``), so the database still holds hashes only. Any older
+token, a second grace use, or a use after the window is reuse as before.
 """
 
 from __future__ import annotations
@@ -20,7 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.models import AuthSession, CompanyMembership, User
 from core.auth import issue_access_token
-from core.crypto import new_token, token_hash
+from core.crypto import keyed_hash, new_token, token_hash
 from core.errors import Forbidden, Unauthenticated, ValidationFailed
 from core.events import record_event
 from core.ratelimit import client_ip
@@ -171,6 +178,25 @@ def _locate(raw: str):
     return session, session is not None, hashed
 
 
+def next_refresh_token(raw: str) -> str:
+    """The successor of a refresh token: keyed by the server secret, so only the server can compute
+    it, and the same input always gives the same output (that is what lets the grace path re-issue
+    the successor without storing it)."""
+    return keyed_hash(raw, purpose="refresh_next")
+
+
+def _grace_applies(session: AuthSession, hashed: str, now: dt.datetime) -> bool:
+    """True when ``hashed`` is the token rotated away last, inside the window, grace unspent."""
+    window = int(getattr(settings, "REFRESH_GRACE_SECONDS", 0) or 0)
+    if window <= 0 or session.revoked_at is not None or session.grace_used_at is not None:
+        return False
+    if session.rotated_at is None or not session.rotated_hashes:
+        return False
+    if session.rotated_hashes[-1] != hashed:
+        return False  # two or more rotations back: never graced
+    return now - session.rotated_at <= dt.timedelta(seconds=window)
+
+
 def refresh(raw: str | None, request) -> tuple[dict, AuthSession, str]:
     """Rotate the refresh token. A rotated token shown again revokes the whole family."""
     if not raw:
@@ -182,7 +208,7 @@ def refresh(raw: str | None, request) -> tuple[dict, AuthSession, str]:
         session, rotated, hashed = _locate(raw)
         if session is None:
             failure = _RefreshFailure("REFRESH_INVALID", "Please sign in again.")
-        elif rotated:
+        elif rotated and not _grace_applies(session, hashed, now):
             if session.revoked_at is None:
                 session.revoked_at, session.revoke_reason = now, "token_reused"
                 session.save(update_fields=["revoked_at", "revoke_reason"])
@@ -207,11 +233,28 @@ def refresh(raw: str | None, request) -> tuple[dict, AuthSession, str]:
             failure = _RefreshFailure(
                 "SESSION_IDLE", "You were signed out after a period of inactivity."
             )
+        elif rotated:  # grace: same successor, no new rotation
+            new_raw = next_refresh_token(raw)
+            if session.refresh_hash != token_hash(new_raw):  # chain moved on; never re-issue
+                failure = _RefreshFailure("REFRESH_INVALID", "Please sign in again.")
+            else:
+                session.grace_used_at = now
+                session.save(update_fields=["grace_used_at"])
+                record_event(
+                    event_type="auth.refresh.grace_used",
+                    actor=session.user,
+                    subject=session.user,
+                    request=request,
+                    payload={"session": str(session.id)},
+                )
+                result = (token_payload(session.user, session), session, new_raw)
         else:
-            new_raw = new_token()
+            new_raw = next_refresh_token(raw)
+            session.rotated_at = now
+            session.grace_used_at = None
             session.rotated_hashes = [*session.rotated_hashes, hashed][-ROTATED_KEEP:]
             session.refresh_hash = token_hash(new_raw)
-            fields = ["rotated_hashes", "refresh_hash"]
+            fields = ["rotated_hashes", "refresh_hash", "rotated_at", "grace_used_at"]
             if request.META.get("HTTP_X_HRMS_BACKGROUND", "") not in {"1", "true"}:
                 session.last_seen_at = now
                 fields.append("last_seen_at")

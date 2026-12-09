@@ -1,5 +1,6 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "@/shared/auth/authStore";
+import { withRefreshLock } from "./refreshLock";
 import { ApiRequestError, decodeBlobErrorBody, normalizeError } from "./errors";
 
 // The ONLY axios instance in the app (ESLint forbids importing axios elsewhere). CONTRACTS 9.2.
@@ -68,18 +69,21 @@ let refreshing: Promise<void> | null = null;
 
 /**
  * Silent refresh. Single flight: every caller during a refresh shares one request, so five
- * concurrent 401s cost one rotation (a second rotation with the old cookie would look like token theft).
+ * concurrent 401s (or StrictMode's double boot effect) cost one rotation. Across tabs the request
+ * runs under a lock (`withRefreshLock`), so two tabs never present the same cookie together
+ * (a second rotation with the old cookie would look like token theft; BUG-U33-04).
  */
 export function refreshSession(options: { silent?: boolean } = {}): Promise<void> {
-  refreshing ??= api
-    .post<TokenPair>(
+  refreshing ??= withRefreshLock(() =>
+    api.post<TokenPair>(
       "/auth/refresh",
       {},
       {
         skipAuthRefresh: true,
         silentAuthFailure: options.silent ?? false,
       },
-    )
+    ),
+  )
     .then((res) => {
       useAuthStore.getState().setToken(res.data.accessToken, res.data.accessExpiresAt);
     })
