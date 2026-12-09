@@ -48,6 +48,10 @@ test.describe("VDTC job post from requisition to publication", () => {
     await expect(page).toHaveURL(/\/requisitions\/[^/]+$/);
     saveState({ requisitionId: new URL(page.url()).pathname.split("/").pop() ?? "" });
 
+    // Wait for the detail page to render its actions (count() does not wait, so it cannot be trusted alone).
+    await expect(
+      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Approved — locked|Submitted/)).first(),
+    ).toBeVisible({ timeout: 20_000 });
     // A rerun on the same database finds the requisition already decided: nothing left to submit.
     if ((await page.getByRole("button", { name: "Edit", exact: true }).count()) === 0) return;
 
@@ -71,6 +75,9 @@ test.describe("VDTC job post from requisition to publication", () => {
   test("HR admin approves the requisition", async ({ page }) => {
     await signInAs(page, "vdtc.hrAdmin");
     await openPath(page, `/c/${COMPANY}/requisitions/${requireState("requisitionId")}`);
+    await expect(
+      page.getByRole("button", { name: "Approve", exact: true }).or(page.getByText("Approved — locked")).first(),
+    ).toBeVisible({ timeout: 20_000 });
     // A rerun finds the requisition approved already.
     if ((await page.getByRole("button", { name: "Approve", exact: true }).count()) === 0) {
       await expect(page.getByText("Approved — locked").first()).toBeVisible();
@@ -106,7 +113,12 @@ test.describe("VDTC job post from requisition to publication", () => {
     const manager = details.getByLabel(/^Hiring manager/);
     const managerOption = manager.locator("option", { hasText: "Kavita Menon" }).first();
     await expect(managerOption).toBeAttached({ timeout: 20_000 });
+    // Drafts autosave 800 ms after the last change: wait for the save so the text is kept for the next steps.
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && /\/jobs\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok(),
+    );
     await manager.selectOption(String(await managerOption.getAttribute("value")));
+    await saved;
     await expectNoIsoTimestamps(page);
   });
 
@@ -213,8 +225,11 @@ test.describe("VDTC job post from requisition to publication", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/${COMPANY}/jobs/${requireState("jobId")}/build`);
     await page.getByRole("button", { name: "Submit for review", exact: true }).click();
-    const submitted = page.getByRole("alertdialog", { name: /Submit .* for review|Submit for review/ });
-    if (await submitted.count()) await submitted.getByRole("button", { name: /^Submit/ }).click();
+    // The confirm names the post (title in quotes) and ends with "for review?".
+    const submitted = page.getByRole("alertdialog", { name: /for review\?$/ });
+    await expect(submitted).toBeVisible({ timeout: 20_000 });
+    await expect(submitted).toContainText("Audit Associate (Articleship)");
+    await submitted.getByRole("button", { name: "Submit for review", exact: true }).click();
     await expect(page.getByText(/In review|Waiting for approval|Submitted for review/).first()).toBeVisible({ timeout: 30_000 });
 
     await switchToHrAdmin(page);

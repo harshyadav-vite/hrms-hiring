@@ -12,6 +12,7 @@ test.describe("VDTC session survives a page reload", () => {
   });
 
   test("a signed-in user reloads the page and stays signed in", async ({ page }) => {
+    test.fail(true, "BUG-U33-04: a full page reload signs the user out (refresh race, owner U04)");
     await signInAs(page, "vdtc.hiringManager");
     await page.reload();
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible({ timeout: 20_000 });

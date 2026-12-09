@@ -155,13 +155,17 @@ export async function latestMail(query: MailQuery, timeoutMs = 20_000): Promise<
 /** The 6-digit verification code from an OTP email (the code is never in the subject line). */
 export function otpFrom(message: MailMessage): string {
   const body = message.text || message.html.replace(/<[^>]+>/g, " ");
-  const match = /\b(\d{6})\b/.exec(body);
+  // The plain-text part can run the code into the next word ("is:966144It works"): no word boundary there.
+  const match = /(?<!\d)(\d{6})(?!\d)/.exec(body);
   if (!match?.[1]) throw new Error("No 6-digit code found in the email");
   return match[1];
 }
 
 /** The candidate status-page link (/status/<token>) from an email body, as a path. */
 export function statusPathFrom(message: MailMessage): string {
+  // The HTML part has the exact link in its href; the plain-text part can run the token into the next word.
+  const href = /href="[^"]*(\/status\/[A-Za-z0-9_-]+)"/.exec(message.html);
+  if (href?.[1]) return href[1];
   const body = `${message.text}\n${message.html}`;
   const match = /(\/status\/[A-Za-z0-9_\-.]+)/.exec(body);
   if (!match?.[1]) throw new Error("No status link found in the email");
