@@ -333,7 +333,14 @@ def _bash() -> str | None:
 
 @pytest.mark.skipif(_bash() is None, reason="bash (Git Bash) not available")
 @pytest.mark.parametrize(
-    "rel", ["deploy.sh", "docker/entrypoint.sh", "scripts/backup.sh", "scripts/restore.sh"]
+    "rel",
+    [
+        "deploy.sh",
+        "docker/entrypoint.sh",
+        "scripts/backup.sh",
+        "scripts/restore.sh",
+        "scripts/certbot-deploy-hook.sh",
+    ],
 )
 def test_shell_scripts_have_valid_syntax(rel):
     result = subprocess.run(
@@ -343,6 +350,19 @@ def test_shell_scripts_have_valid_syntax(rel):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_deploy_checks_that_nginx_can_read_the_private_key_and_a_certbot_hook_exists():
+    """M4: nginx runs as uid 101, certbot keys are root 0600: deploy.sh checks, the hook fixes."""
+    deploy = (ROOT / "deploy.sh").read_text(encoding="utf-8")
+    assert "NGINX_UID=101" in deploy and "nginx_can_read" in deploy
+    assert deploy.index("nginx_can_read \"$certs/privkey.pem\"") < deploy.index("==> Building images")
+    assert "chgrp" in deploy and "chmod 640" in deploy
+    hook = (ROOT / "scripts" / "certbot-deploy-hook.sh").read_text(encoding="utf-8")
+    assert "RENEWED_LINEAGE" in hook and "-g \"$NGINX_GID\"" in hook and "0640" in hook
+    assert "nginx -s reload" in hook and "NGINX_GID=101" in hook
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "certbot-deploy-hook.sh" in readme and "--deploy-hook" in readme
 
 
 def test_client_image_runs_nginx_as_a_non_root_user_on_high_ports():
