@@ -87,7 +87,9 @@ export async function signInAs(page: Page, key: string): Promise<void> {
   const cache = readCache();
   const person = key === "admin" ? cache.admin : cache.people[key];
   if (!person) throw new Error(`No seeded person "${key}" in the cache; run the VDTC spec first.`);
-  await loginAs(page, person.email, person.password);
+  const result = await loginAs(page, person.email, person.password);
+  // A forced first change (C08) replaces the password: keep the new one for the next sign-in.
+  if (result.changedPassword) remember(key, { email: person.email, fullName: person.fullName, password: result.password });
 }
 
 /**
@@ -121,15 +123,10 @@ export async function signInBootstrapAdmin(page: Page, request: APIRequestContex
  * person who still signs in with the cached password, nothing is created. The admin must be signed in on `page`.
  */
 export async function ensurePerson(page: Page, spec: PersonSpec, request: APIRequestContext): Promise<void> {
-  const cached = readCache().people[spec.key];
-  if (cached) {
-    try {
-      await apiLogin(request, cached.email, cached.password);
-      return;
-    } catch {
-      // Stale cache (database was reset): recreate below.
-    }
-  }
+  // A cached person is trusted: a freshly created account still has its initial password (forced change
+  // pending), so an API check would fail for a live account. A stale cache (database reset) shows up
+  // as a failed sign-in in signInAs, with the cache key in the error.
+  if (readCache().people[spec.key]) return;
   const password = newPassword();
   await openPath(page, "/admin/users");
   await page.getByRole("button", { name: "New user" }).click();

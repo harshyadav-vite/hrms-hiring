@@ -41,9 +41,18 @@ test.describe("VDTC job post from requisition to publication", () => {
       await expect(page.getByText("Requisition saved as a draft").first()).toBeVisible({ timeout: 20_000 });
       await expect(page.getByRole("dialog", { name: "New requisition" })).toHaveCount(0);
     }
-    await page.getByRole("link", { name: ROLE }).first().click();
+    await page.getByRole("gridcell", { name: ROLE, exact: true }).first().click();
     await expect(page).toHaveURL(/\/requisitions\/[^/]+$/);
     saveState({ requisitionId: new URL(page.url()).pathname.split("/").pop() ?? "" });
+
+    // Submit needs a budget and a target joining date (the server's VALIDATION_ERROR otherwise).
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "Edit requisition" });
+    await edit.getByLabel(/^Budget from/).fill("600000");
+    await edit.getByLabel(/^Budget to/).fill("900000");
+    await edit.getByLabel(/^Target joining/).fill("15-01-2027");
+    await edit.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(edit).toHaveCount(0, { timeout: 20_000 });
 
     await page.getByRole("button", { name: "Submit for approval", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Submit for approval?" });

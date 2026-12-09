@@ -98,9 +98,9 @@ test.describe("VDTC hiring loop", () => {
 
   });
 
-  // BUG-U33-03: in MAIL_TRANSPORT=file the SMTP "Test connection" still resolves the configured host, so a
-  // dummy host fails with "The mail server name could not be found." The step is kept; the test is expected to fail.
-  test.fail("BUG-U33-03: SMTP Test connection fails in file-transport mode for a dummy host (should exercise the file transport)", async ({ page, request }) => {
+  // BUG-U33-03 (fixed on main, d3fb5f2): in file or console mode the SMTP "Test connection" writes to the
+  // outbox and reports that no mail server was contacted, instead of resolving the dummy host.
+  test("SMTP Test connection exercises the file transport for a dummy host (BUG-U33-03 fixed)", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
     // Mail server: dummy host values. File transport (dev) writes the .eml; the Test exercises it.
     await openPath(page, `/c/${COMPANY}/settings/smtp`);
@@ -118,7 +118,7 @@ test.describe("VDTC hiring loop", () => {
     await replaceSecret(imap).then(() => imap.getByLabel(/^Password/).fill("not-a-real-password-U33"));
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Test connection" }).click();
-    await expect(page.getByText("Test passed").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/No mail server was contacted|Test passed/).first()).toBeVisible({ timeout: 30_000 });
   });
 
   test("technical admin adds and tests the sender (E01 set-up)", async ({ page, request }) => {
