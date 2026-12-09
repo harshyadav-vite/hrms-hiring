@@ -140,14 +140,14 @@ test.describe("VDTC hiring loop", () => {
   test("masters: department AUD for the hiring manager", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
     await openPath(page, `/c/${COMPANY}/settings/masters/departments`);
-    if ((await page.getByRole("cell", { name: DEPARTMENT.code, exact: true }).count()) === 0) {
+    if ((await page.getByRole("gridcell", { name: DEPARTMENT.code, exact: true }).count()) === 0) {
       await page.getByRole("button", { name: "New department" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel(/^Name/).fill(DEPARTMENT.name);
       await dialog.getByLabel(/^Code/).fill(DEPARTMENT.code);
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
     }
-    await expect(page.getByRole("cell", { name: DEPARTMENT.code, exact: true })).toBeVisible();
+    await expect(page.getByRole("gridcell", { name: DEPARTMENT.code, exact: true })).toBeVisible();
   });
 
   test("technical admin creates the five VDTC people through Users", async ({ page, request }) => {
