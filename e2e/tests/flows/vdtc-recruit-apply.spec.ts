@@ -112,8 +112,20 @@ test.describe("VDTC candidate applies on a phone", () => {
   });
 
   test("candidate opens the status link and sees no scores, panel or notes", async ({ page }) => {
+    // The page sends its own code when it opens: read the mail that send wrote (or the newest code inside the cooldown).
+    const sentAt = Date.now();
+    const sent = page.waitForResponse((r) => r.url().includes("/public/otp/send") && r.request().method() === "POST");
     await openPath(page, requireState("candidateStatusPath"));
-    await expect(page.getByText(requireState("applicationNumber")).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    const status = (await sent).status();
+    const mail = await latestMail({
+      to: requireState("candidateEmail"),
+      subjectIncludes: "verification code",
+      sinceMs: status === 429 ? Date.now() - 10 * 60_000 : sentAt,
+    });
+    await page.getByLabel("6-digit code").fill(otpFrom(mail));
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+    await expect(page.getByText(requireState("applicationNumber")).first()).toBeVisible({ timeout: 20_000 });
     const body = (await page.locator("body").innerText()).toLowerCase();
     for (const forbidden of ["score", "panel", "notes", "scorecard"]) {
       expect(body, `status page must not show "${forbidden}"`).not.toContain(forbidden);

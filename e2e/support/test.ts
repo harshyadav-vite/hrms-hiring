@@ -15,6 +15,8 @@ const EXPECTED_CONSOLE: ReadonlyArray<{ readonly status: number; readonly path: 
   { status: 401, path: /\/api\/v1\/(me|auth\/refresh)(\?|$)/, why: "signed-out probe answers 401" },
   // The browser asks for /favicon.ico on every page; the app ships no icon file. Browser noise, not an app error.
   { status: 404, path: /\/favicon\.ico(\?|$)/, why: "browser favicon request (no icon file shipped)" },
+  // The status page answers 401 until the candidate has entered the code sent to them (the page then asks for it).
+  { status: 401, path: /\/api\/v1\/public\/applications\//, why: "status page asks for a code before showing the application" },
   // A second code inside the resend cooldown is refused (429 OTP_RESEND_TOO_SOON); the flow then reads the code sent a moment earlier.
   { status: 429, path: /\/api\/v1\/public\/otp\/send(\?|$)/, why: "OTP resend cooldown (expected when a flow asks for a second code)" },
 ];
