@@ -15,8 +15,6 @@ const EXPECTED_CONSOLE: ReadonlyArray<{ readonly status: number; readonly path: 
   { status: 401, path: /\/api\/v1\/(me|auth\/refresh)(\?|$)/, why: "signed-out probe answers 401" },
   // The browser asks for /favicon.ico on every page; the app ships no icon file. Browser noise, not an app error.
   { status: 404, path: /\/favicon\.ico(\?|$)/, why: "browser favicon request (no icon file shipped)" },
-  // BUG-U33-01: the refresh call has no JSON content type, so the server answers 415 (should be 401 when signed out).
-  { status: 415, path: /\/api\/v1\/auth\/refresh(\?|$)/, bug: "BUG-U33-01", why: "refresh without JSON content type" },
 ];
 
 /**

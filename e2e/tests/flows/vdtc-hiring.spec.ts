@@ -5,11 +5,18 @@
 // Data: the technical admin builds set-up; people are created through /admin/users (see support/users.ts).
 // The requisition, job, applicant and offer are created through the UI and carried between steps in `state`.
 import { test, expect } from "../../support/test";
+import type { Locator } from "@playwright/test";
 import { assertStackUp } from "../../support/stack";
 import { ensurePerson, signInAs, signInBootstrapAdmin, type PersonSpec } from "../../support/users";
 import { openPath } from "../../support/nav";
 
 const COMPANY = "vdtc";
+
+/** A saved secret shows "Replace" instead of the input (SecretInput); open the input first. */
+async function replaceSecret(group: Locator): Promise<void> {
+  const replace = group.getByRole("button", { name: "Replace", exact: true });
+  if ((await replace.count()) > 0) await replace.click();
+}
 const LEGAL_NAME = "V. D. Tiwari & Co.";
 const DOMAIN = "vdtc.co.in";
 const SENDER_EMAIL = "recruitment@vdtc.co.in";
@@ -101,13 +108,13 @@ test.describe("VDTC hiring loop", () => {
     await smtp.getByLabel(/^Port/).selectOption("587");
     await smtp.getByLabel(/^Security/).selectOption("starttls");
     await smtp.getByLabel(/^Login name/).fill("mailer@vdtc.co.in");
-    await smtp.getByLabel(/^Password/).fill("not-a-real-password-U33");
+    await replaceSecret(smtp).then(() => smtp.getByLabel(/^Password/).fill("not-a-real-password-U33"));
     const imap = page.getByRole("group", { name: /Sent copy \(IMAP\)/ });
     await imap.getByLabel(/^Server/).fill("imap.example.com");
     await imap.getByLabel(/^Port/).selectOption("993");
     await imap.getByLabel(/^Security/).selectOption("ssl");
     await imap.getByLabel(/^Login name/).fill("mailer@vdtc.co.in");
-    await imap.getByLabel(/^Password/).fill("not-a-real-password-U33");
+    await replaceSecret(imap).then(() => imap.getByLabel(/^Password/).fill("not-a-real-password-U33"));
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByText("Test passed").first()).toBeVisible({ timeout: 30_000 });
