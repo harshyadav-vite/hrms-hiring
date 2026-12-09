@@ -8,6 +8,7 @@ import { test, expect } from "../../support/test";
 import type { Locator } from "@playwright/test";
 import { assertStackUp } from "../../support/stack";
 import { ensurePerson, signInAs, signInBootstrapAdmin, type PersonSpec } from "../../support/users";
+import { switchTo } from "../../support/session";
 import { openPath } from "../../support/nav";
 
 const COMPANY = "vdtc";
@@ -122,9 +123,12 @@ test.describe("VDTC hiring loop", () => {
 
   test("technical admin adds and tests the sender (E01 set-up)", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
-    // Sender: one address on the allowed domain, tested, then made the default.
+    // Sender: one address on the allowed domain, tested, then made the default. The list shows each
+    // sender as a row; the Test button is named "Test <address>".
     await openPath(page, `/c/${COMPANY}/settings/senders`);
-    if ((await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).count()) === 0) {
+    const row = page.getByRole("row").filter({ hasText: SENDER_EMAIL });
+    const listed = await row.first().waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+    if (!listed) {
       await page.getByRole("button", { name: "Add sender" }).click();
       const sender = page.getByRole("dialog");
       await sender.getByLabel(/^Display name/).fill("VDTC Recruitment");
@@ -132,15 +136,21 @@ test.describe("VDTC hiring loop", () => {
       await sender.getByRole("button", { name: "Save", exact: true }).click();
       await expect(sender).toHaveCount(0, { timeout: 20_000 });
     }
+    await expect(row).toBeVisible();
     await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).click();
-    await expect(page.getByText("Test message sent").first()).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("button", { name: `Make ${SENDER_EMAIL} the default` }).click();
+    await expect(page.getByText(/Test message sent|Test passed/).first()).toBeVisible({ timeout: 30_000 });
+    const isDefault = await row.getByText("Default", { exact: true }).first().waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+    if (!isDefault) {
+      await page.getByRole("button", { name: `Make ${SENDER_EMAIL} the default` }).click();
+    }
+    await expect(page.getByRole("row").filter({ hasText: SENDER_EMAIL }).getByText("Default", { exact: true })).toBeVisible();
   });
 
   test("masters: department AUD for the hiring manager", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
     await openPath(page, `/c/${COMPANY}/settings/masters/departments`);
-    if ((await page.getByRole("gridcell", { name: DEPARTMENT.code, exact: true }).count()) === 0) {
+    const listed = await page.getByRole("gridcell", { name: DEPARTMENT.code, exact: true }).first().waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+    if (!listed) {
       await page.getByRole("button", { name: "New department" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel(/^Name/).fill(DEPARTMENT.name);
@@ -155,7 +165,7 @@ test.describe("VDTC hiring loop", () => {
     for (const key of Object.keys(PEOPLE)) {
       await ensurePerson(page, PEOPLE[key] as PersonSpec, request);
     }
-    await signInAs(page, "vdtc.hrAdmin");
+    await switchTo(page, "vdtc.hrAdmin");
     await expect(page).not.toHaveURL(/login/);
   });
 });
