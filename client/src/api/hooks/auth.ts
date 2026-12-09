@@ -59,7 +59,7 @@ export function useLogin() {
  */
 export function endSession(reason = "signed_out"): void {
   api
-    .post("/auth/logout", undefined, { skipAuthRefresh: true, silentAuthFailure: true })
+    .post("/auth/logout", {}, { skipAuthRefresh: true, silentAuthFailure: true })
     .catch(() => undefined);
   useAuthStore.getState().forceLogout(reason);
 }
