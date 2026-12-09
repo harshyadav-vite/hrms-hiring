@@ -1,5 +1,6 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "@/shared/auth/authStore";
+import { bumpRefreshEpoch, readRefreshEpoch, withRefreshLock } from "./refreshLock";
 import { ApiRequestError, decodeBlobErrorBody, normalizeError } from "./errors";
 
 // The ONLY axios instance in the app (ESLint forbids importing axios elsewhere). CONTRACTS 9.2.
@@ -66,22 +67,44 @@ interface TokenPair {
 
 let refreshing: Promise<void> | null = null;
 
+/** This tab still holds an access token with comfortable life left (so it needs nothing new). */
+function hasLiveToken(): boolean {
+  const { accessToken, accessExpiresAt } = useAuthStore.getState();
+  return !!accessToken && !!accessExpiresAt && Date.parse(accessExpiresAt) - Date.now() > 30_000;
+}
+
 /**
  * Silent refresh. Single flight: every caller during a refresh shares one request, so five
- * concurrent 401s cost one rotation (a second rotation with the old cookie would look like token theft).
+ * concurrent 401s (or StrictMode's double boot effect) cost one rotation. Across tabs the request
+ * runs under a lock (`withRefreshLock`), so two tabs never present the same cookie together
+ * (a second rotation with the old cookie would look like token theft; BUG-U33-04).
+ *
+ * `tokenRejected`: the caller got a 401 for the current token, so a new token is needed whatever
+ * other tabs did. Without it, a tab that held the lock-wait while another tab refreshed, and still
+ * has a live token, skips its own rotation (the access token lives only in this tab's memory, so
+ * a tab with no usable token always refreshes).
  */
-export function refreshSession(options: { silent?: boolean } = {}): Promise<void> {
-  refreshing ??= api
-    .post<TokenPair>(
+export function refreshSession(
+  options: { silent?: boolean; tokenRejected?: boolean } = {},
+): Promise<void> {
+  const epochBefore = readRefreshEpoch();
+  refreshing ??= withRefreshLock(async () => {
+    if (!options.tokenRejected && readRefreshEpoch() !== epochBefore && hasLiveToken()) {
+      return null; // another tab refreshed while we waited and this tab needs nothing new
+    }
+    const res = await api.post<TokenPair>(
       "/auth/refresh",
       {},
       {
         skipAuthRefresh: true,
         silentAuthFailure: options.silent ?? false,
       },
-    )
+    );
+    bumpRefreshEpoch();
+    return res;
+  })
     .then((res) => {
-      useAuthStore.getState().setToken(res.data.accessToken, res.data.accessExpiresAt);
+      if (res) useAuthStore.getState().setToken(res.data.accessToken, res.data.accessExpiresAt);
     })
     .finally(() => {
       refreshing = null;
@@ -114,7 +137,7 @@ async function onResponseError(e: unknown): Promise<never> {
     const config = e.config;
     if (TOKEN_REFRESHABLE.has(error.code) && !config.skipAuthRefresh && !config._retried) {
       // If the refresh fails it rejects with its own ApiError (and has already ended the session).
-      await refreshSession();
+      await refreshSession({ tokenRejected: true });
       config._retried = true;
       return api.request(config);
     }
