@@ -100,6 +100,8 @@ class TemplateCheckView(CompanyAPIView):
 
 class TemplatePreviewView(CompanyAPIView):
     permission_classes = [CanManage]
+    # LibreOffice runs under the advisory lock; the service stores the PDF in a short transaction.
+    atomic_writes = False
 
     def post(self, request, company, id):
         template, document, pages = services.preview_template(
