@@ -91,7 +91,8 @@ def test_logout_really_ends_the_family(anon_api, hr_admin):
 # --- token reuse ----------------------------------------------------------------------------
 
 
-def test_reusing_a_rotated_refresh_token_revokes_the_whole_family(anon_api, hr_admin):
+def test_reusing_a_rotated_refresh_token_revokes_the_whole_family(anon_api, hr_admin, settings):
+    settings.REFRESH_GRACE_SECONDS = 0  # grace off: a replay is reuse at once (see test_refresh_grace)
     access = _login(anon_api, hr_admin).json()["accessToken"]
     old_cookie = _cookie_value(anon_api)
     rotated = anon_api.post(REFRESH, format="json")

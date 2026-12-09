@@ -113,7 +113,9 @@ def change_password(user: User, session: AuthSession, *, current: str, new: str,
         ended = (
             AuthSession.objects.filter(user=user, revoked_at__isnull=True)
             .exclude(pk=session.pk)
-            .update(revoked_at=timezone.now(), revoke_reason="password_changed")
+            .update(
+                revoked_at=timezone.now(), revoke_reason="password_changed", grace_successor=None
+            )
         )
         record_event(
             event_type="auth.password_changed",
