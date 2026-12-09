@@ -7,6 +7,11 @@ from typing import Any
 
 import structlog
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import (
+    RequestDataTooBig,
+    TooManyFieldsSent,
+    TooManyFilesSent,
+)
 from django.db import IntegrityError
 from django.http import Http404, HttpRequest, JsonResponse
 from rest_framework import exceptions as drf
@@ -164,6 +169,17 @@ def problem_exception_handler(exc: Exception, context: dict) -> Response:
             ),
             trace_id=trace_id,
             headers={"Retry-After": str(wait)} if wait else None,
+        )
+
+    if isinstance(exc, (RequestDataTooBig, TooManyFieldsSent, TooManyFilesSent)):
+        # Over the body-size or field/file-count caps: a client error, not a fault.
+        log.warning("request.payload_too_large", exc_type=type(exc).__name__)
+        return problem(
+            status=413,
+            code="PAYLOAD_TOO_LARGE",
+            title="Request too large",
+            detail="The request is larger than the server accepts. Send less data and try again.",
+            trace_id=trace_id,
         )
 
     if isinstance(exc, IntegrityError):

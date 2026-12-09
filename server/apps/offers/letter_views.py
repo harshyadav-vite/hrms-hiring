@@ -80,6 +80,9 @@ def preview_payload(preview, warnings: list[str]) -> dict:
 
 class PreviewView(CompanyAPIView):
     permission_classes = _perm("offers.release")
+    # The service converts with LibreOffice under the system-wide advisory lock and stores the
+    # result in its own short transaction: no request transaction is held during the wait.
+    atomic_writes = False
 
     def post(self, request, company, id):
         body = PreviewInputSerializer(data=request.data)

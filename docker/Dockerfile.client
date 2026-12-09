@@ -13,9 +13,16 @@ RUN npm run build
 
 # nginx:1.28-alpine, digest checked 01-12-2026
 FROM nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
-RUN rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets /var/www/certbot
+# Run as the unprivileged nginx user (OWASP A05/A08): no root master process, no `user` directive,
+# the pid file in /tmp, the cache and temp paths owned by nginx, ports above 1024 (8080/8443).
+RUN rm -f /etc/nginx/conf.d/default.conf \
+ && mkdir -p /etc/nginx/snippets /var/www/certbot \
+ && sed -i -e '/^user /d' -e 's|^pid .*;|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf \
+ && chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d
 COPY docker/nginx.conf /etc/nginx/conf.d/hrms.conf
 COPY docker/nginx-security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/client/dist /usr/share/nginx/html
+USER nginx
+EXPOSE 8080 8443
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/nginx-health >/dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:8081/nginx-health >/dev/null || exit 1

@@ -112,6 +112,7 @@ class SmtpView(SendersManageView):
 
 class SmtpTestView(SendersManageView):
     throttle_classes = [throttle("smtp-test", "6/m")]
+    atomic_writes = False  # network round trip: the service commits its own short transaction
 
     def post(self, request, company):
         result = smtp_config.run_test(ctx=request.ctx, request=request)
@@ -186,6 +187,7 @@ class SenderDetailView(SendersManageView):
 
 class SenderTestView(SendersManageView):
     throttle_classes = [throttle("sender-test", "6/m")]
+    atomic_writes = False  # the message is committed before the network send (see run_test)
 
     def post(self, request, company, id):
         result = sender_service.run_test(ctx=request.ctx, sender_id=id, request=request)

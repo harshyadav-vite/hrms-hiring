@@ -321,6 +321,29 @@ def test_patch_duplicates_are_field_errors_and_noop_records_nothing(admin, staff
     assert Event.objects.filter(event_type="accounts.user.updated").count() == 0
 
 
+def test_patch_that_loses_a_unique_race_is_a_field_error_not_a_500(
+    admin, staff, make_user, monkeypatch
+):
+    """The pre-check passes, then the database unique constraint fires on save: the follow-up
+    queries must run in a savepoint, not in the aborted transaction (was a 500)."""
+    from apps.accounts.services import users
+
+    other = make_user("racer@vdtc.co.in")
+    real = users._unique_errors
+    calls: list[int] = []
+
+    def blind_first(*args, **kwargs):
+        calls.append(1)
+        return {} if len(calls) == 1 else real(*args, **kwargs)
+
+    monkeypatch.setattr(users, "_unique_errors", blind_first)
+    admin.raise_request_exception = False
+    resp = admin.patch(f"{USERS}/{staff.id}", {"email": other.email})
+    assert set(assert_problem(resp, 400, "VALIDATION_ERROR")["fieldErrors"]) == {"email"}
+    staff.refresh_from_db()
+    assert staff.email != other.email
+
+
 def test_the_last_technical_admin_cannot_be_demoted(admin, tech_admin, make_user):
     assert_problem(
         admin.patch(f"{USERS}/{tech_admin.id}", {"isTechnicalAdmin": False}),

@@ -6,7 +6,8 @@
 * same key, same request, finished -> the stored response again (header ``Idempotent-Replay: true``)
 * same key, different request -> 409 ``IDEMPOTENCY_KEY_REUSED``
 * same key still running -> 409 ``IDEMPOTENCY_IN_PROGRESS``
-* only 2xx and 4xx responses are kept; a 5xx frees the key so the client can retry
+* only 2xx and 4xx responses are kept; a 5xx frees the key so the client can retry, unless the
+  write had already committed (the 5xx is then kept so a retry does not repeat it)
 
 This sits on top of database constraints and row-locked state checks in the services; it never
 replaces them. Rows older than 24 hours are ignored and purged by ``core.purge_idempotency``.
@@ -162,9 +163,10 @@ def _in_progress() -> Conflict:
     )
 
 
-def finish(active: Active, response) -> None:
-    """Store a 2xx/4xx response against the key; free the key after a 5xx."""
-    if response.status_code >= 500:
+def finish(active: Active, response, *, committed: bool = False) -> None:
+    """Store a 2xx/4xx response against the key; free the key after a 5xx, unless the request's
+    transaction already committed (then a retry would repeat the write, so the answer is kept)."""
+    if response.status_code >= 500 and not committed:
         IdempotencyRecord.objects.filter(pk=active.record_id).delete()
         return
     if hasattr(response, "render") and not getattr(response, "is_rendered", True):

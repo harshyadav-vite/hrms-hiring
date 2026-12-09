@@ -52,6 +52,24 @@ ports 8107 (API) and 5207 (client), and mail written to `.mail\` as `.eml` files
 For a dev database in a worktree run `scripts\reset-db.ps1 -Name hrms_u07`; the shared `hrms` database is never
 reset from a worktree. Remove a finished worktree with `git worktree remove <path>`.
 
+## Production TLS certificates (certbot)
+
+nginx in the `web` image runs as the unprivileged user (uid/gid 101), not root. certbot writes
+`privkey.pem` as root, mode 0600, so nginx could not read it at the next start or reload.
+
+- `./deploy.sh` checks that uid 101 can read `$CERTS_DIR/privkey.pem` and `fullchain.pem`. Run as root
+  it fixes the key (`chgrp 101`, `chmod 640`); otherwise it stops and prints the command to run.
+- Renewals: install the hook once, so every renewal copies the certificate into `CERTS_DIR` with the
+  right owner and reloads nginx:
+
+  ```
+  certbot renew --deploy-hook /opt/hrms/scripts/certbot-deploy-hook.sh
+  ```
+
+  Or put `deploy-hook = /opt/hrms/scripts/certbot-deploy-hook.sh` in `/etc/letsencrypt/cli.ini`. Set
+  `HRMS_DIR` (the checkout) and `CERTS_DIR` in the environment if they are not `/opt/hrms` and `./certs`.
+  Test with `certbot renew --dry-run`, then check `docker compose -f docker-compose.prod.yml logs web`.
+
 ## Rules in one breath
 
 camelCase on the wire, no trailing slashes, `Idempotency-Key` on every write, permission keys never role names,
