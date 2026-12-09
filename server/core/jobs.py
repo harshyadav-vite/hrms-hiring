@@ -69,8 +69,27 @@ def hrms_task(
 
 
 def enqueue_on_commit(task, **kwargs) -> None:
-    """``task.delay(**kwargs)`` after the current transaction commits (immediately if none)."""
-    transaction.on_commit(lambda: task.delay(**kwargs))
+    """``task.delay(**kwargs)`` after the current transaction commits (immediately if none).
+
+    The enqueue is best effort once the data is committed: a broker outage must not turn a
+    committed request into a 500 (the client would retry and repeat the write). The failure is
+    logged and kept as a ``FailedJob`` (technical admins are told), whose Retry on System health
+    sends the task again.
+    """
+
+    def publish() -> None:
+        try:
+            task.delay(**kwargs)
+        except Exception as exc:  # noqa: BLE001 - the request already committed
+            log.error(
+                "job.enqueue_failed",
+                task=getattr(task, "name", "unknown"),
+                exc_type=type(exc).__name__,
+                exc_info=True,
+            )
+            record_failed_job(sender=task, exception=exc, kwargs=kwargs)
+
+    transaction.on_commit(publish)
 
 
 def tracked_job(name: str):

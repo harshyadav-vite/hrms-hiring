@@ -97,6 +97,9 @@ class BaseAPIView(APIView):
         def atomic_handler(*args, **kwargs):
             refusal: Exception | None = None
             with transaction.atomic():
+                # First commit hook: once it has run the data is durable, whatever a later hook or
+                # the response step does (see ``finalize_response``).
+                transaction.on_commit(self._mark_committed)
                 try:
                     response = handler(*args, **kwargs)
                 except Exception as exc:
@@ -112,6 +115,9 @@ class BaseAPIView(APIView):
 
         setattr(self, name, atomic_handler)
 
+    def _mark_committed(self) -> None:
+        self._tx_committed = True
+
     def handle_exception(self, exc):
         if isinstance(exc, idempotency.Replay):
             return exc.response
@@ -121,7 +127,9 @@ class BaseAPIView(APIView):
         response = super().finalize_response(request, response, *args, **kwargs)
         active = getattr(self, "_idempotency", None)
         if active is not None:
-            idempotency.finish(active, response)
+            # A 5xx normally frees the key so the client can retry. If the handler's transaction
+            # already committed, a retry would repeat the write: keep the key and the answer.
+            idempotency.finish(active, response, committed=getattr(self, "_tx_committed", False))
             self._idempotency = None
         return response
 

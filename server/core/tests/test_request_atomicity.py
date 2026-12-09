@@ -115,7 +115,7 @@ def test_success_commits_and_the_on_commit_job_fires_after_the_commit(
         resp = _post(api, hr_admin, company, "fail")
     assert resp.status_code == 201
     assert Widget.objects.count() == 1
-    assert len(callbacks) == 1 and QUEUED == ["job"]
+    assert len(callbacks) == 2 and QUEUED == ["job"]  # the job and the commit marker
 
 
 def test_a_failed_request_frees_the_idempotency_key_so_a_retry_succeeds(api, hr_admin, company):
