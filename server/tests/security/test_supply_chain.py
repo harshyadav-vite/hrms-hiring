@@ -17,7 +17,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]  # the worktree root
 SERVER = REPO / "server"
 CLIENT = REPO / "client"
-SUMMARY = REPO.parents[1] / "security" / "reports" / "tools-summary.json"  # ROOT, outside the worktree
+SUMMARY = REPO / "security" / "reports" / "tools-summary.json"  # written by U32 in the repo
 PIN = re.compile(r"^[A-Za-z0-9_.\-\[\]]+==[0-9][0-9A-Za-z.+\-]*\s*(;.*)?$")
 
 
@@ -67,37 +67,46 @@ def test_a06_sheetjs_is_the_official_tarball_not_the_vulnerable_npm_release():
     assert "cdn.sheetjs.com" in text
 
 
-def _summary() -> dict:
+def _summary() -> list[dict]:
     if not SUMMARY.is_file():
         pytest.skip("pending U32: security/reports/tools-summary.json is not written yet")
     return json.loads(SUMMARY.read_text(encoding="utf-8"))
 
 
+def _entries(prefix: str) -> list[dict]:
+    found = [t for t in _summary() if str(t.get("tool", "")).lower().startswith(prefix)]
+    if not found:
+        pytest.skip(f"pending U32: no {prefix} entry in the summary")
+    return found
+
+
 def test_a06_pip_audit_is_clean_in_the_u32_summary():
-    tools = _summary().get("tools", {})
-    result = tools.get("pip-audit") or tools.get("pip_audit")
-    if result is None:
-        pytest.skip("pending U32: no pip-audit entry in the summary")
-    assert result.get("vulnerabilities", 0) == 0, result
+    for entry in _entries("pip-audit"):
+        assert entry["result"] == "pass", entry
+        assert entry.get("high", 0) == entry.get("medium", 0) == entry.get("low", 0) == 0, entry
 
 
 def test_a06_npm_audit_is_clean_in_the_u32_summary():
-    tools = _summary().get("tools", {})
-    result = tools.get("npm-audit") or tools.get("npm_audit")
-    if result is None:
-        pytest.skip("pending U32: no npm-audit entry in the summary")
-    assert result.get("vulnerabilities", 0) == 0, result
+    """Production dependency trees: no finding at all. Full trees (dev tools): nothing above low,
+    and any low is an accepted risk recorded in triage.md."""
+    for entry in _entries("npm audit"):
+        assert entry["result"] == "pass", entry
+        assert entry.get("high", 0) == 0 and entry.get("medium", 0) == 0, entry
+        if "prod" in entry["tool"]:
+            assert entry.get("low", 0) == 0, entry
 
 
 def test_a03_gitleaks_found_no_secret_in_the_u32_summary():
-    tools = _summary().get("tools", {})
-    result = tools.get("gitleaks")
-    if result is None:
-        pytest.skip("pending U32: no gitleaks entry in the summary")
-    assert result.get("findings", 0) == 0, result
+    for entry in _entries("gitleaks"):
+        assert entry["result"] == "pass", entry
+        assert entry.get("high", 0) == entry.get("medium", 0) == entry.get("low", 0) == 0, entry
 
 
 def test_a03_dependency_versions_are_recorded_in_the_pins():
     """Django is at a supported 6.1 line in the pins (the release gate reads the same file)."""
-    django = [line for line in _requirement_lines(SERVER / "requirements.txt") if line.lower().startswith("django==")]
+    django = [
+        line
+        for line in _requirement_lines(SERVER / "requirements.txt")
+        if line.lower().startswith("django==")
+    ]
     assert django and django[0].split("==")[1].startswith("6.1")
