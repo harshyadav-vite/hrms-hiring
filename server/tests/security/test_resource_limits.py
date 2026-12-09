@@ -25,10 +25,6 @@ def _frozen():
     return time_machine.travel(WINDOW, tick=False)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-U31-02: a body over the 12 MB cap raises RequestDataTooBig, answered 500 instead of 413",
-)
 def test_api4_a_request_body_over_twelve_megabytes_is_refused(api, hr_admin, company):
     from apps.requisitions.models import Requisition
 

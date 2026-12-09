@@ -110,10 +110,6 @@ def test_a08_server_image_runs_as_non_root():
     assert "\nUSER app" in runtime or "USER app" in runtime
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-U31-01: docker/Dockerfile.client has no USER line; the nginx image runs its master process as root",
-)
 def test_a08_client_image_runs_as_non_root():
     text = (REPO / "docker" / "Dockerfile.client").read_text(encoding="utf-8")
     assert any(line.strip().startswith("USER ") for line in text.splitlines())
