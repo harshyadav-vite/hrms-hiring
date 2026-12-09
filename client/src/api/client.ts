@@ -72,10 +72,14 @@ let refreshing: Promise<void> | null = null;
  */
 export function refreshSession(options: { silent?: boolean } = {}): Promise<void> {
   refreshing ??= api
-    .post<TokenPair>("/auth/refresh", undefined, {
-      skipAuthRefresh: true,
-      silentAuthFailure: options.silent ?? false,
-    })
+    .post<TokenPair>(
+      "/auth/refresh",
+      {},
+      {
+        skipAuthRefresh: true,
+        silentAuthFailure: options.silent ?? false,
+      },
+    )
     .then((res) => {
       useAuthStore.getState().setToken(res.data.accessToken, res.data.accessExpiresAt);
     })

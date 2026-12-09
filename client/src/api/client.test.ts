@@ -5,7 +5,7 @@ import { createElement, type ReactNode } from "react";
 import { createQueryClient, setQueryClient } from "@/app/queryClient";
 import { useAuthStore } from "@/shared/auth/authStore";
 import { server } from "@/test/msw";
-import { api, cpath, newIdempotencyKey } from "./client";
+import { api, cpath, newIdempotencyKey, refreshSession, resetRefreshForTests } from "./client";
 import { ApiRequestError, useIdempotentMutation, type ApiError } from "./errors";
 
 const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
@@ -286,5 +286,20 @@ describe("useIdempotentMutation", () => {
     await run(hook, { name: "A" });
     await waitFor(() => expect(hook.result.current.isError).toBe(true));
     expect(calls).toBe(1);
+  });
+});
+
+describe("silent refresh request shape", () => {
+  it("sends a JSON body, because the sign-in endpoints accept JSON only (BUG-U33-01)", async () => {
+    let contentType: string | null = null;
+    server.use(
+      http.post("*/api/v1/auth/refresh", ({ request }) => {
+        contentType = request.headers.get("Content-Type");
+        return HttpResponse.json({ accessToken: "t3", accessExpiresAt: "2099-01-01T00:00:00Z" });
+      }),
+    );
+    resetRefreshForTests();
+    await refreshSession({ silent: true });
+    expect(contentType ?? "").toMatch(/^application\/json/);
   });
 });
