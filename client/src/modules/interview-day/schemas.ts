@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-/** The server stays the authority (services/decision.py); these catch typos before Save. */
+/** The server stays the authority (services/decision.py, services/salary.py); these catch typos. */
 export const NOTE_MAX = 2000;
 export const REASON_MAX = 500;
+export const SALARY_NOTE_MAX = 500;
 
 const SCORE = /^\d{1,3}(\.\d)?$/;
 
@@ -27,12 +28,51 @@ export const DECISION_OPTIONS = [
 
 export type DecisionChoice = (typeof DECISION_OPTIONS)[number]["value"];
 
+export const SALARY_BASIS_OPTIONS = [
+  { value: "per_month", label: "Per month" },
+  { value: "per_annum", label: "Per annum" },
+  { value: "ctc_per_annum", label: "CTC per annum" },
+] as const;
+
+/** What the decision that counts says now (to tell a real change from a repeat). */
+export interface ExistingDecision {
+  decision: string;
+  score: string;
+  note: string;
+  panelPresentIds: string[];
+}
+
+export interface DecisionValuesLike {
+  decision: string;
+  score: string;
+  note: string;
+  panelPresentIds: string[];
+}
+
+/** True when the form says what the current entry already says (a repeat the server refuses). */
+export function isUnchanged(v: DecisionValuesLike, existing: ExistingDecision | null): boolean {
+  if (existing === null) return false;
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  return (
+    v.decision === existing.decision &&
+    Number(v.score) === Number(existing.score) &&
+    v.note.trim() === existing.note.trim() &&
+    same(v.panelPresentIds, existing.panelPresentIds)
+  );
+}
+
 /**
  * @param scoreMax the job's scale
  * @param recorderId the signed-in user: must be ticked as present (H12)
- * @param isChange a decision already exists, so a reason is required
+ * @param existing the entry that counts now: a change needs a reason; a repeat saves nothing
+ * @param salaryExists a salary was forwarded already, so another figure is a correction
  */
-export function decisionSchema(scoreMax: number, recorderId: string, isChange: boolean) {
+export function decisionSchema(
+  scoreMax: number,
+  recorderId: string,
+  existing: ExistingDecision | null,
+  salaryExists = false,
+) {
   return z
     .object({
       decision: z.enum(["", "qualified", "not_qualified", "on_hold"]),
@@ -40,6 +80,10 @@ export function decisionSchema(scoreMax: number, recorderId: string, isChange: b
       panelPresentIds: z.array(z.string()),
       note: z.string().max(NOTE_MAX, `Use ${NOTE_MAX} characters or fewer`),
       changeReason: z.string().max(REASON_MAX, `Use ${REASON_MAX} characters or fewer`),
+      salaryAmount: z.number().int().positive().nullable(),
+      salaryBasis: z.enum(["", "per_month", "per_annum", "ctc_per_annum"]),
+      salaryNote: z.string().max(SALARY_NOTE_MAX, `Use ${SALARY_NOTE_MAX} characters or fewer`),
+      salaryCorrectionReason: z.string().max(REASON_MAX, `Use ${REASON_MAX} characters or fewer`),
     })
     .superRefine((v, ctx) => {
       if (v.decision === "") {
@@ -60,12 +104,37 @@ export function decisionSchema(scoreMax: number, recorderId: string, isChange: b
           message: "You must be ticked as present to record the decision",
         });
       }
-      if (isChange && v.changeReason.trim() === "") {
+      const sendsSalary = v.decision === "qualified" && v.salaryAmount !== null;
+      const unchanged = isUnchanged(v, existing);
+      if (existing !== null && !unchanged && v.changeReason.trim() === "") {
         ctx.addIssue({
           code: "custom",
           path: ["changeReason"],
           message: "Say why the decision is changing",
         });
+      }
+      if (existing !== null && unchanged && !sendsSalary) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["decision"],
+          message: "Change something to save a new entry",
+        });
+      }
+      if (sendsSalary) {
+        if (v.salaryBasis === "") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["salaryBasis"],
+            message: "Choose how the amount is counted",
+          });
+        }
+        if (salaryExists && v.salaryCorrectionReason.trim() === "") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["salaryCorrectionReason"],
+            message: "Say why the figure is being corrected",
+          });
+        }
       }
     });
 }

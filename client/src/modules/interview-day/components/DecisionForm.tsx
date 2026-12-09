@@ -11,32 +11,32 @@ import {
   Radio,
   RadioGroup,
 } from "@mui/material";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { applyFieldErrors, normalizeError } from "@/api/errors";
-import { useRecordDecision, type PacketPayload } from "@/api/hooks/interviews";
+import { useForwardSalary, useRecordDecision, type PacketPayload } from "@/api/hooks/interviews";
 import { useMe } from "@/shared/auth";
-import { TextField, focusFirstInvalid } from "@/shared/components/fields";
+import { MoneyField, SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { formatScore } from "@/shared/utils/format";
-import { DECISION_OPTIONS, decisionSchema, type DecisionFormValues } from "../schemas";
+import {
+  DECISION_OPTIONS,
+  SALARY_BASIS_OPTIONS,
+  decisionSchema,
+  isUnchanged,
+  type DecisionFormValues,
+  type ExistingDecision,
+} from "../schemas";
 
 /**
  * The decision form on the packet. Save stays disabled until a decision and a valid score are
  * filled (and, for a change, a reason). Panel-present boxes default to the recorder, who cannot be
- * unticked (H12). Ctrl+Enter saves (D13). Nothing here moves a stage.
+ * unticked (H12). Ctrl+Enter saves (D13). Nothing here moves a stage. While the decision is
+ * Qualified, the optional negotiated salary can be sent with it (shown only to a panel member who
+ * took part): the decision is saved first, then the salary.
  */
-export function DecisionForm({
-  company,
-  packet,
-  salarySlot,
-}: {
-  company: string;
-  packet: PacketPayload;
-  /** The optional salary fields (shown while the decision is Qualified). */
-  salarySlot?: (decision: DecisionFormValues["decision"]) => ReactNode;
-}) {
+export function DecisionForm({ company, packet }: { company: string; packet: PacketPayload }) {
   const interview = packet.interview;
   const existing = packet.decisions.find((d) => d.interviewId === interview?.id && d.isLatest);
   if (!packet.canDecide || !interview) {
@@ -51,7 +51,6 @@ export function DecisionForm({
       packet={packet}
       interviewId={interview.id}
       existing={existing ?? null}
-      {...(salarySlot ? { salarySlot } : {})}
     />
   );
 }
@@ -61,22 +60,35 @@ function DecisionFormInner({
   packet,
   interviewId,
   existing,
-  salarySlot,
 }: {
   company: string;
   packet: PacketPayload;
   interviewId: string;
   existing: PacketPayload["decisions"][number] | null;
-  salarySlot?: (decision: DecisionFormValues["decision"]) => ReactNode;
 }) {
   const me = useMe();
   const recorderId = me.user.id;
   const record = useRecordDecision(company);
+  const forward = useForwardSalary(company);
+  const canSalary = packet.canForwardSalary;
+  const salaryExists = packet.salaryForwarded !== null;
   const [formError, setFormError] = useState<string | null>(null);
   const headingId = useId();
+  const current = useMemo<ExistingDecision | null>(
+    () =>
+      existing
+        ? {
+            decision: existing.decision,
+            score: String(existing.score),
+            note: existing.note,
+            panelPresentIds: existing.panelPresent.map((p) => p.id),
+          }
+        : null,
+    [existing],
+  );
   const schema = useMemo(
-    () => decisionSchema(packet.scoreMax, recorderId, existing !== null),
-    [packet.scoreMax, recorderId, existing],
+    () => decisionSchema(packet.scoreMax, recorderId, current, salaryExists),
+    [packet.scoreMax, recorderId, current, salaryExists],
   );
   const form = useForm<DecisionFormValues>({
     resolver: zodResolver(schema),
@@ -86,6 +98,10 @@ function DecisionFormInner({
       panelPresentIds: existing ? existing.panelPresent.map((p) => p.id) : [recorderId],
       note: existing?.note ?? "",
       changeReason: "",
+      salaryAmount: null,
+      salaryBasis: "",
+      salaryNote: "",
+      salaryCorrectionReason: "",
     },
   });
   const values = useWatch({ control: form.control });
@@ -95,26 +111,51 @@ function DecisionFormInner({
     panelPresentIds: values.panelPresentIds ?? [],
     note: values.note ?? "",
     changeReason: values.changeReason ?? "",
+    salaryAmount: canSalary ? (values.salaryAmount ?? null) : null,
+    salaryBasis: values.salaryBasis ?? "",
+    salaryNote: values.salaryNote ?? "",
+    salaryCorrectionReason: values.salaryCorrectionReason ?? "",
   }).success;
+  const showSalary = canSalary && values.decision === "qualified";
 
   const submit = form.handleSubmit(
     async (v) => {
       setFormError(null);
       if (v.decision === "") return;
+      const sendSalary = canSalary && v.decision === "qualified" && v.salaryAmount !== null;
+      const repeat = current !== null && isUnchanged(v, current);
       try {
-        await record.mutateAsync({
-          id: interviewId,
-          decision: v.decision,
-          score: Number(v.score.trim()),
-          panelPresentIds: v.panelPresentIds,
-          ...(v.note.trim() ? { note: v.note.trim() } : {}),
-          ...(existing ? { changeReason: v.changeReason.trim() } : {}),
-        });
-        toast.success(existing ? "Decision changed" : "Decision saved");
+        if (!repeat) {
+          await record.mutateAsync({
+            id: interviewId,
+            decision: v.decision,
+            score: Number(v.score.trim()),
+            panelPresentIds: v.panelPresentIds,
+            ...(v.note.trim() ? { note: v.note.trim() } : {}),
+            ...(existing ? { changeReason: v.changeReason.trim() } : {}),
+          });
+          toast.success(existing ? "Decision changed" : "Decision saved");
+        }
       } catch (e) {
         if (!applyFieldErrors(e, form.setError)) {
           const err = normalizeError(e);
           setFormError(err.detail || err.title);
+        }
+        return;
+      }
+      if (sendSalary && v.salaryAmount !== null && v.salaryBasis !== "") {
+        try {
+          await forward.mutateAsync({
+            id: interviewId,
+            amount: v.salaryAmount,
+            basis: v.salaryBasis,
+            ...(v.salaryNote.trim() ? { note: v.salaryNote.trim() } : {}),
+            ...(salaryExists ? { correctionReason: v.salaryCorrectionReason.trim() } : {}),
+          });
+          toast.success("Salary forwarded to HR");
+        } catch (e) {
+          const err = normalizeError(e);
+          toast.error(`The salary was not forwarded: ${err.detail || err.title}`);
         }
       }
     },
@@ -230,10 +271,53 @@ function DecisionFormInner({
             rows={2}
           />
         ) : null}
-        {salarySlot ? salarySlot(values.decision ?? "") : null}
+        {showSalary ? (
+          <fieldset className="m-0 flex flex-col gap-3 rounded border border-line p-3">
+            <legend className="px-1 text-sm font-semibold">Negotiated salary (optional)</legend>
+            <p className="m-0 text-xs text-ink-3">
+              Goes to HR only. It is never shown on this page, in messages or to the candidate.
+            </p>
+            {salaryExists ? (
+              <p className="m-0 text-xs text-ink-2" data-testid="salary-already">
+                A salary was forwarded already. A new figure replaces it and needs a reason.
+              </p>
+            ) : null}
+            <MoneyField<DecisionFormValues> name="salaryAmount" label="Amount (₹)" />
+            <SelectField<DecisionFormValues>
+              name="salaryBasis"
+              label="Counted as"
+              options={[...SALARY_BASIS_OPTIONS]}
+              placeholder="Choose"
+              required={values.salaryAmount != null}
+            />
+            <TextField<DecisionFormValues>
+              name="salaryNote"
+              label="Note for HR"
+              multiline
+              rows={2}
+            />
+            {salaryExists ? (
+              <TextField<DecisionFormValues>
+                name="salaryCorrectionReason"
+                label="Reason for the correction"
+                required={values.salaryAmount != null}
+                multiline
+                rows={2}
+              />
+            ) : null}
+          </fieldset>
+        ) : null}
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="contained" disabled={!ready || record.isPending}>
-            {record.isPending ? "Saving…" : existing ? "Save change" : "Save decision"}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={!ready || record.isPending || forward.isPending}
+          >
+            {record.isPending || forward.isPending
+              ? "Saving…"
+              : existing
+                ? "Save change"
+                : "Save decision"}
           </Button>
           <span className="text-xs text-ink-3">Ctrl+Enter saves</span>
         </div>

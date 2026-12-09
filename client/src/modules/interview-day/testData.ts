@@ -163,3 +163,34 @@ export function mockDecisionPost(): Posted[] {
   );
   return log;
 }
+
+/** Records the salary POST; answers like the server (when and by whom, never the figure). */
+export function mockSalaryPost(): Posted[] {
+  const log: Posted[] = [];
+  server.use(
+    http.post("*/api/v1/c/vdtc/interviews/:id/negotiated-salary", async ({ request }) => {
+      log.push({
+        method: "POST",
+        url: new URL(request.url).pathname,
+        body: await request.json().catch(() => null),
+      });
+      return HttpResponse.json(
+        { forwardedAt: "2026-12-20T08:00:00Z", forwardedBy: "Asha Verma" },
+        { status: 201 },
+      );
+    }),
+  );
+  return log;
+}
+
+/** Answers the HR read and counts every call (each one is audited by the server). */
+export function mockSalaryGet(entries: unknown[]): { calls: number } {
+  const counter = { calls: 0 };
+  server.use(
+    http.get("*/api/v1/c/vdtc/applications/:id/negotiated-salary", ({ params }) => {
+      counter.calls += 1;
+      return HttpResponse.json({ applicationId: params.id, entries });
+    }),
+  );
+  return counter;
+}

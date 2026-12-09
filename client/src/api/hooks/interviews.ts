@@ -494,3 +494,73 @@ export function useRecordDecision(company: string) {
     onSettled: invalidate,
   });
 }
+
+// --- negotiated salary (U25 C4) ----------------------------------------------------------------
+
+export type SalaryBasis = "per_month" | "per_annum" | "ctc_per_annum";
+
+export interface SalaryInput {
+  /** Whole rupees. */
+  amount: number;
+  basis: SalaryBasis;
+  note?: string;
+  correctionReason?: string;
+}
+
+/** What the forwarder gets back: when and by whom, never the figure. */
+export interface SalaryForwarded {
+  forwardedAt: string;
+  forwardedBy: string;
+}
+
+export function useForwardSalary(company: string) {
+  const invalidate = useInvalidate(company);
+  return useIdempotentMutation<{ id: string } & SalaryInput, SalaryForwarded>({
+    mutationFn: ({ id, ...body }, ctx) =>
+      api
+        .post<SalaryForwarded>(cpath(company, `/interviews/${id}/negotiated-salary`), body, {
+          idempotencyKey: ctx.idempotencyKey,
+        })
+        .then((r) => r.data),
+    onSettled: invalidate,
+  });
+}
+
+export interface SalaryEntry {
+  id: string;
+  amount: number;
+  basis: SalaryBasis;
+  note: string;
+  interviewId: string;
+  roundNo: number;
+  forwardedBy: string;
+  forwardedAt: string;
+  correctionReason: string;
+  isLatest: boolean;
+}
+
+/**
+ * HR admin only. Every read is logged by the server, so this never refetches on focus or on a
+ * timer and keeps nothing in the cache once the tab is closed.
+ */
+export function useNegotiatedSalary(
+  company: string,
+  applicationId: string,
+  enabled = true,
+): UseQueryResult<{ applicationId: string; entries: SalaryEntry[] }, ApiError> {
+  return useQuery<{ applicationId: string; entries: SalaryEntry[] }, ApiError>({
+    queryKey: ["interviews", company, "salary", applicationId],
+    queryFn: () =>
+      api
+        .get<{ applicationId: string; entries: SalaryEntry[] }>(
+          cpath(company, `/applications/${applicationId}/negotiated-salary`),
+        )
+        .then((r) => r.data),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+}

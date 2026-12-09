@@ -58,20 +58,43 @@ describe("decisionSchema", () => {
     panelPresentIds: ["u1"],
     note: "",
     changeReason: "",
+    salaryAmount: null,
+    salaryBasis: "",
+    salaryNote: "",
+    salaryCorrectionReason: "",
+  };
+  const current = {
+    decision: "qualified",
+    score: "7.5",
+    note: "",
+    panelPresentIds: ["u1"],
   };
   it("needs the recorder among the people present (H12) and at least one", () => {
-    const schema = decisionSchema(10, "u1", false);
+    const schema = decisionSchema(10, "u1", null);
     expect(schema.safeParse(base).success).toBe(true);
     expect(schema.safeParse({ ...base, panelPresentIds: [] }).success).toBe(false);
     expect(schema.safeParse({ ...base, panelPresentIds: ["u-2"] }).success).toBe(false);
     expect(schema.safeParse({ ...base, decision: "" }).success).toBe(false);
   });
-  it("needs a reason only for a change", () => {
-    expect(decisionSchema(10, "u1", false).safeParse(base).success).toBe(true);
-    expect(decisionSchema(10, "u1", true).safeParse(base).success).toBe(false);
+  it("needs a reason only for a real change, and refuses a repeat", () => {
+    const schema = decisionSchema(10, "u1", current);
+    expect(schema.safeParse(base).success).toBe(false); // nothing changed
+    expect(schema.safeParse({ ...base, score: "6" }).success).toBe(false); // no reason
+    expect(schema.safeParse({ ...base, score: "6", changeReason: "Rethought" }).success).toBe(true);
+    expect(schema.safeParse({ ...base, score: "7.50" }).success).toBe(false); // same number
+  });
+  it("needs a basis with a salary, and a reason when a salary was forwarded already", () => {
+    const withAmount = { ...base, salaryAmount: 600000 };
+    expect(decisionSchema(10, "u1", null).safeParse(withAmount).success).toBe(false);
+    const ok = { ...withAmount, salaryBasis: "per_annum" };
+    expect(decisionSchema(10, "u1", null).safeParse(ok).success).toBe(true);
+    expect(decisionSchema(10, "u1", null, true).safeParse(ok).success).toBe(false);
     expect(
-      decisionSchema(10, "u1", true).safeParse({ ...base, changeReason: "Rethought" }).success,
+      decisionSchema(10, "u1", null, true).safeParse({ ...ok, salaryCorrectionReason: "Revised" })
+        .success,
     ).toBe(true);
+    // the salary alone can be sent on an unchanged decision
+    expect(decisionSchema(10, "u1", current).safeParse(ok).success).toBe(true);
   });
 });
 
@@ -205,6 +228,9 @@ describe("decision history and the drawer tab", () => {
   });
 
   it("registers the decisions tab", () => {
-    expect(applicantTabs.map((t) => [t.id, t.order])).toEqual([["decisions", 60]]);
+    expect(applicantTabs.map((t) => [t.id, t.order, t.permission])).toEqual([
+      ["decisions", 60, "interviews.view"],
+      ["salary", 120, "salary.view"],
+    ]);
   });
 });

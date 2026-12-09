@@ -106,6 +106,8 @@ class AttendanceInputSerializer(serializers.Serializer):
 class _Loose(serializers.Field):
     """Takes any JSON scalar as sent; the service gives the friendly, coded error."""
 
+    default_error_messages = {"invalid": "Enter a single value."}
+
     def to_internal_value(self, data):
         if isinstance(data, (dict, list)):
             self.fail("invalid")
