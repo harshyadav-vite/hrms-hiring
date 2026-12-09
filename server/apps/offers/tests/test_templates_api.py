@@ -407,6 +407,26 @@ def fake_pdf(monkeypatch):
     return seen
 
 
+def test_template_preview_holds_no_transaction_during_the_conversion(
+    api, company, hr_admin, fake_pdf, monkeypatch
+):
+    """M2: the request transaction is not open while LibreOffice runs (savepoint depth 0 here, the
+    test's own transaction being the only one; a wrapped handler would show 1)."""
+    from django.db import connection
+
+    depth: list[int] = []
+    real = services.docx_to_pdf
+
+    def watching(data, **kwargs):
+        depth.append(len(connection.savepoint_ids))
+        return real(data, **kwargs)
+
+    monkeypatch.setattr(services, "docx_to_pdf", watching)
+    template = make_template(company)
+    assert api(hr_admin).post(f"{BASE}/{template.pk}/preview").status_code == 201
+    assert depth == [0]
+
+
 def test_preview_renders_sample_values_and_returns_a_viewable_pdf_document(
     api, company, hr_admin, fake_pdf
 ):

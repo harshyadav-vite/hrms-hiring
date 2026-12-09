@@ -79,6 +79,22 @@ def test_a_job_without_a_template_is_refused(api, w, converted):
 # --- preview --------------------------------------------------------------------------------------
 
 
+def test_letter_preview_holds_no_transaction_during_the_conversion(api, w, converted, monkeypatch):
+    """M2: no request transaction is open while LibreOffice runs (see the template preview test)."""
+    from django.db import connection
+
+    depth: list[int] = []
+    real = letters.docx_to_pdf
+
+    def watching(data, **kwargs):
+        depth.append(len(connection.savepoint_ids))
+        return real(data, **kwargs)
+
+    monkeypatch.setattr(letters, "docx_to_pdf", watching)
+    assert preview(api, w).status_code == 201
+    assert depth == [0]
+
+
 def test_preview_fills_the_template_without_using_a_reference_number(api, w, converted):
     before = Sequence.objects.count()
     resp = preview(api, w)

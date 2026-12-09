@@ -54,6 +54,27 @@ tpc="$(env_value TRUSTED_PROXY_COUNT)"
 certs="$(env_value CERTS_DIR)"; certs="${certs:-./certs}"
 [[ -f "$certs/fullchain.pem" && -f "$certs/privkey.pem" ]] \
   || die "TLS files missing: $certs/fullchain.pem and $certs/privkey.pem (certificate for hrms.vdtc.co.in)"
+# nginx in the web image runs as uid/gid 101 (not root): it must be able to read the private key.
+# certbot writes privkey.pem as root 0600, which would stop nginx at the next start or reload.
+NGINX_UID=101
+nginx_can_read() {   # nginx_can_read FILE -> 0 if uid/gid 101 can read it (owner, group or other bit)
+  local mode owner group
+  read -r mode owner group < <(stat -c '%a %u %g' "$1") || return 1
+  mode="$(printf '%03d' "$mode")"
+  (( ${mode:2:1} & 4 )) && return 0
+  [[ "$group" == "$NGINX_UID" ]] && (( ${mode:1:1} & 4 )) && return 0
+  [[ "$owner" == "$NGINX_UID" ]] && (( ${mode:0:1} & 4 )) && return 0
+  return 1
+}
+if ! nginx_can_read "$certs/privkey.pem"; then
+  if [[ "$(id -u)" == 0 ]]; then
+    chgrp "$NGINX_UID" "$certs/privkey.pem" && chmod 640 "$certs/privkey.pem"       || die "could not make $certs/privkey.pem readable by nginx (group $NGINX_UID)"
+    echo "    fixed: $certs/privkey.pem is now group $NGINX_UID, mode 640 (nginx runs as uid $NGINX_UID)"
+  else
+    die "nginx (uid $NGINX_UID) cannot read $certs/privkey.pem. As root run: chgrp $NGINX_UID $certs/privkey.pem && chmod 640 $certs/privkey.pem (or run this script as root). Renewals keep it that way only with scripts/certbot-deploy-hook.sh."
+  fi
+fi
+nginx_can_read "$certs/fullchain.pem" || die "nginx (uid $NGINX_UID) cannot read $certs/fullchain.pem (make it mode 644)"
 backup_host="$(env_value BACKUP_HOST_DIR)"; backup_host="${backup_host:-./backups}"
 mkdir -p "$backup_host"
 # The compose file publishes only 80 and 443. Refuse to go on if someone added port 8000.

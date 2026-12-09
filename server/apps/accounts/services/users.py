@@ -257,7 +257,8 @@ def update_user(
             setattr(user, field, value)
         user.updated_by = actor
         try:
-            user.save(update_fields=[*wanted, "updated_by", "updated_at"])
+            with transaction.atomic():  # savepoint: later queries must not run in an aborted tx
+                user.save(update_fields=[*wanted, "updated_by", "updated_at"])
         except IntegrityError:
             _raise_unique(_unique_errors(email, employee_id, user.pk))
             raise

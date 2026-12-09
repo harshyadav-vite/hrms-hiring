@@ -103,6 +103,12 @@ DATABASES = {
         "TEST": {"NAME": f"test_{DB_NAME}"},
     }
 }
+# Rate-limit counters get their own connection to the same database (core.ratelimit.hit): each hit
+# commits at once, so a bucket row is never locked by a request's open transaction and a counted
+# attempt survives a rolled-back request. Raw SQL only; no model is routed to it. Tests mirror the
+# default database; ``RATELIMIT_DB_ALIAS`` says which connection ``hit`` uses (test.py: "default").
+DATABASES["ratelimit"] = {**DATABASES["default"], "TEST": {"MIRROR": "default"}}
+RATELIMIT_DB_ALIAS = "ratelimit"
 # Settled (U00 follow-up): the project-wide default stays Django's legacy AutoField because
 # third-party
 # apps (django-celery-beat) ship migrations for it and would otherwise want a new migration. Every

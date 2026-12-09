@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+import structlog
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -18,6 +20,10 @@ from apps.companies.validators import bad
 from core.base_models import check_unchanged
 from core.errors import ValidationFailed
 from core.events import record_event
+from core.messaging import registry
+from core.messaging.transports import Envelope
+
+log = structlog.get_logger("hrms.mail")
 
 SECURITIES = (SmtpConfig.SECURITY_STARTTLS, SmtpConfig.SECURITY_SSL)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -154,8 +160,50 @@ def _decrypted_args(config: SmtpConfig) -> dict:
     }
 
 
+LOCAL_TRANSPORTS = ("file", "console")  # MAIL_TRANSPORT values that never open a socket
+
+
+def _test_local_transport(company) -> tuple[bool, str]:
+    """``MAIL_TRANSPORT`` is ``file`` or ``console`` (worktrees, e2e, dev): the saved host is a
+    placeholder, so exercise the transport the app really sends with instead of opening a socket."""
+    name = settings.MAIL_TRANSPORT
+    log.warning("companies.smtp.test_local_transport", transport=name, company=str(company.pk))
+    domains = company.allowed_email_domains or []
+    address = f"no-reply@{domains[0]}" if domains else "no-reply@localhost.invalid"
+    envelope = Envelope(
+        from_email=address,
+        from_name=company.name,
+        to=[address],
+        cc=[],
+        bcc=[],
+        subject="Mail server test",
+        html="<p>This is a test message from the HRMS mail server test.</p>",
+        text="This is a test message from the HRMS mail server test.",
+        reply_to=address,
+    )
+    transport = registry.get_transport(name, None)
+    if transport is None:
+        return False, f"The '{name}' mail transport is not available."
+    try:
+        transport.send(envelope)
+    except Exception as exc:  # noqa: BLE001 - the detail names the class only, never a path or secret
+        return False, f"The test message could not be written ({type(exc).__name__})."
+    if name == "file":
+        return True, (
+            "Test message written to the outbox file. No mail server was contacted "
+            "(mail transport is 'file', so this does not prove the saved SMTP settings work)."
+        )
+    return True, (
+        "Test message printed to the server console. No mail server was contacted "
+        "(mail transport is 'console', so this does not prove the saved SMTP settings work)."
+    )
+
+
 def run_test(*, ctx, request=None) -> dict:
     """Real round trip: SMTP connect + login + NOOP, IMAP login + select the Sent folder.
+
+    With ``MAIL_TRANSPORT`` set to ``file`` or ``console`` (never in production) the test writes a
+    message through that transport instead and does not contact the saved SMTP/IMAP hosts.
 
     The network calls run outside any transaction. The result is stored only if the settings were
     not changed meanwhile. Returns ``{"ok", "tested_at", "smtp": {...}, "imap": {...}}``.
@@ -167,8 +215,13 @@ def run_test(*, ctx, request=None) -> dict:
         )
     seen_version = config.updated_at
     args = _decrypted_args(config)
-    smtp_ok, smtp_detail = smtp.test_smtp(**args["smtp"])
-    imap_ok, imap_detail = imap.test_imap(**args["imap"])
+    if settings.MAIL_TRANSPORT in LOCAL_TRANSPORTS and not settings.IS_PROD:
+        smtp_ok, smtp_detail = _test_local_transport(ctx.company)
+        imap_ok = True
+        imap_detail = f"Not contacted: mail transport is '{settings.MAIL_TRANSPORT}'."
+    else:
+        smtp_ok, smtp_detail = smtp.test_smtp(**args["smtp"])
+        imap_ok, imap_detail = imap.test_imap(**args["imap"])
     ok = smtp_ok and imap_ok
     now = timezone.now()
     parts = {

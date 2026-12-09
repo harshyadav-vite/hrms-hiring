@@ -50,10 +50,6 @@ def test_a10_a_forced_database_error_answers_problem_json_with_a_trace_id(
     _assert_problem(resp, 500)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-U31-03: a requisition POST that answers 500 after the write leaves the row committed (no rollback)",
-)
 def test_a10_a_failed_write_leaves_no_partial_row(api, hr_admin, company, department, monkeypatch):
     """The requisition is written, then the response step fails: the write must roll back."""
     from apps.requisitions import selectors

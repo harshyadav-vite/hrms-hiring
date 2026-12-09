@@ -11,7 +11,8 @@ import datetime as dt
 import time
 from dataclasses import dataclass
 
-from django.db import connection
+from django.conf import settings
+from django.db import connections
 from rest_framework.throttling import BaseThrottle
 
 from core.clientip import client_ip
@@ -36,13 +37,19 @@ RETURNING count
 
 
 def hit(key: str, *, limit: int, window_seconds: int, now: float | None = None) -> RateResult:
-    """Count one hit for ``key`` in the current window; ``allowed`` is False once over ``limit``."""
+    """Count one hit for ``key`` in the current window; ``allowed`` is False once over ``limit``.
+
+    Runs on ``settings.RATELIMIT_DB_ALIAS``, a separate autocommit connection to the same database:
+    the increment commits at once, so (a) concurrent requests sharing a bucket (a campus NAT, a
+    webhook burst) never queue behind another request's open transaction and (b) an attempt that was
+    counted stays counted when its request rolls back (a 5xx, a failed write).
+    """
     moment = time.time() if now is None else now
     window_start = int(moment // window_seconds) * window_seconds
     window_end = window_start + window_seconds
     bucket = f"{key}|{window_start}"[:250]
     expires_at = dt.datetime.fromtimestamp(window_end + 60, tz=dt.UTC)
-    with connection.cursor() as cursor:
+    with connections[getattr(settings, "RATELIMIT_DB_ALIAS", "default")].cursor() as cursor:
         cursor.execute(_UPSERT, [bucket, expires_at])
         count = cursor.fetchone()[0]
     retry_after = max(1, int(window_end - moment) + 1)
