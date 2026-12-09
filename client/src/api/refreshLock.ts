@@ -9,6 +9,8 @@
 
 export const REFRESH_LOCK_NAME = "hrms-refresh";
 export const LEASE_KEY = "hrms-refresh-lease";
+/** Changes after every successful refresh in any tab. Holds a random id and a time, never a token. */
+export const EPOCH_KEY = "hrms-refresh-epoch";
 export const LOCK_WAIT_MS = 10_000;
 export const LEASE_TTL_MS = 15_000;
 const LEASE_POLL_MS = 50;
@@ -65,6 +67,26 @@ async function withLease<T>(task: () => Promise<T>): Promise<T> {
         /* ignore */
       }
     }
+  }
+}
+
+export function readRefreshEpoch(): string | null {
+  try {
+    return window.localStorage.getItem(EPOCH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Tell the other tabs that a refresh just completed (they may skip theirs, see `refreshSession`). */
+export function bumpRefreshEpoch(): void {
+  try {
+    window.localStorage.setItem(
+      EPOCH_KEY,
+      `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+    );
+  } catch {
+    /* storage blocked: other tabs simply refresh too */
   }
 }
 

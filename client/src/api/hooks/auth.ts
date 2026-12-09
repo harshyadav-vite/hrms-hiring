@@ -96,7 +96,7 @@ export function useChangePassword() {
           accessExpiresAt: body.accessExpiresAt,
         });
       } else {
-        await refreshSession();
+        await refreshSession({ tokenRejected: true });
         const token = useAuthStore.getState();
         if (token.accessToken && token.accessExpiresAt) {
           await establishSession({

@@ -8,10 +8,10 @@ at login and never slides.
 
 Grace window (BUG-U33-04): two refreshes carrying the same cookie can arrive together (two tabs
 reloading, a retry after a slow response). Within ``REFRESH_GRACE_SECONDS`` of a rotation the one
-immediately previous token is accepted once more and answered with the *same* successor token (so
-the chain stays linear). The successor is not stored: it is derived from the presented token with
-the server's HMAC key (``next_refresh_token``), so the database still holds hashes only. Any older
-token, a second grace use, or a use after the window is reuse as before.
+immediately previous token is accepted once more, from the same device, and answered with the *same*
+successor token (so the chain stays linear). The successor is kept encrypted (``grace_successor``,
+Fernet) only until the grace use, the next rotation, or a revocation; the lookup hashes stay hashes.
+Any older token, a second grace use, another device, or a use after the window is reuse as before.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.models import AuthSession, CompanyMembership, User
 from core.auth import issue_access_token
-from core.crypto import keyed_hash, new_token, token_hash
+from core.crypto import new_token, token_hash
 from core.errors import Forbidden, Unauthenticated, ValidationFailed
 from core.events import record_event
 from core.ratelimit import client_ip
@@ -88,7 +88,7 @@ def end_all_sessions(user: User, reason: str) -> None:
     User.objects.filter(pk=user.pk).update(auth_version=F("auth_version") + 1)
     user.refresh_from_db(fields=["auth_version"])
     AuthSession.objects.filter(user=user, revoked_at__isnull=True).update(
-        revoked_at=timezone.now(), revoke_reason=reason[:60]
+        revoked_at=timezone.now(), revoke_reason=reason[:60], grace_successor=None
     )
 
 
@@ -178,17 +178,12 @@ def _locate(raw: str):
     return session, session is not None, hashed
 
 
-def next_refresh_token(raw: str) -> str:
-    """The successor of a refresh token: keyed by the server secret, so only the server can compute
-    it, and the same input always gives the same output (that is what lets the grace path re-issue
-    the successor without storing it)."""
-    return keyed_hash(raw, purpose="refresh_next")
-
-
-def _grace_applies(session: AuthSession, hashed: str, now: dt.datetime) -> bool:
+def _grace_applies(session: AuthSession, hashed: str, now: dt.datetime, same_device: bool) -> bool:
     """True when ``hashed`` is the token rotated away last, inside the window, grace unspent."""
     window = int(getattr(settings, "REFRESH_GRACE_SECONDS", 0) or 0)
-    if window <= 0 or session.revoked_at is not None or session.grace_used_at is not None:
+    if window <= 0 or not same_device or session.revoked_at is not None:
+        return False
+    if session.grace_used_at is not None or not session.grace_successor:
         return False
     if session.rotated_at is None or not session.rotated_hashes:
         return False
@@ -203,21 +198,27 @@ def refresh(raw: str | None, request) -> tuple[dict, AuthSession, str]:
         raise Unauthenticated("Please sign in again.", code="REFRESH_INVALID")
     failure: _RefreshFailure | None = None
     result: tuple[dict, AuthSession, str] | None = None
-    now = timezone.now()
+    from apps.accounts.services import devices
+
     with transaction.atomic():
         session, rotated, hashed = _locate(raw)
+        now = timezone.now()  # after the row lock: a waiting request must see the time it got in
+        same_device = session is not None and (
+            devices.device_hash(user_agent_of(request), client_ip(request)) == session.device_hash
+        )
         if session is None:
             failure = _RefreshFailure("REFRESH_INVALID", "Please sign in again.")
-        elif rotated and not _grace_applies(session, hashed, now):
+        elif rotated and not _grace_applies(session, hashed, now, same_device):
             if session.revoked_at is None:
                 session.revoked_at, session.revoke_reason = now, "token_reused"
-                session.save(update_fields=["revoked_at", "revoke_reason"])
+                session.grace_successor = None
+                session.save(update_fields=["revoked_at", "revoke_reason", "grace_successor"])
                 record_event(
                     event_type="auth.token_reused",
                     actor=session.user,
                     subject=session.user,
                     request=request,
-                    payload={"session": str(session.id)},
+                    payload={"session": str(session.id), "same_device": same_device},
                 )
             failure = _RefreshFailure(
                 "TOKEN_REUSED", "Your sign-in was used from somewhere else. Please sign in again."
@@ -233,28 +234,35 @@ def refresh(raw: str | None, request) -> tuple[dict, AuthSession, str]:
             failure = _RefreshFailure(
                 "SESSION_IDLE", "You were signed out after a period of inactivity."
             )
-        elif rotated:  # grace: same successor, no new rotation
-            new_raw = next_refresh_token(raw)
-            if session.refresh_hash != token_hash(new_raw):  # chain moved on; never re-issue
+        elif rotated:  # grace: the same successor again, no new rotation
+            new_raw = session.grace_successor or ""
+            if token_hash(new_raw) != session.refresh_hash:  # chain moved on; never re-issue
                 failure = _RefreshFailure("REFRESH_INVALID", "Please sign in again.")
             else:
-                session.grace_used_at = now
-                session.save(update_fields=["grace_used_at"])
+                session.grace_used_at, session.grace_successor = now, None
+                session.save(update_fields=["grace_used_at", "grace_successor"])
                 record_event(
                     event_type="auth.refresh.grace_used",
                     actor=session.user,
                     subject=session.user,
                     request=request,
-                    payload={"session": str(session.id)},
+                    payload={"session": str(session.id), "same_device": True},
                 )
                 result = (token_payload(session.user, session), session, new_raw)
         else:
-            new_raw = next_refresh_token(raw)
+            new_raw = new_token()
             session.rotated_at = now
             session.grace_used_at = None
+            session.grace_successor = new_raw
             session.rotated_hashes = [*session.rotated_hashes, hashed][-ROTATED_KEEP:]
             session.refresh_hash = token_hash(new_raw)
-            fields = ["rotated_hashes", "refresh_hash", "rotated_at", "grace_used_at"]
+            fields = [
+                "rotated_hashes",
+                "refresh_hash",
+                "rotated_at",
+                "grace_used_at",
+                "grace_successor",
+            ]
             if request.META.get("HTTP_X_HRMS_BACKGROUND", "") not in {"1", "true"}:
                 session.last_seen_at = now
                 fields.append("last_seen_at")
@@ -282,7 +290,8 @@ def logout(raw: str | None, request) -> None:
         if session is None or session.revoked_at is not None:
             return
         session.revoked_at, session.revoke_reason = timezone.now(), "logout"
-        session.save(update_fields=["revoked_at", "revoke_reason"])
+        session.grace_successor = None
+        session.save(update_fields=["revoked_at", "revoke_reason", "grace_successor"])
         record_event(
             event_type="auth.logout",
             actor=session.user,

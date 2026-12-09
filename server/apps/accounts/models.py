@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 
 from core.base_models import ActivationMixin, BaseModel
+from core.crypto import EncryptedTextField
 from core.errors import ValidationFailed
 from core.ids import uuid7
 from core.permissions.roles import ROLES
@@ -98,6 +99,9 @@ class AuthSession(models.Model):
     # When the newest rotation happened, and whether the one-time grace re-issue was spent for it.
     rotated_at = models.DateTimeField(null=True, blank=True)
     grace_used_at = models.DateTimeField(null=True, blank=True)
+    # The newest refresh token, encrypted, kept only so the one-time grace re-issue can hand the
+    # same cookie to a duplicate request. Cleared on that use, on the next rotation, on revocation.
+    grace_successor = EncryptedTextField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
     revoke_reason = models.CharField(max_length=60, blank=True, default="")
     ip = models.GenericIPAddressField(null=True, blank=True)
