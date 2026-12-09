@@ -51,6 +51,13 @@ const keys = {
 };
 export { keys as interviewKeys };
 
+/**
+ * The salary query lives under its own root, not under ["interviews", company], so the broad
+ * invalidation after an unrelated mutation cannot trigger another (logged) read of the figure.
+ */
+export const salaryKey = (company: string, applicationId: string) =>
+  ["negotiated-salary", company, applicationId] as const;
+
 function useInvalidate(company: string) {
   const qc = useQueryClient();
   return () => {
@@ -549,7 +556,7 @@ export function useNegotiatedSalary(
   enabled = true,
 ): UseQueryResult<{ applicationId: string; entries: SalaryEntry[] }, ApiError> {
   return useQuery<{ applicationId: string; entries: SalaryEntry[] }, ApiError>({
-    queryKey: ["interviews", company, "salary", applicationId],
+    queryKey: salaryKey(company, applicationId),
     queryFn: () =>
       api
         .get<{ applicationId: string; entries: SalaryEntry[] }>(

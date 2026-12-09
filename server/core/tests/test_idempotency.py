@@ -270,3 +270,24 @@ def test_public_write_without_key_is_a_400(company):
     client.auto_key = False
     resp = client.post("/api/v1/public/write", {"company": str(company.id)}, format="json")
     assert_problem(resp, 400, "IDEMPOTENCY_KEY_REQUIRED")
+
+
+def test_the_stored_fingerprint_is_keyed_not_a_plain_sha256(api, hr_admin, url):
+    """A database reader must not be able to test guesses of a body against the stored hash."""
+    import hashlib
+    import json
+
+    client = api(hr_admin)
+    client.post(url, {"name": "alpha"}, format="json", **KEY)
+    record = IdempotencyRecord.objects.get(key=KEY["HTTP_IDEMPOTENCY_KEY"])
+    assert len(record.request_hash) == 64
+    plain = json.dumps(
+        {"m": "POST", "p": url, "q": [], "body": {"name": "alpha"}, "files": []},
+        sort_keys=True,
+        default=str,
+        separators=(",", ":"),
+    )
+    assert record.request_hash != hashlib.sha256(plain.encode()).hexdigest()
+    # Still stable: the same request again replays.
+    again = client.post(url, {"name": "alpha"}, format="json", **KEY)
+    assert again.headers.get("Idempotent-Replay") == "true"

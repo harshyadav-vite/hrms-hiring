@@ -11,5 +11,6 @@ LABELS: dict[str, str] = {
     "interviews.interview.attendance_set": "Marked the candidate present or absent",
     "interviews.decision.recorded": "Recorded the panel decision",
     "interviews.salary.forwarded": "Forwarded the negotiated salary to the HR admin",
+    "interviews.salary.refused": "A salary forward was refused (no figure kept)",
     "salary.viewed": "Opened the negotiated salary",
 }

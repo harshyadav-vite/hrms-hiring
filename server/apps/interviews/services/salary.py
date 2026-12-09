@@ -15,6 +15,7 @@ from django.db import transaction
 from apps.applications.kernel import lock_application
 from apps.applications.scoping import get_application_for
 from apps.interviews import selectors
+from apps.interviews.kernel import last_round_no, latest_decision
 from apps.interviews.models import SALARY_BASES, Interview, InterviewDecision, NegotiatedSalary
 from apps.interviews.textclean import strip_controls
 from apps.notifications.selectors import users_with_permission
@@ -65,7 +66,14 @@ def forward_salary(
     correction_reason: str = "",
     request=None,
 ) -> NegotiatedSalary:
-    """Returns the new row; callers must reveal only ``created_at`` and the forwarder's name."""
+    """Returns the new row; callers must reveal only ``created_at`` and the forwarder's name.
+
+    A forwarder never sees the figure, so no answer may tell them whether a guess matches it: the
+    missing-reason check comes before any comparison, and "already forwarded" is answered only to
+    the person who forwarded the latest figure. Both refusals leave a ``interviews.salary.refused``
+    event (no amount, no note).
+    """
+    refused: tuple[str, Exception] | None = None
     with transaction.atomic():
         found = selectors.get_interview_for(ctx, interview_id, need=selectors.FORWARD_KEY)
         application = lock_application(found.application_id)
@@ -77,6 +85,10 @@ def forward_salary(
             )
         if not application.is_open:
             raise StateNotAllowed("This application is closed, so no salary can be forwarded.")
+        if interview.state not in ("scheduled", "completed"):
+            raise StateNotAllowed(
+                f"This interview is {interview.state}, so no salary can be forwarded."
+            )
         decision = (
             InterviewDecision.objects.filter(interview=interview, superseded_by__isnull=True)
             .prefetch_related("panel_present")
@@ -90,6 +102,15 @@ def forward_salary(
             raise StateNotAllowed(
                 "The salary can be forwarded only after you took part in an interview that "
                 "was recorded as Qualified."
+            )
+        newest = latest_decision(application.pk)
+        if (
+            interview.round_no != last_round_no(application.job_post)
+            and newest is not None
+            and newest.decision == "not_qualified"
+        ):
+            raise StateNotAllowed(
+                "The candidate was not qualified in a later round, so no salary can be forwarded."
             )
         value = clean_amount(amount)
         kind = clean_basis(basis)
@@ -105,60 +126,83 @@ def forward_salary(
                 and latest.basis == kind
                 and (latest.note_enc or "") == text
             )
-            if same:
-                raise Conflict(
-                    "This salary has already been forwarded. Change something, with a reason, "
-                    "to send a correction.",
-                    code="CONFLICT",
-                )
             if not reason:
-                raise ValidationFailed(
-                    "Say why the figure is being corrected.",
-                    field_errors={
-                        "correctionReason": ["The reason for the correction is required."]
-                    },
+                refused = (
+                    "reason_required",
+                    ValidationFailed(
+                        "Say why the figure is being corrected.",
+                        field_errors={
+                            "correctionReason": ["The reason for the correction is required."]
+                        },
+                    ),
                 )
-        row = NegotiatedSalary.objects.create(
-            application=application,
-            interview=interview,
-            amount_enc=str(value),
-            basis=kind,
-            note_enc=text or None,
-            forwarded_by=ctx.user,
-            correction_reason=reason if latest is not None else "",
-            supersedes=latest,
-            created_by=ctx.actor,
-        )
-        # No amount, note or basis in the event or the notification (secrecy: HR admin only).
+            elif same and latest.forwarded_by_id == ctx.user.pk:
+                refused = (
+                    "identical",
+                    Conflict(
+                        "You have already forwarded this salary. Change something to send a "
+                        "correction.",
+                        code="CONFLICT",
+                    ),
+                )
+        if refused is None:
+            row = NegotiatedSalary.objects.create(
+                application=application,
+                interview=interview,
+                amount_enc=str(value),
+                basis=kind,
+                note_enc=text or None,
+                forwarded_by=ctx.user,
+                correction_reason=reason if latest is not None else "",
+                supersedes=latest,
+                created_by=ctx.actor,
+            )
+            # No amount, note or basis in the event or the notification (secrecy: HR admin only).
+            record_event(
+                event_type="interviews.salary.forwarded",
+                actor=ctx.actor,
+                company=ctx.company,
+                subject=row,
+                request=request,
+                source=ctx.source,
+                payload={
+                    "application_id": str(application.pk),
+                    "interview_id": str(interview.pk),
+                    "is_correction": latest is not None,
+                },
+            )
+            notify(
+                company_id=ctx.company.pk,
+                user_ids=users_with_permission(ctx.company.pk, selectors.SALARY_VIEW_KEY),
+                type="salary.forwarded",
+                title=(
+                    "Negotiated salary corrected"
+                    if latest is not None
+                    else "Negotiated salary forwarded"
+                ),
+                body=(
+                    f"{application.candidate.full_name} ({application.number}): "
+                    f"forwarded by {ctx.user.full_name}. Open the Salary tab to read it."
+                ),
+                link=f"/c/{ctx.company.slug}/applicants/{application.pk}?tab=salary",
+                actor=ctx.actor,
+            )
+    if refused is not None:
         record_event(
-            event_type="interviews.salary.forwarded",
+            event_type="interviews.salary.refused",
             actor=ctx.actor,
             company=ctx.company,
-            subject=row,
+            subject_type="interviews.negotiatedsalary",
+            subject_id=application.pk,
             request=request,
             source=ctx.source,
             payload={
                 "application_id": str(application.pk),
                 "interview_id": str(interview.pk),
-                "is_correction": latest is not None,
+                "reason": refused[0],
             },
         )
-        notify(
-            company_id=ctx.company.pk,
-            user_ids=users_with_permission(ctx.company.pk, selectors.SALARY_VIEW_KEY),
-            type="salary.forwarded",
-            title=(
-                "Negotiated salary corrected"
-                if latest is not None
-                else "Negotiated salary forwarded"
-            ),
-            body=(
-                f"{application.candidate.full_name} ({application.number}): "
-                f"forwarded by {ctx.user.full_name}. Open the Salary tab to read it."
-            ),
-            link=f"/c/{ctx.company.slug}/applicants/{application.pk}?tab=salary",
-            actor=ctx.actor,
-        )
+        raise refused[1]
     return row
 
 

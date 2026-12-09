@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { useQueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import type { DecisionRow } from "@/api/hooks/interviews";
+import { interviewKeys, type DecisionRow } from "@/api/hooks/interviews";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { axeViolations } from "@/test/axe";
 import { renderWithProviders } from "@/test/render";
@@ -220,5 +221,38 @@ describe("SalaryTab", () => {
     await user.click(screen.getByRole("button", { name: "Reveal salary" }));
     await screen.findByRole("list", { name: "Forwarded salaries" });
     expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+function BroadInvalidate({ company }: { company: string }) {
+  const qc = useQueryClient();
+  return (
+    <button
+      type="button"
+      onClick={() => void qc.invalidateQueries({ queryKey: interviewKeys.all(company) })}
+    >
+      Invalidate interviews
+    </button>
+  );
+}
+
+describe("the revealed figure and unrelated mutations", () => {
+  it("is not read again when the interviews queries are invalidated", async () => {
+    const counter = mockSalaryGet([entry()]);
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <SalaryTab company="vdtc" applicationId="app-1" />
+        <BroadInvalidate company="vdtc" />
+      </>,
+      opts,
+    );
+    await user.click(screen.getByRole("button", { name: "Reveal salary" }));
+    await screen.findByRole("list", { name: "Forwarded salaries" });
+    expect(counter.calls).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Invalidate interviews" }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(counter.calls).toBe(1);
+    expect(screen.getByText("₹ 6,00,000")).toBeVisible();
   });
 });

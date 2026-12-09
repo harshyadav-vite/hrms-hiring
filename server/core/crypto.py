@@ -19,7 +19,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models
 
-PURPOSES = frozenset({"email", "phone", "token", "otp", "device"})
+PURPOSES = frozenset({"email", "phone", "token", "otp", "device", "idempotency"})
 
 
 def _multi_fernet() -> MultiFernet:

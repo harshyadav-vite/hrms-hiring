@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
+import time_machine
 from django.db import connection
 
 from apps.applications.factories import ApplicationFactory
@@ -179,7 +182,9 @@ def test_same_key_replays_and_a_second_identical_forward_is_409(w, api, iv):
     again = forward(client, iv, body(), HTTP_IDEMPOTENCY_KEY="u25-salary-key")
     assert first.status_code == again.status_code == 201
     assert again["Idempotent-Replay"] == "true"
-    assert_problem(forward(client, iv, body()), 409, "CONFLICT")
+    # no hint that the figure matched: the reason is asked for first
+    assert_problem(forward(client, iv, body()), 400, "VALIDATION_ERROR")
+    assert_problem(forward(client, iv, body(correctionReason="Again")), 409, "CONFLICT")
     assert NegotiatedSalary.objects.count() == 1
     assert_event("interviews.salary.forwarded", count=1)
 
@@ -346,7 +351,7 @@ def test_can_forward_flag_in_the_packet(w, api, iv):
 
 def test_the_decision_form_flow_sends_salary_after_a_qualified_decision(w, api):
     app = ApplicationFactory(job_post=w.job, stage="interview")
-    fresh = InterviewFactory(application=app, starts_at=soon(5))
+    fresh = InterviewFactory(application=app, starts_at=soon(5), attendance="present")
     client = api(w.panel_user)
     saved = client.post(
         f"{BASE}/interviews/{fresh.pk}/decision",
@@ -355,3 +360,84 @@ def test_the_decision_form_flow_sends_salary_after_a_qualified_decision(w, api):
     )
     assert saved.status_code == 201
     assert forward(client, fresh, body()).status_code == 201
+
+
+# --- review fixes (C5) ------------------------------------------------------------------------
+
+
+def test_a_forwarder_cannot_tell_a_right_guess_from_a_wrong_one(w, api, iv):
+    """M1: with no reason, an identical and a different figure get the very same answer."""
+    forward(api(w.panel_user), iv, body())
+    shared = iv.decisions.get()
+    shared.panel_present.add(w.other_panelist)
+    guesser = api(w.other_panelist)
+    right = forward(guesser, iv, body())
+    wrong = forward(guesser, iv, body(amount=AMOUNT + 1))
+    assert right.status_code == wrong.status_code == 400
+    assert right.json()["fieldErrors"] == wrong.json()["fieldErrors"]
+    # with a reason a different panel member's identical figure is just a correction (no 409)
+    assert forward(guesser, iv, body(correctionReason="Checking")).status_code == 201
+    assert NegotiatedSalary.objects.count() == 2
+
+
+def test_identical_is_answered_only_to_the_one_who_forwarded_it(w, api, iv):
+    client = api(w.panel_user)
+    forward(client, iv, body())
+    assert_problem(forward(client, iv, body(correctionReason="Same again")), 409, "CONFLICT")
+
+
+def test_refused_attempts_leave_an_event_without_the_figure(w, api, iv):
+    client = api(w.panel_user)
+    forward(client, iv, body())
+    forward(client, iv, body(amount=AMOUNT + 1))
+    forward(client, iv, body(correctionReason="Same again"))
+    refused = Event.objects.filter(event_type="interviews.salary.refused").order_by("occurred_at")
+    assert [e.payload["reason"] for e in refused] == ["reason_required", "identical"]
+    dump = " ".join(str(e.payload) for e in refused)
+    assert str(AMOUNT) not in dump and str(AMOUNT + 1) not in dump and "zq81" not in dump
+
+
+def test_forwarding_is_rate_limited_per_user(w, api, iv):
+    url = f"{BASE}/interviews/{iv.pk}/negotiated-salary"
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        client = api(w.panel_user)
+        for i in range(10):
+            resp = client.post(url, body(amount=AMOUNT + i, correctionReason="x"), format="json")
+            assert resp.status_code in (201, 400, 409), resp.content
+        assert_problem(client.post(url, body(), format="json"), 429, "RATE_LIMITED")
+
+
+@pytest.mark.parametrize("state", ["cancelled", "postponed"])
+def test_an_interview_that_is_not_scheduled_or_completed_takes_no_salary(w, api, iv, state):
+    from apps.interviews.models import Interview
+
+    InterviewFactory(application=iv.application, round_no=2, starts_at=soon(6))
+    Interview.objects.filter(pk=iv.pk).update(state=state)
+    assert_problem(forward(api(w.panel_user), iv, body()), 409, "STATE_NOT_ALLOWED")
+
+
+def test_not_qualified_in_a_later_round_blocks_an_earlier_round_salary(w, api, iv):
+    later = InterviewFactory(application=iv.application, round_no=2, starts_at=soon(6))
+    InterviewDecisionFactory(
+        interview=later,
+        decision="not_qualified",
+        decided_by=w.panel_user,
+        panel_present=[w.panel_user],
+    )
+    assert_problem(forward(api(w.panel_user), iv, body()), 409, "STATE_NOT_ALLOWED")
+
+
+def test_qualified_in_the_last_round_allows_it_even_after_an_earlier_not_qualified(w, api):
+    app = ApplicationFactory(job_post=w.job, stage="interview")
+    one = InterviewFactory(application=app, round_no=1, starts_at=soon(5))
+    InterviewDecisionFactory(
+        interview=one,
+        decision="not_qualified",
+        decided_by=w.panel_user,
+        panel_present=[w.panel_user],
+    )
+    two = InterviewFactory(application=app, round_no=2, starts_at=soon(6))
+    InterviewDecisionFactory(
+        interview=two, decision="qualified", decided_by=w.panel_user, panel_present=[w.panel_user]
+    )
+    assert forward(api(w.panel_user), two, body()).status_code == 201

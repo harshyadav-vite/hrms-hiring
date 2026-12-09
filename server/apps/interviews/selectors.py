@@ -244,6 +244,17 @@ def _by_name(user) -> str:
     return (user.full_name or "").lower()
 
 
+def _superseded_by_a_later_no(application, interview) -> bool:
+    """Mirror of the salary rule: an earlier round's Qualified no longer counts once a later
+    round decided Not qualified (the last round's own decision always stands)."""
+    from apps.interviews.kernel import last_round_no, latest_decision
+
+    if interview.round_no == last_round_no(application.job_post):
+        return False
+    newest = latest_decision(application.pk)
+    return newest is not None and newest.decision == "not_qualified"
+
+
 def is_panel_member(ctx, job) -> bool:
     return ctx.user is not None and job.panel.filter(pk=ctx.user.pk).exists()
 
@@ -530,6 +541,7 @@ def packet_payload(ctx, application: Application, *, interview: Interview | None
         and focus_latest is not None
         and focus_latest.decision == "qualified"
         and ctx.user.pk in {u.pk for u in focus_latest.panel_present.all()}
+        and not _superseded_by_a_later_no(application, focus)
     )
     blocked = ""
     if DECIDE_KEY in keys and panel:

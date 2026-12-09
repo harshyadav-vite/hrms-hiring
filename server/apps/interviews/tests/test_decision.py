@@ -29,7 +29,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def iv(w):
     app = ApplicationFactory(job_post=w.job, stage="interview")
-    return InterviewFactory(application=app, starts_at=soon(5))
+    return InterviewFactory(application=app, starts_at=soon(5), attendance="present")
 
 
 def body(w, **over) -> dict:
@@ -293,3 +293,48 @@ def test_the_decision_is_not_in_any_public_status_payload(w, iv):
     InterviewDecisionFactory(interview=iv, note="private words")
     section = selectors.public_interviews_section(iv.application)
     assert "private words" not in str(section) and "decision" not in str(section).lower()
+
+
+# --- L4 attendance gate (H07) -----------------------------------------------------------------
+
+
+def test_an_unmarked_attendance_blocks_qualified_and_not_qualified(w, api, iv):
+    Interview.objects.filter(pk=iv.pk).update(attendance=None)
+    for choice in ("qualified", "not_qualified"):
+        resp = decide(api(w.panel_user), iv, body(w, decision=choice))
+        assert_problem(resp, 409, "ATTENDANCE_NOT_MARKED")
+    assert not InterviewDecision.objects.exists()
+
+
+def test_a_no_show_can_only_be_put_on_hold(w, api, iv):
+    Interview.objects.filter(pk=iv.pk).update(attendance="absent")
+    for choice in ("qualified", "not_qualified"):
+        resp = decide(api(w.panel_user), iv, body(w, decision=choice))
+        assert_problem(resp, 409, "CANDIDATE_ABSENT")
+    assert not InterviewDecision.objects.exists()
+    assert decide(api(w.panel_user), iv, body(w, decision="on_hold")).status_code == 201
+
+
+def test_a_no_show_cannot_pass_the_last_round_gate(w, api, iv):
+    """What U22 reads (``latest_decision`` in the last round) can never be Qualified for a no-show."""
+    from apps.interviews.kernel import last_round_no
+
+    Interview.objects.filter(pk=iv.pk).update(attendance="absent", round_no=last_round_no(w.job))
+    decide(api(w.panel_user), iv, body(w, decision="qualified"))
+    latest = latest_decision(iv.application_id, round_no=last_round_no(w.job))
+    assert latest is None or latest.decision != "qualified"
+
+
+# --- L5 only active panel members -------------------------------------------------------------
+
+
+def test_a_deactivated_panel_member_cannot_be_ticked_present(w, api, iv):
+    w.other_panelist.status = "inactive"
+    w.other_panelist.save(update_fields=["status"])
+    resp = decide(
+        api(w.panel_user),
+        iv,
+        body(w, panelPresentIds=[str(w.panel_user.pk), str(w.other_panelist.pk)]),
+    )
+    assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "panelPresentIds" in resp.json()["fieldErrors"]

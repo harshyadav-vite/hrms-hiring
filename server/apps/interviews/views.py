@@ -42,6 +42,7 @@ from core.errors import Forbidden
 from core.filters import apply_filters
 from core.pagination import paginate
 from core.permissions.drf import require_permission
+from core.ratelimit import throttle
 from core.views import CompanyAPIView
 
 
@@ -288,6 +289,8 @@ class DecisionView(CompanyAPIView):
 
 class NegotiatedSalaryForwardView(CompanyAPIView):
     permission_classes = [*CompanyAPIView.permission_classes, CanForward]
+    # A forwarder never sees the figure; a cap keeps the endpoint from being used to probe it.
+    throttle_classes = [throttle("salary-forward", "10/m")]
 
     def post(self, request, company, id):
         data = SalaryInputSerializer(data=request.data)

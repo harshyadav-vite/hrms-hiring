@@ -71,6 +71,10 @@ function DecisionFormInner({
   const record = useRecordDecision(company);
   const forward = useForwardSalary(company);
   const canSalary = packet.canForwardSalary;
+  // H07: only a candidate who was present can be Qualified or Not qualified; a no-show or an
+  // unmarked attendance leaves On hold (the server enforces the same).
+  const attendance = packet.interview?.attendance ?? null;
+  const present = attendance === "present";
   const salaryExists = packet.salaryForwarded !== null;
   const [formError, setFormError] = useState<string | null>(null);
   const headingId = useId();
@@ -180,6 +184,13 @@ function DecisionFormInner({
           {existing ? "Change the decision" : "Record the panel's decision"}
         </h2>
         {formError ? <Alert severity="error">{formError}</Alert> : null}
+        {!present ? (
+          <Alert severity="info" data-testid="attendance-gate">
+            {attendance === "absent"
+              ? "The candidate was marked absent, so only On hold can be recorded here."
+              : "Mark whether the candidate was present on the day sheet before choosing Qualified or Not qualified."}
+          </Alert>
+        ) : null}
         <Controller
           control={form.control}
           name="decision"
@@ -196,6 +207,7 @@ function DecisionFormInner({
                   <FormControlLabel
                     key={o.value}
                     value={o.value}
+                    disabled={!present && o.value !== "on_hold"}
                     control={
                       <Radio
                         slotProps={o.value === "qualified" ? { input: { ref: field.ref } } : {}}

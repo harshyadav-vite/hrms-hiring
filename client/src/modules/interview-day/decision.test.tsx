@@ -233,4 +233,23 @@ describe("decision history and the drawer tab", () => {
       ["salary", 120, "salary.view"],
     ]);
   });
+
+  it("leaves only On hold when the candidate was absent or not marked yet (H07)", () => {
+    const base = makePacket({ canDecide: true });
+    for (const attendance of ["absent", null] as const) {
+      const packet = {
+        ...base,
+        interview: base.interview ? { ...base.interview, attendance } : null,
+      };
+      const { unmount } = renderWithProviders(
+        <DecisionForm company="vdtc" packet={packet} />,
+        opts,
+      );
+      expect(screen.getByTestId("attendance-gate")).toBeVisible();
+      expect(screen.getByRole("radio", { name: "Qualified" })).toBeDisabled();
+      expect(screen.getByRole("radio", { name: "Not qualified" })).toBeDisabled();
+      expect(screen.getByRole("radio", { name: "On hold" })).toBeEnabled();
+      unmount();
+    }
+  });
 });

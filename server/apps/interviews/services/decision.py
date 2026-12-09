@@ -81,7 +81,7 @@ def _panel_present(job, ctx, ids) -> list[User]:
         message = "Tick at least one panel member who was present."
     users: list[User] = []
     if message is None:
-        panel = {str(u.pk): u for u in job.panel.all()}
+        panel = {str(u.pk): u for u in job.panel.filter(status="active")}
         if any(i not in panel for i in wanted):
             message = "Only members of this job's panel can be marked present."
         else:
@@ -128,6 +128,20 @@ def record_decision(
                 field_errors={"panelPresentIds": ["You are not on this job's panel."]},
             )
         value = clean_decision(decision)
+        # H07: a no-show is not scored into Qualified or Not qualified, and an interview whose
+        # attendance is not marked yet cannot be either. On hold stays open for the recruiter.
+        if value in ("qualified", "not_qualified"):
+            if interview.attendance is None:
+                raise StateNotAllowed(
+                    "Mark whether the candidate was present before recording this decision.",
+                    code="ATTENDANCE_NOT_MARKED",
+                )
+            if interview.attendance != "present":
+                raise StateNotAllowed(
+                    "The candidate was marked absent, so only On hold can be recorded. "
+                    "The recruiter decides what happens to a no-show.",
+                    code="CANDIDATE_ABSENT",
+                )
         points = clean_score(score, job.score_max)
         present = _panel_present(job, ctx, panel_present_ids)
         text = clean_note(note)
