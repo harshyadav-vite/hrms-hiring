@@ -59,6 +59,7 @@ class OfferPreview(BaseModel):
     inputs = models.JSONField(default=dict)
     inputs_hash = models.CharField(max_length=64)
     pdf = models.ForeignKey("core.Document", on_delete=models.RESTRICT, related_name="+")
+    used_at = models.DateTimeField(null=True, blank=True)  # set once a release or revise used it
 
 
 class OfferLetter(BaseModel):
@@ -93,6 +94,11 @@ class OfferLetter(BaseModel):
     responded_at = models.DateTimeField(null=True, blank=True)
     responded_ip = models.GenericIPAddressField(null=True, blank=True)  # pii: ip
     accepted_name = models.CharField(max_length=200, blank=True, default="")  # I06
+    # Why the letter was revised (kept on the new letter) or withdrawn (kept on the old one).
+    # Staff-only text: never in a public payload or an email.
+    revise_reason = models.TextField(blank=True, default="")
+    withdraw_reason = models.TextField(blank=True, default="")
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

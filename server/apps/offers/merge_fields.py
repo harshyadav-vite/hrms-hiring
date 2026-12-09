@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from core.formatting import fmt_date
+from core.formatting import fmt_date_long
 
 MERGE_FIELDS: tuple[str, ...] = (
     "candidate_name",
@@ -33,9 +33,9 @@ DESCRIPTIONS: dict[str, str] = {
     "location": "The place of work",
     "company_name": "The company's name",
     "company_address": "The company's address",
-    "joining_date": "The date of joining (DD-MM-YYYY)",
-    "accept_by": "The last date to accept (DD-MM-YYYY)",
-    "offer_date": "The date of the letter (DD-MM-YYYY)",
+    "joining_date": "The date of joining (30 Nov 2026)",
+    "accept_by": "The last date to accept (30 Nov 2026)",
+    "offer_date": "The date of the letter (30 Nov 2026)",
     "reference_no": "The letter's reference number",
     "signatory_name": "Who signs the letter",
     "signatory_title": "The signatory's title",
@@ -53,9 +53,9 @@ def sample_context(company, *, today: dt.date) -> dict[str, str]:
         "location": "Mumbai",
         "company_name": company.name,
         "company_address": (company.address or "Company address").replace("\n", ", "),
-        "joining_date": fmt_date(today + dt.timedelta(days=30)),
-        "accept_by": fmt_date(today + dt.timedelta(days=7)),
-        "offer_date": fmt_date(today),
+        "joining_date": fmt_date_long(today + dt.timedelta(days=30)),
+        "accept_by": fmt_date_long(today + dt.timedelta(days=7)),
+        "offer_date": fmt_date_long(today),
         "reference_no": f"{company.code}/HR/OL/SAMPLE/0000",
         "signatory_name": "Authorised Signatory",
         "signatory_title": "Partner",

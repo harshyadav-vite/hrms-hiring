@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, cpath } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
+import { saveResponse } from "@/shared/utils/download";
 import type { ListResponse } from "@/shared/hooks/useListQuery";
 
 // Offer letter templates API (U14), staff only. Lists follow AS-43: ["offer-templates", company, ...].
@@ -180,4 +181,219 @@ export function useSetJobOfferTemplate(company: string, jobId: string) {
       void qc.invalidateQueries({ queryKey: ["jobs", company] });
     },
   });
+}
+
+// --- Offer letters (U27) ----------------------------------------------------------------------
+// Staff: preview and release (offers.release), the letters of an application (offers.view), revise
+// and withdraw (offers.release). Candidate: the `offer` status section and its answers. There is no
+// salary anywhere in these types: pay is never in a letter, an email or a status page (I04).
+
+export type LetterState = "released" | "accepted" | "declined" | "withdrawn" | "superseded";
+
+export interface OfferLetterRow {
+  id: string;
+  referenceNo: string;
+  state: LetterState;
+  designation: string;
+  /** ISO dates. */
+  joiningDate: string;
+  acceptBy: string;
+  /** Accept-by passed and no answer (I05): a staff flag only. */
+  overdue: boolean;
+  releasedAt: string;
+  releasedByName: string;
+  documentId: string;
+  templateName: string;
+  templateVersion: number;
+  supersedesId: string | null;
+  reviseReason: string;
+  withdrawReason: string;
+  withdrawnAt: string | null;
+  respondedAt: string | null;
+  responseReason: string;
+  acceptedName: string;
+}
+
+export interface HiringRecordInfo {
+  available: boolean;
+  documentId?: string;
+  generatedAt?: string;
+}
+
+export interface OfferLetters {
+  letters: OfferLetterRow[];
+  canRelease: boolean;
+  /** `release` for a first letter, `revise` while one is out; null when nothing can be done. */
+  mode: "release" | "revise" | null;
+  release: { eligible: boolean; reason: string | null; code: string | null };
+  template: { name: string; version: number; isDraftSeed: boolean } | null;
+  /** Only for holders of hiring_record.view (HR admin). */
+  hiringRecord: HiringRecordInfo | null;
+}
+
+export interface LetterInput {
+  designation: string;
+  /** ISO dates. */
+  joiningDate: string;
+  acceptBy: string;
+  senderId: string | null;
+}
+
+export interface LetterPreview {
+  previewId: string;
+  documentId: string;
+  fileName: string;
+  templateName: string;
+  templateVersion: number;
+  offerDate: string;
+  /** `OPENINGS_EXCEEDED` (I08) and `DRAFT_TEMPLATE`. */
+  warnings: string[];
+}
+
+export const letterKeys = {
+  // AS-43: the domain is the first endpoint path segment, so every application mutation refreshes it.
+  all: (company: string) => ["applications", company, "offer-letters"] as const,
+  application: (company: string, applicationId: string) =>
+    ["applications", company, "offer-letters", applicationId] as const,
+};
+
+export function useOfferLetters(company: string, applicationId: string, enabled = true) {
+  return useQuery({
+    queryKey: letterKeys.application(company, applicationId),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<OfferLetters>(
+          cpath(company, `/applications/${applicationId}/offer-letters`),
+          {
+            signal,
+          },
+        )
+      ).data,
+  });
+}
+
+function useRefreshOffers(company: string) {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: letterKeys.all(company) }),
+      qc.invalidateQueries({ queryKey: ["applications", company] }),
+      qc.invalidateQueries({ queryKey: ["messages", company] }),
+      qc.invalidateQueries({ queryKey: ["documents", company] }),
+    ]);
+}
+
+export function usePreviewLetter(company: string, applicationId: string) {
+  return useIdempotentMutation<LetterInput, LetterPreview>({
+    mutationFn: async (input, ctx) =>
+      (
+        await api.post<LetterPreview>(
+          cpath(company, `/applications/${applicationId}/offer-letter/preview`),
+          input,
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+  });
+}
+
+export interface ReleaseResult {
+  letter: OfferLetterRow;
+  warnings: string[];
+}
+
+export function useReleaseLetter(company: string, applicationId: string) {
+  const refresh = useRefreshOffers(company);
+  return useIdempotentMutation<{ previewId: string }, ReleaseResult>({
+    mutationFn: async (body, ctx) =>
+      (
+        await api.post<ReleaseResult>(
+          cpath(company, `/applications/${applicationId}/offer-letter/release`),
+          body,
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+    onSettled: refresh,
+  });
+}
+
+export function useReviseLetter(company: string) {
+  const refresh = useRefreshOffers(company);
+  return useIdempotentMutation<
+    { letterId: string; previewId: string; reason: string },
+    ReleaseResult
+  >({
+    mutationFn: async ({ letterId, ...body }, ctx) =>
+      (
+        await api.post<ReleaseResult>(cpath(company, `/offer-letters/${letterId}/revise`), body, {
+          idempotencyKey: ctx.idempotencyKey,
+        })
+      ).data,
+    onSettled: refresh,
+  });
+}
+
+export function useWithdrawLetter(company: string) {
+  const refresh = useRefreshOffers(company);
+  return useIdempotentMutation<{ letterId: string; reason: string }, { letter: OfferLetterRow }>({
+    mutationFn: async ({ letterId, reason }, ctx) =>
+      (
+        await api.post<{ letter: OfferLetterRow }>(
+          cpath(company, `/offer-letters/${letterId}/withdraw`),
+          { reason },
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+    onSettled: refresh,
+  });
+}
+
+/** The hiring record PDF (HR admin): the server logs every read. */
+export function hiringRecordPath(company: string, applicationId: string): string {
+  return cpath(company, `/applications/${applicationId}/hiring-record.pdf`);
+}
+
+// --- The candidate's side (status link + trusted device; no sign-in) --------------------------
+
+export interface OfferSection {
+  state: LetterState;
+  referenceNo: string;
+  designation: string;
+  joiningDate: string;
+  acceptBy: string;
+  /** Always false for the candidate (I05). */
+  overdue: boolean;
+  /** Relative to the status API of the token; null once the letter was withdrawn. */
+  documentPath: string | null;
+  canRespond: boolean;
+}
+
+const PUBLIC = { skipAuthRefresh: true, silentAuthFailure: true } as const;
+
+function publicOffer(token: string, path = ""): string {
+  return `/public/applications/${encodeURIComponent(token)}/offer${path}`;
+}
+
+export function publicOfferPdfPath(token: string): string {
+  return publicOffer(token, "/pdf");
+}
+
+export async function acceptOffer(
+  token: string,
+  body: { accept: boolean; fullName: string },
+): Promise<OfferSection> {
+  return (await api.post<OfferSection>(publicOffer(token, "/accept"), body, PUBLIC)).data;
+}
+
+export async function declineOffer(token: string, reason: string): Promise<OfferSection> {
+  return (await api.post<OfferSection>(publicOffer(token, "/decline"), { reason }, PUBLIC)).data;
+}
+
+/** The letter as an attachment (the server logs the download). */
+export async function downloadOfferLetter(token: string): Promise<void> {
+  const res = await api.get<Blob>(`${publicOffer(token, "/pdf")}?download=1`, {
+    responseType: "blob",
+    ...PUBLIC,
+  });
+  saveResponse(res, "offer-letter.pdf");
 }

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 import pytest
+import time_machine
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 
@@ -446,7 +448,10 @@ def test_preview_is_refused_when_the_template_no_longer_passes(api, company, hr_
 
 def test_preview_is_rate_limited(api, company, hr_admin, fake_pdf):
     template = make_template(company)
-    codes = [api(hr_admin).post(f"{BASE}/{template.pk}/preview").status_code for _ in range(12)]
+    # fixed one-minute windows: keep every call inside one (a past moment, tokens issued inside it)
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        client = api(hr_admin)
+        codes = [client.post(f"{BASE}/{template.pk}/preview").status_code for _ in range(12)]
     assert codes.count(201) == services.PREVIEWS_PER_MINUTE and codes[-1] == 429
 
 

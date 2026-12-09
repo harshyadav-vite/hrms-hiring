@@ -388,16 +388,21 @@ def test_real_timeout_stops_libreoffice():
         docx_to_pdf(h.make_docx(["slow"]), timeout=1)
     assert leftover_dirs() == before
     if sys.platform == "win32":
+        # Only the soffice processes of THIS test's own temp directories count: other worktrees
+        # convert in parallel on this machine, and their processes are none of this test's business.
+        own = {Path(p).name for p in _CREATED}
+        assert own, "the test created no temp directory"
         out = subprocess.run(
             [
                 "powershell",
                 "-NoProfile",
                 "-Command",
-                "(Get-CimInstance Win32_Process -Filter \"Name like 'soffice%'\" | "
-                "Where-Object { $_.CommandLine -like '*hrms-pdf-*' } | Measure-Object).Count",
+                "Get-CimInstance Win32_Process -Filter \"Name like 'soffice%'\" | "
+                "ForEach-Object { $_.CommandLine }",
             ],
             capture_output=True,
             text=True,
             check=False,
-        ).stdout.strip()
-        assert out == "0"
+        ).stdout
+        mine = [line for line in out.splitlines() if any(name in line for name in own)]
+        assert mine == []
