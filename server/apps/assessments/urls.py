@@ -19,6 +19,16 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         views.JobAssessmentFileView.as_view(),
         name="assessments:assessment-file",
     ),
+    path(
+        "applications/<uuid:id>/assessment-result",
+        views.ApplicationAssessmentResultView.as_view(),
+        name="assessments:application-result",
+    ),
+    path(
+        "interview-batches/<uuid:id>/assessment-results",
+        views.BatchAssessmentResultsView.as_view(),
+        name="assessments:batch-results",
+    ),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/
 public_urlpatterns: list = []  # mounted at /api/v1/public/
