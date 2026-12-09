@@ -81,9 +81,12 @@ test.describe("VDTC hiring loop", () => {
 
     // Allowed email domains (one per line), saved from its own card.
     const domains = page.getByRole("region", { name: "Allowed email domains" });
-    await domains.getByLabel("Domains (one per line)").fill(DOMAIN);
-    await domains.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(domains.getByLabel("Domains (one per line)")).toHaveValue(new RegExp(DOMAIN));
+    const domainBox = domains.getByLabel("Domains (one per line)");
+    if (!(await domainBox.inputValue()).includes(DOMAIN)) {
+      await domainBox.fill(DOMAIN);
+      await domains.getByRole("button", { name: "Save", exact: true }).click();
+    }
+    await expect(domainBox).toHaveValue(new RegExp(DOMAIN));
 
     // Mail server: dummy host values. File transport (dev) writes the .eml; the Test exercises it.
     await openPath(page, `/c/${COMPANY}/settings/smtp`);

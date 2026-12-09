@@ -19,6 +19,19 @@ const EXPECTED_CONSOLE: ReadonlyArray<{ readonly status: number; readonly path: 
   { status: 415, path: /\/api\/v1\/auth\/refresh(\?|$)/, bug: "BUG-U33-01", why: "refresh without JSON content type" },
 ];
 
+/**
+ * Network noise that is not the app: a browser extension or proxy calling a host that does not resolve
+ * here, and requests aborted when the browser closes at the end of a test. Ignored, not hidden: only the
+ * app's own origins (localhost / 127.0.0.1) count as app errors.
+ */
+function isEnvironmentNoise(message: ConsoleMessage): boolean {
+  const text = message.text();
+  const url = message.location().url;
+  if (/ERR_NETWORK_IO_SUSPENDED/.test(text)) return true;
+  if (/ERR_NAME_NOT_RESOLVED/.test(text) && !/localhost|127\.0\.0\.1/.test(text)) return true;
+  return false;
+}
+
 function allowedRule(message: ConsoleMessage, responses: ReadonlyMap<string, number>) {
   const url = message.location().url;
   const status = Number(/status of (\d{3})/.exec(message.text())?.[1] ?? responses.get(url) ?? 0);
@@ -37,6 +50,7 @@ export const test = base.extend<{ page: Page }>({
     });
     page.on("console", (message) => {
       if (message.type() !== "error") return;
+      if (isEnvironmentNoise(message)) return;
       const rule = allowedRule(message, statuses);
       if (!rule) problems.push(`console: ${message.text()} (${message.location().url || "no url"})`);
       else if (rule.bug) known.add(`${rule.bug}: ${rule.why}`);
