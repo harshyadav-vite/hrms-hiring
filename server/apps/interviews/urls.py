@@ -39,6 +39,41 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         views.ScheduleView.as_view(),
         name="interviews:application-interviews",
     ),
+    path(
+        "interview-batches/<uuid:id>",
+        views.BatchDetailView.as_view(),
+        name="interviews:batch",
+    ),
+    path(
+        "interviews/<uuid:id>/attendance",
+        views.AttendanceView.as_view(),
+        name="interviews:interview-attendance",
+    ),
+    path(
+        "interviews/<uuid:id>/packet",
+        views.InterviewPacketView.as_view(),
+        name="interviews:interview-packet",
+    ),
+    path(
+        "interviews/<uuid:id>/decision",
+        views.DecisionView.as_view(),
+        name="interviews:interview-decision",
+    ),
+    path(
+        "interviews/<uuid:id>/negotiated-salary",
+        views.NegotiatedSalaryForwardView.as_view(),
+        name="interviews:interview-negotiated-salary",
+    ),
+    path(
+        "applications/<uuid:id>/packet",
+        views.ApplicationPacketView.as_view(),
+        name="interviews:application-packet",
+    ),
+    path(
+        "applications/<uuid:id>/negotiated-salary",
+        views.NegotiatedSalaryView.as_view(),
+        name="interviews:application-negotiated-salary",
+    ),
 ]
 global_urlpatterns: list = []  # mounted at /api/v1/
 public_urlpatterns: list = [  # mounted at /api/v1/public/

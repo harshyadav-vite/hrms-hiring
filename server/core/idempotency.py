@@ -24,6 +24,7 @@ from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.utils import timezone
 
+from core import crypto
 from core.errors import Conflict, ValidationFailed
 from core.models import IdempotencyRecord
 
@@ -51,7 +52,8 @@ def _digest(data: bytes) -> str:
 
 
 def request_fingerprint(request) -> str:
-    """Stable hash of method, path, query and body (parsed: key order, boundaries do not matter)."""
+    """Stable keyed hash (HMAC-SHA256) of method, path, query and body (parsed: key order and
+    multipart boundaries do not matter)."""
     parts: dict = {
         "m": request.method,
         "p": request.path,
@@ -69,7 +71,9 @@ def request_fingerprint(request) -> str:
         files.append([name, uploaded.name, uploaded.size, _digest(content)])
     parts["files"] = files
     canonical = json.dumps(parts, sort_keys=True, default=str, separators=(",", ":"))
-    return _digest(canonical.encode())
+    # Keyed: the stored hash must not let a database reader test guesses of the body (a salary
+    # amount, for one) against a plain SHA-256. Replays behave the same: same request, same hash.
+    return crypto.keyed_hash(canonical, purpose="idempotency")
 
 
 def _same_request(record: IdempotencyRecord, request, fingerprint: str) -> bool:

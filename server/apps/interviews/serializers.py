@@ -97,3 +97,40 @@ class ResponseInputSerializer(serializers.Serializer):
 
 class DeclineInputSerializer(serializers.Serializer):
     reason = _Text()
+
+
+class AttendanceInputSerializer(serializers.Serializer):
+    attendance = serializers.ChoiceField(choices=("present", "absent"))
+
+
+class _Loose(serializers.Field):
+    """Takes any JSON scalar as sent; the service gives the friendly, coded error."""
+
+    default_error_messages = {"invalid": "Enter a single value."}
+
+    def to_internal_value(self, data):
+        if isinstance(data, (dict, list)):
+            self.fail("invalid")
+        return data
+
+    def to_representation(self, value):  # pragma: no cover - input only
+        return value
+
+
+class DecisionInputSerializer(serializers.Serializer):
+    decision = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=20
+    )
+    score = _Loose(required=False, allow_null=True)
+    panel_present_ids = serializers.ListField(
+        child=serializers.CharField(max_length=64), required=False, max_length=50
+    )
+    note = _Text(required=False, allow_null=True, max_length=2000)
+    change_reason = _Text(required=False, allow_null=True, max_length=500)
+
+
+class SalaryInputSerializer(serializers.Serializer):
+    amount = _Loose(required=False, allow_null=True)
+    basis = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=20)
+    note = _Text(required=False, allow_null=True, max_length=500)
+    correction_reason = _Text(required=False, allow_null=True, max_length=500)

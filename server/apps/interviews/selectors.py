@@ -9,16 +9,22 @@ never reachable (404).
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from apps.applications.models import Application
+from apps.applications.models import Answer, Application
 from apps.applications.scoping import get_application_for, visible_applications
 from apps.interviews.emails import round_name
-from apps.interviews.models import Interview
+from apps.interviews.models import (
+    Interview,
+    InterviewBatch,
+    InterviewDecision,
+    NegotiatedSalary,
+)
 from core.errors import NotFound
 from core.filters import (
     DateRangeFilter,
@@ -29,13 +35,21 @@ from core.filters import (
 
 VIEW_KEY = "interviews.view"
 MANAGE_KEY = "interviews.manage"
+ATTENDANCE_KEY = "interviews.attendance"
+PACKET_KEY = "interviews.packet.view"
+DECIDE_KEY = "interviews.decide"
+FORWARD_KEY = "salary.forward"
+SALARY_VIEW_KEY = "salary.view"
 STATES = ("scheduled", "postponed", "cancelled", "completed")
 RESPONSES = ("awaiting", "confirmed", "declined")
 MODES = ("in_person", "virtual")
 
 
-def _iso(value: dt.datetime | None) -> str | None:
+def iso(value: dt.datetime | None) -> str | None:
     return value.astimezone(dt.UTC).isoformat().replace("+00:00", "Z") if value else None
+
+
+_iso = iso
 
 
 def interviews_for_application(application_id) -> QuerySet[Interview]:
@@ -121,6 +135,7 @@ def row_payload(interview: Interview) -> dict:
         "meeting_url": interview.meeting_url,
         "candidate_note": interview.candidate_note,
         "state": interview.state,
+        "attendance": interview.attendance,
         "response": interview.candidate_response,
         "response_reason": interview.response_reason,
         "responded_at": _iso(interview.responded_at),
@@ -211,3 +226,372 @@ def parse_id(raw) -> UUID | None:
         return UUID(str(raw))
     except (ValueError, TypeError):
         return None
+
+
+# --- interview day: the batch list, decisions and the packet (U25) ----------------------------
+
+
+def _number(value: Decimal | None) -> float | None:
+    """Scores and marks go on the wire as JSON numbers with at most one decimal (H10)."""
+    return None if value is None else float(value)
+
+
+def _person(user) -> dict | None:
+    return {"id": str(user.pk), "name": user.full_name} if user is not None else None
+
+
+def _by_name(user) -> str:
+    return (user.full_name or "").lower()
+
+
+def _superseded_by_a_later_no(application, interview) -> bool:
+    """Mirror of the salary rule: an earlier round's Qualified no longer counts once a later
+    round decided Not qualified (the last round's own decision always stands)."""
+    from apps.interviews.kernel import last_round_no, latest_decision
+
+    if interview.round_no == last_round_no(application.job_post):
+        return False
+    newest = latest_decision(application.pk)
+    return newest is not None and newest.decision == "not_qualified"
+
+
+def is_panel_member(ctx, job) -> bool:
+    return ctx.user is not None and job.panel.filter(pk=ctx.user.pk).exists()
+
+
+def documents_requested(application_id) -> bool:
+    """H11: once documents were requested (any state but cancelled) decisions are locked."""
+    from apps.documents.models import DocumentRequest
+
+    return (
+        DocumentRequest.objects.filter(application_id=application_id)
+        .exclude(state="cancelled")
+        .exists()
+    )
+
+
+def batch_payload(ctx, batch_id) -> dict:
+    """One interview day (CONTRACTS 12.10): the batch and its slots in time order, with candidate
+    name, number, the candidate's reply and the attendance. No contact details, no salary."""
+    from apps.jobs.scoping import get_job_for, job_permissions
+
+    parsed = parse_id(batch_id)
+    batch = (
+        InterviewBatch.objects.filter(pk=parsed, job_post__company_id=ctx.company.pk)
+        .select_related("job_post")
+        .first()
+        if parsed
+        else None
+    )
+    if batch is None:
+        raise NotFound("We could not find that interview day.")
+    job = get_job_for(ctx, batch.job_post_id, need=VIEW_KEY)
+    keys = job_permissions(ctx, job)
+    rows = list(
+        with_related(visible_interviews(ctx).filter(batch=batch))
+        .exclude(state="cancelled")
+        .order_by("starts_at", "id")
+    )
+    decided: dict = {}
+    if PACKET_KEY in keys:
+        for row in InterviewDecision.objects.filter(
+            interview_id__in=[r.pk for r in rows], superseded_by__isnull=True
+        ):
+            decided[row.interview_id] = row.decision
+    slots = [
+        {
+            "interview_id": str(i.pk),
+            "application_id": str(i.application_id),
+            "number": i.application.number,
+            "candidate_name": i.application.candidate.full_name,
+            "starts_at": _iso(i.starts_at),
+            "duration_minutes": i.duration_minutes,
+            "state": i.state,
+            "response": i.candidate_response,
+            "attendance": i.attendance,
+            "decision": decided.get(i.pk),
+            "is_open": i.application.is_open,
+            "updated_at": _iso(i.updated_at),
+        }
+        for i in rows
+    ]
+    counts = {
+        "total": len(slots),
+        "present": sum(1 for s in slots if s["attendance"] == "present"),
+        "absent": sum(1 for s in slots if s["attendance"] == "absent"),
+        "unmarked": sum(1 for s in slots if s["attendance"] is None),
+    }
+    return {
+        "id": str(batch.pk),
+        "job_id": str(job.pk),
+        "job_title": job.title,
+        "round_no": batch.round_no,
+        "round_name": round_name(job, batch.round_no),
+        "date": batch.date.isoformat(),
+        "mode": batch.mode,
+        "venue": batch.venue,
+        "meeting_url": batch.meeting_url,
+        "can": {
+            "attendance": ATTENDANCE_KEY in keys,
+            "packet": PACKET_KEY in keys,
+            "scores": "assessments.score" in keys,
+        },
+        "counts": counts,
+        "slots": slots,
+    }
+
+
+def decision_payload(row: InterviewDecision, job, *, latest_ids: set) -> dict:
+    return {
+        "id": str(row.pk),
+        "interview_id": str(row.interview_id),
+        "round_no": row.round_no,
+        "round_name": round_name(job, row.round_no),
+        "decision": row.decision,
+        "score": _number(row.score),
+        "panel_present": [_person(u) for u in sorted(row.panel_present.all(), key=_by_name)],
+        "note": row.note or "",
+        "decided_by": _person(row.decided_by),
+        "decided_at": _iso(row.created_at),
+        "change_reason": row.change_reason,
+        "supersedes_id": str(row.supersedes_id) if row.supersedes_id else None,
+        "is_latest": row.pk in latest_ids,
+    }
+
+
+def decision_history(application) -> list[dict]:
+    """Every decision of the application, oldest first, with ``isLatest`` marking the entries that
+    count (one per interview). Team-only: notes are included, nothing here reaches a candidate."""
+    rows = list(
+        InterviewDecision.objects.filter(interview__application_id=application.pk)
+        .select_related("decided_by")
+        .prefetch_related("panel_present")
+        .order_by("created_at", "id")
+    )
+    superseded = {r.supersedes_id for r in rows if r.supersedes_id}
+    latest = {r.pk for r in rows if r.pk not in superseded}
+    job = application.job_post
+    return [decision_payload(r, job, latest_ids=latest) for r in rows]
+
+
+def salary_forwarded_summary(application_id) -> dict | None:
+    """What the panel and recruiter may know: that a salary was forwarded, when and by whom.
+    Never the amount, the basis or the note."""
+    row = (
+        NegotiatedSalary.objects.filter(application_id=application_id, superseded_by__isnull=True)
+        .select_related("forwarded_by")
+        .first()
+    )
+    if row is None:
+        return None
+    return {"forwarded_at": _iso(row.created_at), "forwarded_by": row.forwarded_by.full_name}
+
+
+def _latest_test_score(application: Application) -> dict | None:
+    """The newest test result (U26 writes them) with the test set's maximum and pass marks. Read
+    through the model only; the answer key and paper files are not touched."""
+    from apps.assessments.models import AssessmentResult
+
+    row = (
+        AssessmentResult.objects.filter(application_id=application.pk, superseded_by__isnull=True)
+        .select_related("assessment", "entered_by")
+        .order_by("-assessment__version_no", "-created_at", "-id")
+        .first()
+    )
+    if row is None:
+        return None
+    passed = None
+    if row.attended and row.marks is not None and row.assessment.pass_marks is not None:
+        passed = row.marks >= row.assessment.pass_marks
+    return {
+        "attended": row.attended,
+        "marks": _number(row.marks),
+        "max_marks": _number(row.assessment.max_marks),
+        "pass_marks": _number(row.assessment.pass_marks),
+        "passed": passed,
+        "set_label": row.set_label,
+        "remark": row.remark,
+        "entered_by": row.entered_by.full_name,
+        "entered_at": _iso(row.created_at),
+    }
+
+
+def _experience_summary(application: Application) -> tuple[dict | None, str]:
+    """Total experience and the current employer, read from the first ``experience`` question of
+    the submitted form (none: nulls). Overlapping jobs are counted once."""
+    schema = application.form_version.schema or {}
+    qid = next(
+        (
+            q["id"]
+            for section in schema.get("sections", [])
+            for q in section.get("items", [])
+            if q.get("type") == "experience"
+        ),
+        None,
+    )
+    if qid is None:
+        return None, ""
+    row = (
+        Answer.objects.filter(application=application, question_id=qid, sensitive=False)
+        .values_list("value", flat=True)
+        .first()
+    )
+    if not isinstance(row, list) or not row:
+        return None, ""
+    spans: list[tuple[dt.date, dt.date]] = []
+    today = timezone.localdate()
+    employer = ""
+    latest_end = None
+    for item in row:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start = dt.date.fromisoformat(str(item.get("from")))
+            end = today if item.get("current") else dt.date.fromisoformat(str(item.get("to")))
+        except (TypeError, ValueError):
+            continue
+        if end < start:
+            continue
+        spans.append((start, end))
+        if latest_end is None or end >= latest_end:
+            latest_end = end
+            employer = " ".join(str(item.get("company") or "").split())[:200]
+    if not spans:
+        return None, employer
+    spans.sort()
+    days, cur_start, cur_end = 0, spans[0][0], spans[0][1]
+    for start, end in spans[1:]:
+        if start <= cur_end:
+            cur_end = max(cur_end, end)
+        else:
+            days += (cur_end - cur_start).days
+            cur_start, cur_end = start, end
+    days += (cur_end - cur_start).days
+    months = days // 30
+    return {"years": months // 12, "months": months % 12}, employer
+
+
+def _resume(application: Application) -> dict | None:
+    row = (
+        Answer.objects.filter(application=application, question_id="qresume", sensitive=False)
+        .values_list("value", flat=True)
+        .first()
+    )
+    if isinstance(row, list) and row and isinstance(row[0], dict) and row[0].get("documentId"):
+        return {
+            "document_id": str(row[0]["documentId"]),
+            "filename": row[0].get("filename", ""),
+            "size_bytes": row[0].get("sizeBytes"),
+        }
+    return None
+
+
+def _packet_interview(application: Application, interview: Interview | None) -> Interview | None:
+    if interview is not None:
+        return interview
+    return (
+        interviews_for_application(application.pk)
+        .exclude(state="cancelled")
+        .order_by("-round_no", "-created_at")
+        .first()
+    )
+
+
+def packet_payload(ctx, application: Application, *, interview: Interview | None = None) -> dict:
+    """The interview packet (H13, CONTRACTS 5.3): summary, test score, answers by section, resume
+    id, decision history and what the viewer may do next.
+
+    Contact is masked unless the viewer holds ``applications.contact.view`` on the job;
+    compensation answers are never in the payload (ids only; the audited unmask call reads them);
+    the negotiated salary is represented by "forwarded on / by" only; nothing of the test set's
+    answer key is read.
+    """
+    from apps.applications.selectors import Viewer, answers_payload, contact_for
+    from apps.jobs.scoping import job_permissions
+
+    application = Application.objects.select_related(
+        "job_post", "candidate", "form_version", "company"
+    ).get(pk=application.pk)
+    job = application.job_post
+    viewer = Viewer(ctx)
+    keys = job_permissions(ctx, job)
+    focus = _packet_interview(application, interview)
+    experience, employer = _experience_summary(application)
+    answers = answers_payload(application, viewer)
+    history = decision_history(application)
+    locked = documents_requested(application.pk)
+    panel = is_panel_member(ctx, job)
+
+    focus_latest = (
+        InterviewDecision.objects.filter(interview=focus, superseded_by__isnull=True)
+        .prefetch_related("panel_present")
+        .first()
+        if focus is not None
+        else None
+    )
+    interview_open = focus is not None and focus.state in ("scheduled", "completed")
+    can_decide = (
+        DECIDE_KEY in keys and panel and interview_open and application.is_open and not locked
+    )
+    can_forward = bool(
+        FORWARD_KEY in keys
+        and panel
+        and interview_open
+        and application.is_open
+        and focus_latest is not None
+        and focus_latest.decision == "qualified"
+        and ctx.user.pk in {u.pk for u in focus_latest.panel_present.all()}
+        and not _superseded_by_a_later_no(application, focus)
+    )
+    blocked = ""
+    if DECIDE_KEY in keys and panel:
+        if locked:
+            blocked = (
+                "Documents have been requested, so decisions are locked. "
+                "The HR admin must cancel the request to change this decision."
+            )
+        elif not application.is_open:
+            blocked = "This application is closed."
+        elif not interview_open:
+            blocked = "This interview is not scheduled, so no decision can be recorded."
+    return {
+        "application_id": str(application.pk),
+        "job_id": str(job.pk),
+        "summary": {
+            "number": application.number,
+            "candidate_name": application.candidate.full_name,
+            **contact_for(application, viewer),
+            "job_title": job.title,
+            "experience": experience,
+            "current_employer": employer,
+            "stage": application.stage,
+            "stage_label": viewer.stage_label(application.stage),
+            "is_open": application.is_open,
+        },
+        "interview": None
+        if focus is None
+        else {
+            "id": str(focus.pk),
+            "round_no": focus.round_no,
+            "round_name": round_name(job, focus.round_no),
+            "starts_at": _iso(focus.starts_at),
+            "duration_minutes": focus.duration_minutes,
+            "mode": focus.mode,
+            "venue": focus.venue,
+            "state": focus.state,
+            "attendance": focus.attendance,
+            "batch_id": str(focus.batch_id) if focus.batch_id else None,
+        },
+        "test_score": _latest_test_score(application),
+        "form": answers,
+        "resume": _resume(application),
+        "decisions": history,
+        "score_max": _number(job.score_max),
+        "panel": [_person(u) for u in sorted(job.panel.filter(status="active"), key=_by_name)],
+        "salary_forwarded": salary_forwarded_summary(application.pk),
+        "can_decide": can_decide,
+        "can_forward_salary": can_forward,
+        "decide_blocked_reason": blocked,
+        "can_attend": ATTENDANCE_KEY in keys and focus is not None and focus.state == "scheduled",
+        "can": {"print": "applications.print" in keys, "salary_view": SALARY_VIEW_KEY in keys},
+    }
