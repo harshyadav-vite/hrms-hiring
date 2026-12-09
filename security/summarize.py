@@ -142,10 +142,10 @@ def gitleaks_entry() -> dict:
         "gitleaks", version_of([str(TOOLS / "gitleaks" / "gitleaks.exe"), "version"]),
         "gitleaks detect --source . --redact --report-format json --config .gitleaks.toml",
         "gitleaks.json", 0, 0, 0, findings,
-        f"{findings} generic-api-key hits, all test-file literals (idempotency keys, test passwords/tokens): "
-        "false positives. Not allowlisted: needs orchestrator sign-off on path allowlist.",
-        notes="Secret values redacted; no-git rescan of the reports found no leaks. Result fail until the allowlist decision is made (triage.md, gitleaks).",
-        result="fail",
+        "0 findings with the approved test-path allowlist. The 22 earlier hits were test-file literals (false positives); "
+        "see triage.md, gitleaks section, for the allowlist and orchestrator sign-off.",
+        "Secret values redacted; no-git rescan of the reports found no leaks.",
+        result="pass" if findings == 0 else "fail",
     )
 
 

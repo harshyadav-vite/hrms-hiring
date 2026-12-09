@@ -57,22 +57,24 @@ security/zap/fetch_token.py per run. The token lives only in the process environ
 | X-Content-Type-Options missing x3 (10021) | same paths and `/src/main.tsx`, `/@vite/client` | n_a-dev. Prod: `nosniff` in docker/nginx-security-headers.conf. |
 | Modern Web Application (10109) x3, Suspicious comments (10027) on `/@vite/client` | Vite dev client | Informational: Vite's own client code, not app code. false-positive. |
 
-### API (zap-api.json): High 1, Medium 179, Low 317, Informational 1692
-Authenticated active scan of `/api/v1/` (296 API URLs in the ZAP site tree from the OpenAPI import and spider), then an unauthenticated pass over `/api/v1/public/` (41 URLs). The public pass runs without the token.
+### API (zap-api.json, fresh ZAP session, end-to-end re-run): High 1, Medium 179, Low 316, Informational 1644
+Authenticated active scan of `/api/v1/` (OpenAPI import of the dev schema with a servers entry, then the spider; 278 distinct alert URLs, 28 of them public), then an unauthenticated pass over `/api/v1/public/`. The public pass runs without the token.
 
 | Alert | Count | Decision |
 |---|---|---|
 | Spring4Shell (40045), High, confidence Medium, POST `/api/v1/public/companies/slug` with payload `class.module.classLoader.DefaultAssertionStatus=nonsense` | 1 | false-positive. The application is Django, not Spring. The evidence is a plain `HTTP/1.1 400 Bad Request` for an unparsed body; no Java class loading is possible here. |
 | CSP header not set (10038) on JSON API responses | 177 | n_a-dev. Prod: `location /api/` in docker/nginx.conf:78-97 includes the security-headers snippet (CSP there at docker/nginx-security-headers.conf:11). |
 | HTTP Only Site (plain http) | 2 | n_a-dev (B07: HSTS and Secure cookies only in prod settings). Prod: TLS plus `Strict-Transport-Security` (docker/nginx-security-headers.conf:3). |
-| Server header leaks version | 317 | n_a-dev. Prod: `server_tokens off;` at docker/nginx.conf:5 hides the version. The dev server is Django runserver. |
-| User Agent Fuzzer | 1692 | Informational: ZAP's own fuzzing responses, no finding. |
+| Server header leaks version | 316 | n_a-dev. Prod: `server_tokens off;` at docker/nginx.conf:5 hides the version. The dev server is Django runserver. |
+| User Agent Fuzzer | 1644 | Informational: ZAP's own fuzzing responses, no finding. |
 
-Authenticated pass: High 0, Medium 140, Low 279 (the rest are the public pass). No authorization, injection, or data-exposure alert was raised.
+Authenticated pass: High 0, Medium 140, Low 278 (the rest are the public pass). No authorization, injection, or data-exposure alert was raised.
 
 Coverage gaps (honest limits):
-- The `/api/v1/dev/` endpoints (dev only) were not in the ZAP site tree; the OpenAPI import does not cover them.
-- The first OpenAPI import attempts failed (the dev schema has no `servers` entry, so ZAP's importer rejected it). The site tree already held the 296 API URLs from earlier attempts. The script now adds a servers entry to a copy before importing (security/zap/zap_run.py), but the final API pass was not re-run end to end after that fix.
-- ZAP active scan is limited to what the spider and schema found; this is not a full penetration test.
+- The `/api/v1/dev/` endpoints (dev only) produced no alerts and are not in the OpenAPI schema; not covered.
+- The OpenAPI import now succeeds: the script adds a servers entry to a copy of the dev schema before importing
+  (security/zap/zap_run.py). ZAP's importFile returns a list of error messages, so the empty list printed by the script
+  means success, not zero URLs. The earlier run (before the fix) had imported nothing; that run is superseded.
+- ZAP active scan is limited to what the schema and spider reach; this is not a full penetration test.
 
 Result: no true positives from ZAP. No BUG ids raised by the ZAP run.
