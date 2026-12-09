@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from apps.printing import services
 from core.formatting import fmt_date
+from core.ratelimit import throttle
 from core.views import CompanyAPIView
 
 
@@ -37,6 +38,9 @@ class BatchPrintSheetsView(_PanelCapable):
 
 
 class BatchResumesPdfView(_PanelCapable):
+    # a merge is heavy: a few a minute per user is plenty for a hiring day
+    throttle_classes = [throttle("resumes-pdf", "6/m")]
+
     def get(self, request, company, id):
         pdf, counts, batch = services.merged_resumes(request.ctx, id, request=request)
         response = HttpResponse(pdf, content_type="application/pdf")
@@ -48,4 +52,6 @@ class BatchResumesPdfView(_PanelCapable):
         response["Content-Length"] = str(len(pdf))
         response["X-Resumes-Merged"] = str(counts["merged"])
         response["X-Resumes-Skipped"] = str(counts["skipped"])
+        # application numbers of the skipped candidates (not personal data)
+        response["X-Resumes-Skipped-Numbers"] = ",".join(counts["skipped_numbers"])
         return response

@@ -229,6 +229,37 @@ describe("day buttons and the drawer action", () => {
     await waitFor(() => expect(asked).toBe(1));
   });
 
+  it("prints the merged PDF through a sandboxed frame and names the skipped resumes", async () => {
+    const created = vi.fn(() => "blob:x");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/interview-batches/:id/resumes.pdf", () =>
+        new HttpResponse(new Uint8Array([37, 80, 68, 70]), {
+          headers: {
+            "content-type": "application/pdf",
+            "x-resumes-merged": "2",
+            "x-resumes-skipped": "1",
+            "x-resumes-skipped-numbers": "VDTC-AUD-2026-0002",
+          },
+        }),
+      ),
+    );
+    renderWithProviders(<DayPrintActions company="vdtc" batchId="batch-1" />, {
+      route: "/c/vdtc/x",
+      path: "/c/:company/x",
+      me: me(),
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Resumes PDF" }));
+    await user.click(await screen.findByRole("button", { name: "viewer: Resumes in slot order" }));
+    await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
+    const frame = document.querySelector("iframe");
+    expect(frame?.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");
+    expect(frame?.getAttribute("sandbox")).not.toContain("allow-scripts");
+    frame?.remove();
+    vi.unstubAllGlobals();
+  });
+
   it("shows nothing without applications.print", () => {
     renderWithProviders(<DayPrintActions company="vdtc" batchId="batch-1" />, {
       route: "/c/vdtc/x",

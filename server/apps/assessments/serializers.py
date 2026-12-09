@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from apps.assessments.scoring import Entry
+from apps.assessments.scoring import MAX_GRID_ROWS, Entry
 
 
 class _Marks(serializers.JSONField):
@@ -45,4 +45,4 @@ class GridRowSerializer(ScoreInputSerializer):
 
 
 class GridInputSerializer(serializers.Serializer):
-    rows = GridRowSerializer(many=True, allow_empty=False, max_length=1000)
+    rows = GridRowSerializer(many=True, allow_empty=False, max_length=MAX_GRID_ROWS)

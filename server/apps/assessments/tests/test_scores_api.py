@@ -9,11 +9,14 @@ import pytest
 from django.utils import timezone
 
 from apps.applications.factories import ApplicationFactory
+from apps.applications.models import Application
 from apps.assessments.factories import AssessmentFactory, AssessmentFileFactory
 from apps.assessments.models import Assessment, AssessmentResult
 from apps.interviews.factories import InterviewBatchFactory, InterviewFactory
 from apps.interviews.models import Interview
 from apps.jobs.factories import build_scoping_world
+from apps.jobs.models import JobPost
+from core.errors import StateNotAllowed
 from core.models import Event
 from core.testing.asserts import (
     assert_event,
@@ -465,3 +468,61 @@ def test_the_score_is_in_no_public_payload(api, w, day, anon_api):
         assert "47.5" not in blob and "SECRET-REMARK" not in blob
     assert anon_api.get(one_url(w.company, app)).status_code == 401
     assert anon_api.get(grid_url(w.company, day.batch)).status_code == 401
+
+
+# --- review fixes (C4): L3 lock re-read, L4 grid cap, L5 event payloads, L6 closed corrections ----
+
+
+def _close(app, stage):
+    Application.objects.filter(pk=app.pk).update(stage=stage, is_open=False)
+
+
+def test_a_stale_application_object_is_re_read_under_the_lock(api, w, day, ctx_for):
+    from django.db import transaction
+
+    from apps.assessments import scoring
+
+    stale = day.apps[0]  # loaded while open
+    _close(stale, "hired")  # a reject committed after it was loaded
+    ctx = ctx_for(w.hr, w.company)
+    entry = scoring.Entry(True, Decimal("30"), set_label="Set A")
+    with pytest.raises(StateNotAllowed), transaction.atomic():
+        job = JobPost.objects.select_for_update().get(pk=w.j1.pk)
+        scoring.apply_entry(ctx, job, stale, entry)
+    assert AssessmentResult.objects.filter(application=stale).count() == 0
+
+
+def test_the_grid_body_is_capped_at_the_row_limit(api, w, day):
+    from apps.assessments import scoring
+
+    rows = [row(day.apps[0])] * (scoring.MAX_GRID_ROWS + 1)
+    resp = put_rows(api, w.hr, w.company, day.batch, rows)
+    assert_problem(resp, 400, "VALIDATION_ERROR")
+
+
+def test_events_carry_the_correction_reason_but_never_the_remark(api, w, day):
+    app = day.apps[0]
+    secret = "Candidate cried during the test, mentioned a health issue"
+    score(api, w.hr, w.company, app, marks=30, remark=secret)
+    score(
+        api, w.hr, w.company, app, marks=31, remark="Changed note SECRET-2", correctionReason="Typo"
+    )
+    events = Event.objects.filter(
+        event_type__in=["assessments.result.recorded", "assessments.result.corrected"]
+    )
+    assert events.count() == 2
+    blob = str([e.payload for e in events])
+    assert secret not in blob and "SECRET-2" not in blob
+    corrected = events.get(event_type="assessments.result.corrected")
+    assert corrected.payload["reason"] == "Typo" and corrected.payload["remark_changed"] is True
+
+
+def test_a_closed_application_is_corrected_by_an_hr_admin_only(api, w, day):
+    app = day.apps[0]
+    assert score(api, w.hr, w.company, app, marks=30).status_code == 201
+    _close(app, "hired")
+    denied = score(api, w.hm, w.company, app, marks=33, correctionReason="Late fix")
+    assert_problem(denied, 403, "FORBIDDEN")
+    ok = score(api, w.hr, w.company, app, marks=33, correctionReason="Late fix")
+    assert ok.status_code == 200, ok.content
+    assert AssessmentResult.objects.filter(application=app).count() == 2

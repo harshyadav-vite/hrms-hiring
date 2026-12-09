@@ -11,6 +11,10 @@ function printPdf(data: ArrayBuffer): void {
   const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
+  // The file is a candidate's upload (the server strips its actions, but treat it as untrusted):
+  // no scripts, no forms, no popups. Same-origin is needed so this page can call print() on it;
+  // allow-modals lets the print dialog open.
+  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
   frame.onload = () => {
     frame.contentWindow?.focus();
@@ -46,8 +50,9 @@ export function ResumesDialog({
         const pdf = await fetchResumesPdf(company, batchId);
         loaded.current = pdf.data;
         if (pdf.skipped > 0) {
+          const who = pdf.skippedNumbers.length > 0 ? ` (${pdf.skippedNumbers.join(", ")})` : "";
           toast.warning(
-            `${pdf.skipped} ${pdf.skipped === 1 ? "candidate has" : "candidates have"} no PDF resume and ${pdf.skipped === 1 ? "is" : "are"} left out.`,
+            `${pdf.skipped} ${pdf.skipped === 1 ? "resume is" : "resumes are"} left out${who}: no PDF, or the file is protected, damaged or too large. Open ${pdf.skipped === 1 ? "it" : "them"} from the candidate instead.`,
           );
         }
         return pdf;

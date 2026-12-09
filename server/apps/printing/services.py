@@ -9,9 +9,11 @@ merged PDF). A sheet that carries decrypted compensation answers also records
 from __future__ import annotations
 
 import datetime as dt
+import io
 from typing import Any
 
 from django.utils import timezone
+from pypdf import PdfReader
 
 from apps.applications.models import Answer, Application
 from apps.applications.scoping import get_application_for, visible_applications
@@ -21,7 +23,7 @@ from apps.assessments.selectors import batch_interviews, get_batch_for
 from apps.interviews.models import Interview, InterviewBatch
 from apps.printing.sheets import sheet_payload
 from core import storage
-from core.errors import StateNotAllowed
+from core.errors import Conflict, StateNotAllowed
 from core.events import record_event
 from core.formatting import fmt_datetime, to_ist
 from core.models import Document
@@ -29,6 +31,13 @@ from core.pdf import merge_pdfs
 
 PRINT_KEY = "applications.print"
 MERGE_CHUNK = 40  # merge_pdfs takes at most 50 parts per call
+# Limits of the merged resumes PDF (U26 C4, M1). A day past the day caps is refused with 409; one
+# file past the per-file caps is skipped. DAY_MAX_PAGES equals merge_pdfs' own page limit.
+RESUME_MAX_BYTES = 10 * 1024 * 1024
+RESUME_MAX_PAGES = 30
+DAY_MAX_PAGES = 500
+DAY_MAX_BYTES = 50 * 1024 * 1024
+SKIPPED_LIST_MAX = 50
 
 
 def footer_text(printed_by: str, printed_at: dt.datetime) -> str:
@@ -146,27 +155,59 @@ def _resume_document(ctx, application: Application) -> Document | None:
     return document
 
 
-def merged_resumes(ctx, batch_id, *, request=None) -> tuple[bytes, dict[str, int], InterviewBatch]:
+def _preflight(document: Document) -> tuple[bytes, int] | None:
+    """One resume, checked and cleaned on its own: ``(clean_bytes, pages)`` or ``None`` when it
+    must be skipped (too large, encrypted, damaged, too many pages). The single-part merge is the
+    same code path as the final merge, so a file that passes here cannot fail the day's merge, and
+    its output has the active content (actions, annotations) stripped."""
+    if document.size_bytes > RESUME_MAX_BYTES:
+        return None
+    data = storage.read_bytes(document)
+    if len(data) > RESUME_MAX_BYTES or not data.startswith(b"%PDF-"):
+        return None
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            return None
+        pages = len(reader.pages)
+        if pages == 0 or pages > RESUME_MAX_PAGES:
+            return None
+        return merge_pdfs([data]), pages
+    except Exception:  # noqa: BLE001 - pypdf raises many types for damaged files
+        return None
+
+
+def merged_resumes(ctx, batch_id, *, request=None) -> tuple[bytes, dict[str, Any], InterviewBatch]:
     """One PDF of the day's resumes in slot order, stamped with the H15 footer on every page.
 
-    Candidates without a stored PDF resume are skipped (counted in the second value). Raises
-    ``StateNotAllowed`` when nothing could be merged.
+    A candidate without a stored PDF resume, or whose file is encrypted, damaged or over the
+    per-file limits, is skipped (``skipped`` count and their application numbers; numbers are not
+    personal data). The day as a whole is capped (``DAY_MAX_PAGES`` / ``DAY_MAX_BYTES``): past it
+    the call is a 409 with a clear message. Raises ``StateNotAllowed`` when nothing could be merged.
     """
     batch = get_batch_for(ctx, batch_id, need=PRINT_KEY)
     now = timezone.now()
     parts: list[bytes] = []
     documents: list[Document] = []
-    skipped = 0
+    skipped_numbers: list[str] = []
+    total_bytes = total_pages = 0
     for _interview, application in _batch_rows(ctx, batch):
         document = _resume_document(ctx, application)
-        if document is None:
-            skipped += 1
+        checked = _preflight(document) if document is not None else None
+        if checked is None:
+            skipped_numbers.append(application.number)
             continue
-        data = storage.read_bytes(document)
-        if not storage.is_valid_pdf(data):
-            skipped += 1
-            continue
-        parts.append(data)
+        clean, pages = checked
+        total_bytes += len(clean)
+        total_pages += pages
+        if total_pages > DAY_MAX_PAGES or total_bytes > DAY_MAX_BYTES:
+            raise Conflict(
+                f"This day's resumes are too large to merge in one PDF (over {DAY_MAX_PAGES} "
+                f"pages or {DAY_MAX_BYTES // (1024 * 1024)} MB). Print the resumes of fewer "
+                "candidates, or print them one by one.",
+                code="RESUMES_TOO_LARGE",
+            )
+        parts.append(clean)
         documents.append(document)
     if not parts:
         raise StateNotAllowed("There are no resumes to print for this interview day.")
@@ -181,6 +222,16 @@ def merged_resumes(ctx, batch_id, *, request=None) -> tuple[bytes, dict[str, int
             subject=document,
             request=request,
             source=ctx.source,
-            payload={"filename": document.original_filename, "batch_id": str(batch.pk)},
+            # ids and kind only: a file name is personal data (L5)
+            payload={
+                "document_id": str(document.pk),
+                "kind": document.owner_type,
+                "batch_id": str(batch.pk),
+            },
         )
-    return pdf, {"merged": len(parts), "skipped": skipped}, batch
+    counts = {
+        "merged": len(parts),
+        "skipped": len(skipped_numbers),
+        "skipped_numbers": skipped_numbers[:SKIPPED_LIST_MAX],
+    }
+    return pdf, counts, batch

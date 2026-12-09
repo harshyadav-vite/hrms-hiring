@@ -111,6 +111,8 @@ export interface ResumesPdf {
   filename: string;
   merged: number;
   skipped: number;
+  /** Application numbers of the candidates left out (not personal data). */
+  skippedNumbers: string[];
 }
 
 /** The day's resumes merged in slot order, footer stamped by the server. Logs one print per resume. */
@@ -126,6 +128,10 @@ export async function fetchResumesPdf(company: string, batchId: string): Promise
     filename: filenameFromDisposition(res.headers["content-disposition"], "Resumes.pdf"),
     merged: header("x-resumes-merged"),
     skipped: header("x-resumes-skipped"),
+    skippedNumbers: String(res.headers["x-resumes-skipped-numbers"] ?? "")
+      .split(",")
+      .map((n) => n.trim())
+      .filter(Boolean),
   };
 }
 

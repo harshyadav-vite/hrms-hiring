@@ -25,6 +25,7 @@ from typing import Any
 
 from django.db import transaction
 
+from apps.applications.models import Application
 from apps.applications.scoping import get_application_for, visible_applications
 from apps.assessments import selectors
 from apps.assessments.models import Assessment, AssessmentResult
@@ -42,6 +43,7 @@ from core.errors import (
 from core.events import record_event
 
 SCORE_KEY = "assessments.score"
+HR_ADMIN_KEY = "applications.restore"  # held by the HR admin only (AS-224, L6)
 REMARK_MAX = 1000
 REASON_MAX = 1000
 MAX_GRID_ROWS = 300
@@ -128,11 +130,13 @@ def _same(latest: AssessmentResult, marks: Decimal | None, label: str, remark: s
 
 
 def _snapshot(row: AssessmentResult) -> dict[str, Any]:
+    """What the event log keeps. The free-text remark stays out of it (it can hold personal
+    remarks about a candidate); only the fact that it changed is recorded."""
     return {
         "attended": row.attended,
         "marks": None if row.marks is None else str(row.marks),
         "set_label": row.set_label,
-        "remark": row.remark,
+        "has_remark": bool(row.remark),
     }
 
 
@@ -141,8 +145,12 @@ def apply_entry(
 ) -> tuple[AssessmentResult, bool]:
     """Record or correct one candidate's result. ``job`` must be locked by the caller, inside
     ``atomic()``. Returns ``(row, corrected)``."""
-    if SCORE_KEY not in job_permissions(ctx, job):
+    keys = job_permissions(ctx, job)
+    if SCORE_KEY not in keys:
         raise Forbidden("You do not have permission to enter scores on this job.")
+    # Re-read under a row lock (the job lock is held): a move or reject that committed after the
+    # caller loaded the application must be seen by the open/closed checks below.
+    application = Application.objects.select_for_update().get(pk=application.pk)
     latest = selectors.latest_result_row(application.pk)
     if latest is None:
         current = selectors.current_assessment(job)
@@ -161,6 +169,8 @@ def apply_entry(
             raise StaleWrite("Someone else changed this score. Reload and try again.")
         if _same(latest, marks, label, remark, entry.attended):
             raise Conflict("This score is already recorded.")
+        if not application.is_open and HR_ADMIN_KEY not in keys:
+            raise Forbidden("Only an HR admin can correct the score of a closed application.")
         reason = _text(entry.correction_reason, limit=REASON_MAX, field="correctionReason")
         if not reason:
             raise ValidationFailed(
@@ -199,6 +209,7 @@ def apply_entry(
         payload["before"] = {k: v for k, v in before.items() if after[k] != v}
         payload["after"] = {k: v for k, v in after.items() if before[k] != v}
         payload["reason"] = reason
+        payload["remark_changed"] = latest.remark != row.remark
     record_event(
         event_type="assessments.result.corrected"
         if latest is not None

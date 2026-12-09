@@ -331,3 +331,153 @@ def test_no_public_route_and_no_marks_in_the_sheet_urls(w):
 
     urls = import_module("apps.printing.urls")
     assert urls.public_urlpatterns == [] and urls.global_urlpatterns == []
+
+
+# --- review fixes (C4): preflight, caps, throttle, untrusted PDF actions, event payloads ----------
+
+
+def _swap_resume(app, data: bytes):
+    """Replace the stored resume of ``app`` with ``data`` (same document row, new blob)."""
+    doc = make_document(app.company, owner_type="application.resume", name="cv.pdf", data=data)
+    doc.owner_id = app.pk
+    doc.save()
+    row = Answer.objects.get(application=app, question_id="qresume")
+    row.set_value(
+        [{"documentId": str(doc.pk), "filename": "cv.pdf", "sizeBytes": doc.size_bytes}],
+        sensitive=False,
+    )
+    row.save()
+    return doc
+
+
+def _encrypted_pdf() -> bytes:
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    writer.encrypt("secret")
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def _hostile_pdf() -> bytes:
+    from pypdf.generic import DictionaryObject, NameObject, TextStringObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=595, height=842)
+    js = DictionaryObject(
+        {
+            NameObject("/S"): NameObject("/JavaScript"),
+            NameObject("/JS"): TextStringObject("app.alert('x')"),
+        }
+    )
+    writer._root_object[NameObject("/OpenAction")] = js
+    page[NameObject("/AA")] = DictionaryObject({NameObject("/O"): js})
+    link = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Annot"),
+            NameObject("/Subtype"): NameObject("/Link"),
+            NameObject("/Rect"): writer._add_object(
+                __import__("pypdf").generic.ArrayObject(
+                    [__import__("pypdf").generic.NumberObject(n) for n in (0, 0, 50, 50)]
+                )
+            ),
+            NameObject("/A"): DictionaryObject(
+                {
+                    NameObject("/S"): NameObject("/Launch"),
+                    NameObject("/F"): TextStringObject("calc.exe"),
+                }
+            ),
+        }
+    )
+    page[NameObject("/Annots")] = __import__("pypdf").generic.ArrayObject(
+        [writer._add_object(link)]
+    )
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_an_encrypted_resume_is_skipped_and_named_not_the_whole_day_failed(api, w, day):
+    _swap_resume(day.apps[1], _encrypted_pdf())
+    resp = api(w.hr).get(pdf_url(w.company, day.batch))
+    assert resp.status_code == 200, resp.content
+    assert resp["X-Resumes-Merged"] == "2" and resp["X-Resumes-Skipped"] == "1"
+    assert resp["X-Resumes-Skipped-Numbers"] == day.apps[1].number
+    assert len(PdfReader(io.BytesIO(resp.content)).pages) == 1 + 3
+
+
+def test_a_broken_resume_is_skipped(api, w, day):
+    _swap_resume(day.apps[2], b"%PDF-1.4 this is not really a pdf")
+    resp = api(w.hr).get(pdf_url(w.company, day.batch))
+    assert resp.status_code == 200
+    assert resp["X-Resumes-Merged"] == "2" and resp["X-Resumes-Skipped"] == "1"
+
+
+def test_an_oversized_resume_is_skipped(api, w, day):
+    from apps.printing import services
+
+    _swap_resume(day.apps[0], pdf_bytes(services.RESUME_MAX_PAGES + 1, "long"))
+    resp = api(w.hr).get(pdf_url(w.company, day.batch))
+    assert resp.status_code == 200
+    assert resp["X-Resumes-Merged"] == "2" and resp["X-Resumes-Skipped"] == "1"
+    assert len(PdfReader(io.BytesIO(resp.content)).pages) == 2 + 3
+
+
+def test_a_resume_over_the_byte_limit_is_skipped_without_reading_it(api, w, day, monkeypatch):
+    from apps.printing import services
+
+    monkeypatch.setattr(services, "RESUME_MAX_BYTES", 10)
+    resp = api(w.hr).get(pdf_url(w.company, day.batch))
+    assert_problem(resp, 409, "STATE_NOT_ALLOWED")  # every file is over 10 bytes: nothing to merge
+
+
+def test_a_day_past_the_page_cap_is_a_409_with_a_clear_message(api, w, day, monkeypatch):
+    from apps.printing import services
+
+    monkeypatch.setattr(services, "DAY_MAX_PAGES", 5)  # the day has 1 + 2 + 3 pages
+    body = assert_problem(api(w.hr).get(pdf_url(w.company, day.batch)), 409, "RESUMES_TOO_LARGE")
+    assert "too large" in body["detail"]
+    assert not Event.objects.filter(event_type="document.printed").exists()
+
+
+def test_a_day_past_the_byte_cap_is_a_409(api, w, day, monkeypatch):
+    from apps.printing import services
+
+    monkeypatch.setattr(services, "DAY_MAX_BYTES", 100)
+    assert_problem(api(w.hr).get(pdf_url(w.company, day.batch)), 409, "RESUMES_TOO_LARGE")
+
+
+def test_the_merged_pdf_is_throttled_per_user(api, w, day):
+    import time_machine
+
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        client = api(w.hr)
+        for _ in range(6):
+            assert client.get(pdf_url(w.company, day.batch)).status_code == 200
+        assert_problem(client.get(pdf_url(w.company, day.batch)), 429, "RATE_LIMITED")
+
+
+def test_a_pdf_with_open_action_and_page_actions_comes_out_clean(api, w, day):
+    from core.pdf import merge_pdfs
+
+    hostile = _hostile_pdf()
+    assert b"/OpenAction" in hostile and b"/Launch" in hostile and b"/AA" in hostile
+    clean = merge_pdfs([hostile], footer="Printed by X · Confidential")
+    for needle in (b"/OpenAction", b"/JavaScript", b"/JS", b"/Launch", b"/AA", b"/Annots", b"/URI"):
+        assert needle not in clean, needle
+    root = PdfReader(io.BytesIO(clean)).trailer["/Root"]
+    for key in ("/OpenAction", "/Names", "/AcroForm", "/AA"):
+        assert key not in root
+    assert len(PdfReader(io.BytesIO(clean)).pages) == 1
+    # and the same through the endpoint
+    _swap_resume(day.apps[0], hostile)
+    resp = api(w.hr).get(pdf_url(w.company, day.batch))
+    assert resp.status_code == 200
+    assert b"/Launch" not in resp.content and b"/OpenAction" not in resp.content
+
+
+def test_document_printed_carries_ids_and_kind_but_no_file_name(api, w, day):
+    api(w.hr).get(pdf_url(w.company, day.batch))
+    for event in Event.objects.filter(event_type="document.printed"):
+        assert "filename" not in event.payload and "cv.pdf" not in str(event.payload)
+        assert event.payload["kind"] == "application.resume" and event.payload["document_id"]

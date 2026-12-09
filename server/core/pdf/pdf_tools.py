@@ -121,6 +121,19 @@ def _stamp(page, text: str, writer: PdfWriter) -> None:
     page[NameObject("/Rotate")] = NumberObject(0)
 
 
+# Per-page keys that can carry actions (JavaScript, Launch, URI, SubmitForm, ImportData) or form
+# widgets. A resume is untrusted input that staff open in a viewer, so none of it is carried over.
+# Document-level /OpenAction, /Names, /AcroForm and /AA are never copied: the writer starts empty
+# and ``add_page`` copies pages only.
+_ACTIVE_PAGE_KEYS = ("/Annots", "/AA")
+
+
+def _strip_active_content(page) -> None:
+    for key in _ACTIVE_PAGE_KEYS:
+        if key in page:
+            del page[key]
+
+
 def merge_pdfs(parts: list[bytes], *, footer: str | None = None) -> bytes:
     """Join PDFs in order. ``footer`` (if given) is stamped on every page of the result in
     Helvetica 8 pt; ``{page}`` and ``{pages}`` in it become the page number and the page count.
@@ -138,6 +151,7 @@ def merge_pdfs(parts: list[bytes], *, footer: str | None = None) -> bytes:
             if len(reader.pages) == 0 or len(writer.pages) + len(reader.pages) > MAX_PAGES:
                 raise ValueError("pages")
             for page in reader.pages:
+                _strip_active_content(page)  # before add_page: cloning would copy the actions
                 writer.add_page(page)
         except Exception:  # noqa: BLE001 - pypdf raises many types for damaged files
             raise ValidationFailed(
