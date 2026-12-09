@@ -179,7 +179,9 @@ def test_forgot_is_enqueued_on_commit_not_inline(
     monkeypatch.undo()  # drop the test-suite shortcut that runs the task at once
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
         assert anon_api.post(FORGOT, {"email": hr_admin.email}).status_code == 202
-    assert len(callbacks) == 1 and not PasswordResetToken.objects.exists()
+    # the request wrapper adds its own commit marker hook; the queued job is the other one
+    queued = [c for c in callbacks if getattr(c, "__name__", "") != "_mark_committed"]
+    assert len(queued) == 1 and not PasswordResetToken.objects.exists()
     for callback in callbacks:
         callback()
     assert len(mail_outbox.for_type("staff_password_reset")) == 1
