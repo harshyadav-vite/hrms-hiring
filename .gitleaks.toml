@@ -1,0 +1,4 @@
+# gitleaks config for U32. Start from the default ruleset with NO allowlist.
+# Add [[allowlist]] entries only for test fixtures proven fake (path + reason), never for real-looking secrets.
+[extend]
+useDefault = true
