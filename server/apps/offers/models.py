@@ -59,6 +59,7 @@ class OfferPreview(BaseModel):
     inputs = models.JSONField(default=dict)
     inputs_hash = models.CharField(max_length=64)
     pdf = models.ForeignKey("core.Document", on_delete=models.RESTRICT, related_name="+")
+    used_at = models.DateTimeField(null=True, blank=True)  # set once a release or revise used it
 
 
 class OfferLetter(BaseModel):

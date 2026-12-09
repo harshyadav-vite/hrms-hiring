@@ -60,6 +60,7 @@ LETTER_OWNER = "offers.letter"
 PREVIEW_OWNER = "offers.preview"
 PDF_MAX_BYTES = 20 * 1024 * 1024
 PREVIEWS_PER_MINUTE = 10
+REVISES_PER_MINUTE = 5
 DEFAULT_ACCEPT_DAYS = 7
 REASON_MAX = 500
 DESIGNATION_MAX = 200
@@ -411,6 +412,16 @@ def _stale(detail: str = "") -> Conflict:
     )
 
 
+def _consume_preview(preview: OfferPreview) -> None:
+    """A preview makes one letter: a second release or revise from it is stale (each takes a
+    reference number, runs LibreOffice and emails the candidate). Run under the application lock."""
+    row = OfferPreview.objects.select_for_update().get(pk=preview.pk)
+    if row.used_at is not None:
+        raise _stale("This preview was already used. Preview the letter again.")
+    row.used_at = timezone.now()
+    row.save(update_fields=["used_at", "updated_at"])
+
+
 def _inputs_from_preview(preview: OfferPreview) -> tuple[LetterInputs, dt.date]:
     stored = preview.inputs or {}
     return LetterInputs.from_json(stored["letter"]), dt.date.fromisoformat(stored["offer_date"])
@@ -537,6 +548,7 @@ def release_letter(*, ctx, application_id, preview_id, request=None):
         application = lock_application(found.pk)
         _release_gate(application)
         template, inputs, offer_date = _verify_preview(application, preview)
+        _consume_preview(preview)
         if template.is_draft_seed:
             raise Conflict(
                 "This job still uses the DRAFT placeholder offer letter. Upload the company's "
@@ -615,6 +627,11 @@ def revise_letter(
     the preview holds: a different value means the dialog is out of date."""
     old = _get_letter(ctx, letter_id)
     found = get_application_for(ctx, old.application_id, need="offers.release")
+    ratelimit.check_or_raise(
+        f"offer-letter-revise:{getattr(ctx.actor, 'pk', 'system')}",
+        limit=REVISES_PER_MINUTE,
+        window_seconds=60,
+    )
     reason = clean_reason(reason)
     preview = get_preview(found, preview_id)
     with transaction.atomic():
@@ -622,6 +639,7 @@ def revise_letter(
         locked_old = OfferLetter.objects.select_for_update().get(pk=old.pk)
         _revise_gate(application, locked_old)
         template, inputs, offer_date = _verify_preview(application, preview)
+        _consume_preview(preview)
         if template.is_draft_seed:
             raise Conflict(
                 "This job still uses the DRAFT placeholder offer letter.", code=TEMPLATE_IS_DRAFT

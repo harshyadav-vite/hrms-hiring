@@ -67,6 +67,14 @@ def can_respond(application, letter: OfferLetter | None) -> bool:
     )
 
 
+def pdf_available(application, letter: OfferLetter) -> bool:
+    """A withdrawn letter is gone for the candidate; so is an unanswered one on an application that
+    staff rejected or the candidate withdrew (AS-242). Accepted and declined letters stay."""
+    if letter.state == "withdrawn":
+        return False
+    return not (letter.state == "released" and not application.is_open)
+
+
 def public_offer_payload(application, letter: OfferLetter) -> dict[str, Any]:
     """The ``offer`` status section. Fields listed by hand; ``overdue`` is false for the candidate
     whatever the date (I05); nothing about who released it."""
@@ -77,7 +85,7 @@ def public_offer_payload(application, letter: OfferLetter) -> dict[str, Any]:
         "joining_date": letter.joining_date,
         "accept_by": letter.accept_by,
         "overdue": False,
-        "document_path": None if letter.state == "withdrawn" else DOCUMENT_PATH,
+        "document_path": DOCUMENT_PATH if pdf_available(application, letter) else None,
         "can_respond": can_respond(application, letter),
     }
 
@@ -89,10 +97,10 @@ def section(application) -> dict[str, Any] | None:
 
 
 def letter_for_pdf(application) -> OfferLetter:
-    """The letter whose PDF the candidate may open: the one shown (never a withdrawn or an older
-    superseded one)."""
+    """The letter whose PDF the candidate may open: the one shown (never a withdrawn, an older
+    superseded or an unanswered one of a closed application)."""
     letter = _current(application)
-    if letter is None or letter.state == "withdrawn":
+    if letter is None or not pdf_available(application, letter):
         raise NotFound("There is no offer letter to show.")
     return letter
 

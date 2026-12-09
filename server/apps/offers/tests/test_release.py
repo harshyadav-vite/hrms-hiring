@@ -311,7 +311,7 @@ def test_a_preview_of_another_application_is_not_found(api, w, converted, full_p
         {"previewId": pv["previewId"]},
         format="json",
     )
-    assert resp.status_code in (403, 404)
+    assert resp.status_code == 404
 
 
 def test_openings_exceeded_warns_but_does_not_block(api, w, converted, full_pipeline):

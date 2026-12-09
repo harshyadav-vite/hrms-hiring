@@ -5,11 +5,13 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+import time_machine
 from django.utils import timezone
 
 from apps.applications.models import Application, StageMove
 from apps.documents import selectors as document_selectors
-from apps.offers.models import OfferLetter
+from apps.offers import letters
+from apps.offers.models import OfferLetter, OfferPreview
 from core.models import Event, OutboundMessage
 from core.pdf import docx_text
 from core.sequences import ist_today
@@ -214,3 +216,47 @@ def test_letters_list_shows_the_chain_and_what_the_manager_may_do(
     ro = api(recruiter).get(url(w, "offer-letters")).json()
     assert ro["canRelease"] is False and ro["release"]["eligible"] is False
     assert api(w.hr).get(url(w, "offer-letters")).json()["hiringRecord"] == {"available": False}
+
+
+# --- a preview makes one letter, revise is throttled (review L2) --------------------------------------
+
+
+def test_a_preview_is_used_up_by_a_revise(api, w, converted, released):
+    pv = preview(api, w, designation="Senior Associate").json()
+    first = revise(api, w, released, pv["previewId"])
+    assert first.status_code == 201
+    assert OfferPreview.objects.get(pk=pv["previewId"]).used_at is not None
+    again = revise(api, w, first.json()["letter"]["id"], pv["previewId"])
+    assert_problem(again, 409, "PREVIEW_STALE")
+    assert OfferLetter.objects.filter(application=w.app).count() == 2
+    assert OutboundMessage.objects.filter(email_type="offer_letter").count() == 2
+
+
+def test_a_used_preview_cannot_release_again_after_a_withdrawal(api, w, converted):
+    pv, _ = previewed_and_released(api, w)
+    letter = OfferLetter.objects.get(application=w.app, state="released")
+    assert withdraw(api, w, letter.pk).status_code == 200
+    assert_problem(release(api, w, pv["previewId"]), 409, "PREVIEW_STALE")
+    assert OfferLetter.objects.filter(application=w.app).count() == 1
+
+
+def test_a_failed_revise_does_not_use_the_preview_up(api, w, converted, released):
+    pv = preview(api, w, designation="Senior Associate").json()
+    converted.extra = ["Annual CTC applies."]  # the final PDF mentions pay: refused, rolled back
+    assert_problem(revise(api, w, released, pv["previewId"]), 400, "SALARY_WORDS_FOUND")
+    assert OfferPreview.objects.get(pk=pv["previewId"]).used_at is None
+    converted.extra = []
+    assert revise(api, w, released, pv["previewId"]).status_code == 201
+
+
+def test_revise_is_rate_limited_per_user(api, w, converted, released):
+    # fixed one-minute windows: stay inside one (a past moment, signed in inside it)
+    with time_machine.travel(dt.datetime(2026, 12, 1, 10, 0, 5, tzinfo=dt.UTC), tick=False):
+        client = api(w.hm)
+        url_ = f"/api/v1/c/vdtc/offer-letters/{released}/revise"
+        body = {"reason": "Joining date moved", "previewId": "00000000-0000-4000-8000-000000000027"}
+        codes = [
+            client.post(url_, body, format="json").status_code
+            for _ in range(letters.REVISES_PER_MINUTE + 1)
+        ]
+    assert codes[:-1] == [404] * letters.REVISES_PER_MINUTE and codes[-1] == 429

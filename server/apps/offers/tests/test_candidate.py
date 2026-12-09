@@ -325,3 +325,26 @@ def test_accepting_queues_the_hiring_record_once(o, on_commit, monkeypatch):
         assert accept(o).status_code == 200
     assert calls == [{"application_id": str(o.app.pk)}]
     assert generate_hiring_record is not None
+
+
+# --- a closed application takes the unanswered letter away (review L5) --------------------------------
+
+
+@pytest.mark.parametrize("stage", ["rejected", "withdrawn"])
+def test_the_unanswered_letter_of_a_closed_application_is_not_downloadable(o, stage):
+    extra = (
+        {"stage_before_rejection": "offer"}
+        if stage == "rejected"
+        else {"withdrawn_at": timezone.now()}
+    )
+    Application.objects.filter(pk=o.app.pk).update(stage=stage, is_open=False, **extra)
+    assert o.client.get(f"{o.base}/offer/pdf").status_code == 404
+    assert o.client.get(f"{o.base}/offer/pdf?download=1").status_code == 404
+    body = o.client.get(f"{o.base}/offer").json()
+    assert body["documentPath"] is None and body["canRespond"] is False
+
+
+@pytest.mark.parametrize("answer", [accept, decline])
+def test_an_accepted_or_declined_letter_stays_downloadable(o, answer):
+    assert answer(o).status_code == 200  # the application is closed (hired / declined) now
+    assert o.client.get(f"{o.base}/offer/pdf").status_code == 200

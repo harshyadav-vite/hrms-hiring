@@ -75,6 +75,15 @@ def _salary_text(application) -> str:
         .order_by("-created_at", "-id")
         .first()
     )
+    # AS-238: every read of the negotiated salary is audited. The event says that it was read for
+    # the record, never the amount.
+    record_event(
+        event_type="salary.read_for_hiring_record",
+        company=application.company,
+        subject=application,
+        source="system",
+        payload={"application_id": str(application.pk), "found": row is not None},
+    )
     if row is None:
         return "No salary was forwarded"
     raw = str(row.amount_enc or "").strip()

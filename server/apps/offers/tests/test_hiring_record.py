@@ -172,3 +172,20 @@ def test_the_letters_list_tells_the_hr_admin_a_record_exists(api, h):
         .json()
     )
     assert manager["hiringRecord"] is None
+
+
+def test_every_read_of_the_salary_is_audited_without_the_amount(h):
+    add_salary(h, amount="987654")
+    hiring_record.generate(h.application.pk)
+    events = Event.objects.filter(event_type="salary.read_for_hiring_record")
+    assert events.count() == 1
+    assert events.first().payload["found"] is True
+    assert "987654" not in str(events.first().payload)
+
+
+def test_the_read_is_audited_when_no_salary_was_forwarded_too(h):
+    hiring_record.generate(h.application.pk)
+    event = Event.objects.get(event_type="salary.read_for_hiring_record")
+    assert event.payload["found"] is False
+    hiring_record.generate(h.application.pk)  # runs twice: nothing is read the second time
+    assert Event.objects.filter(event_type="salary.read_for_hiring_record").count() == 1
