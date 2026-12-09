@@ -1,0 +1,2 @@
+# Local-only cache for the flow tests (credentials of seeded test people). Never commit.
+.cache/

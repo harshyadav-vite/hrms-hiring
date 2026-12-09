@@ -1,0 +1,142 @@
+// C2: the full hiring loop for V. D. Tiwari & Co. (slug vdtc), one serial spec.
+// Steps follow the flowchart in the plan. Each step names the screen it drives; a failed step stops the
+// rest (serial mode), so the first red step is the first place to look.
+//
+// Data: the technical admin builds set-up; people are created through /admin/users (see support/users.ts).
+// The requisition, job, applicant and offer are created through the UI and carried between steps in `state`.
+import { test, expect } from "../../support/test";
+import { assertStackUp } from "../../support/stack";
+import { ensurePerson, signInAs, signInBootstrapAdmin, type PersonSpec } from "../../support/users";
+import { openPath } from "../../support/nav";
+
+const COMPANY = "vdtc";
+const LEGAL_NAME = "V. D. Tiwari & Co.";
+const DOMAIN = "vdtc.co.in";
+const SENDER_EMAIL = "recruitment@vdtc.co.in";
+const DEPARTMENT = { name: "Audit", code: "AUD" };
+
+const PEOPLE: Record<string, PersonSpec> = {
+  "vdtc.hrAdmin": {
+    key: "vdtc.hrAdmin",
+    fullName: "Meera Iyer",
+    email: "meera.iyer@example.com",
+    employeeId: "VDTC-HR-001",
+    access: [{ slug: COMPANY, code: "VDTC", name: LEGAL_NAME, roles: ["hr_admin"], isDefault: true }],
+  },
+  "vdtc.recruiter": {
+    key: "vdtc.recruiter",
+    fullName: "Rohan Desai",
+    email: "rohan.desai@example.com",
+    employeeId: "VDTC-RC-001",
+    access: [{ slug: COMPANY, code: "VDTC", name: LEGAL_NAME, roles: ["recruiter"], isDefault: true }],
+  },
+  "vdtc.hiringManager": {
+    key: "vdtc.hiringManager",
+    fullName: "Kavita Menon",
+    email: "kavita.menon@example.com",
+    employeeId: "VDTC-HM-001",
+    access: [
+      {
+        slug: COMPANY,
+        code: "VDTC",
+        name: LEGAL_NAME,
+        roles: ["hiring_manager"],
+        departments: [`${DEPARTMENT.name} (${DEPARTMENT.code})`],
+        isDefault: true,
+      },
+    ],
+  },
+  "vdtc.panel1": {
+    key: "vdtc.panel1",
+    fullName: "Arjun Kapoor",
+    email: "arjun.kapoor@example.com",
+    employeeId: "VDTC-PN-001",
+    access: [{ slug: COMPANY, code: "VDTC", name: LEGAL_NAME, roles: ["panel_member"], isDefault: true }],
+  },
+  "vdtc.panel2": {
+    key: "vdtc.panel2",
+    fullName: "Nisha Varma",
+    email: "nisha.varma@example.com",
+    employeeId: "VDTC-PN-002",
+    access: [{ slug: COMPANY, code: "VDTC", name: LEGAL_NAME, roles: ["panel_member"], isDefault: true }],
+  },
+};
+
+// A full set-up or hiring step runs for tens of seconds on this machine: allow 4 minutes per test.
+test.describe.configure({ mode: "serial", timeout: 240_000 });
+
+test.describe("VDTC hiring loop", () => {
+  test.beforeAll(async () => {
+    await assertStackUp();
+  });
+
+  test("technical admin completes company set-up (E01, domains, SMTP, sender)", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
+
+    // Company profile: the legal name (E01).
+    await openPath(page, `/c/${COMPANY}/settings/company`);
+    await page.getByLabel(/^Legal name/).fill(LEGAL_NAME);
+    await page.getByRole("button", { name: "Save details" }).click();
+    await expect(page.getByText(/saved|Saved/).first()).toBeVisible();
+
+    // Allowed email domains (one per line), saved from its own card.
+    const domains = page.getByRole("region", { name: "Allowed email domains" });
+    await domains.getByLabel("Domains (one per line)").fill(DOMAIN);
+    await domains.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(domains.getByLabel("Domains (one per line)")).toHaveValue(new RegExp(DOMAIN));
+
+    // Mail server: dummy host values. File transport (dev) writes the .eml; the Test exercises it.
+    await openPath(page, `/c/${COMPANY}/settings/smtp`);
+    const smtp = page.getByRole("group", { name: /Sending \(SMTP\)/ });
+    await smtp.getByLabel(/^Server/).fill("smtp.example.com");
+    await smtp.getByLabel(/^Port/).selectOption("587");
+    await smtp.getByLabel(/^Security/).selectOption("starttls");
+    await smtp.getByLabel(/^Login name/).fill("mailer@vdtc.co.in");
+    await smtp.getByLabel(/^Password/).fill("not-a-real-password-U33");
+    const imap = page.getByRole("group", { name: /Sent copy \(IMAP\)/ });
+    await imap.getByLabel(/^Server/).fill("imap.example.com");
+    await imap.getByLabel(/^Port/).selectOption("993");
+    await imap.getByLabel(/^Security/).selectOption("ssl");
+    await imap.getByLabel(/^Login name/).fill("mailer@vdtc.co.in");
+    await imap.getByLabel(/^Password/).fill("not-a-real-password-U33");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.getByText("Test passed").first()).toBeVisible({ timeout: 30_000 });
+
+    // Sender: one address on the allowed domain, tested, then made the default.
+    await openPath(page, `/c/${COMPANY}/settings/senders`);
+    if ((await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).count()) === 0) {
+      await page.getByRole("button", { name: "Add sender" }).click();
+      const sender = page.getByRole("dialog");
+      await sender.getByLabel(/^Display name/).fill("VDTC Recruitment");
+      await sender.getByLabel(/^Sender email/).fill(SENDER_EMAIL);
+      await sender.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(sender).toHaveCount(0, { timeout: 20_000 });
+    }
+    await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).click();
+    await expect(page.getByText("Test message sent").first()).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: `Make ${SENDER_EMAIL} the default` }).click();
+  });
+
+  test("masters: department AUD for the hiring manager", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
+    await openPath(page, `/c/${COMPANY}/settings/masters/departments`);
+    if ((await page.getByRole("cell", { name: DEPARTMENT.code, exact: true }).count()) === 0) {
+      await page.getByRole("button", { name: "New department" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel(/^Name/).fill(DEPARTMENT.name);
+      await dialog.getByLabel(/^Code/).fill(DEPARTMENT.code);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    }
+    await expect(page.getByRole("cell", { name: DEPARTMENT.code, exact: true })).toBeVisible();
+  });
+
+  test("technical admin creates the five VDTC people through Users", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
+    for (const key of Object.keys(PEOPLE)) {
+      await ensurePerson(page, PEOPLE[key] as PersonSpec, request);
+    }
+    await signInAs(page, "vdtc.hrAdmin");
+    await expect(page).not.toHaveURL(/login/);
+  });
+});
