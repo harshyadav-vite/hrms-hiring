@@ -58,7 +58,14 @@ test.describe("VDTC job post from requisition to publication", () => {
     // Submit needs a budget and a target joining date (the server's VALIDATION_ERROR otherwise).
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Edit requisition" });
-    await edit.getByLabel(/^Budget from/).fill("600000");
+    // The dialog moves focus to its first field when it finishes opening; a fill that races with that lands in the
+    // Role title. Fill again until the role is intact and the budget took.
+    await expect(async () => {
+      await edit.getByLabel(/^Role title/).fill(ROLE);
+      await edit.getByLabel(/^Budget from/).fill("600000");
+      await expect(edit.getByLabel(/^Role title/)).toHaveValue(ROLE);
+      await expect(edit.getByLabel(/^Budget from/)).toHaveValue(/^6,?00,?000$/);
+    }).toPass({ timeout: 20_000 });
     await edit.getByLabel(/^Budget to/).fill("900000");
     await edit.getByLabel(/^Target joining/).fill("15-01-2027");
     await edit.getByRole("button", { name: "Save", exact: true }).click();
