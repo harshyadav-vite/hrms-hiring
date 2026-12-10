@@ -1,9 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import type { ReactElement } from "react";
-import type { LetterPreview, OfferLetterRow, OfferLetters, OfferSection } from "@/api/hooks/offers";
+import { api } from "@/api/client";
+import {
+  LETTER_REQUEST_TIMEOUT_MS,
+  type LetterPreview,
+  type OfferLetterRow,
+  type OfferLetters,
+  type OfferSection,
+} from "@/api/hooks/offers";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { axeViolations } from "@/test/axe";
 import { server } from "@/test/msw";
@@ -13,7 +20,7 @@ import { applicantActions } from "./applicantActions";
 import { applicantTabs } from "./applicantTabs";
 import { OfferStatusSection } from "./OfferStatusSection";
 import { OfferTab } from "./OfferTab";
-import { ReleaseDialog } from "./ReleaseDialog";
+import { PREPARING_MESSAGE, ReleaseDialog } from "./ReleaseDialog";
 import { statusSections } from "./statusSections";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -284,6 +291,65 @@ describe("ReleaseDialog", () => {
       await within(dialog).findByText(/Preview again/, { selector: "div" }),
     ).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).queryByTestId("viewer")).not.toBeInTheDocument());
+  });
+
+  it("gives preview and release a long timeout and shows a progress message meanwhile", async () => {
+    const posts = mockStaff(letters());
+    server.use(
+      http.post("*/api/v1/c/vdtc/applications/:id/offer-letter/preview", async () => {
+        await delay(150);
+        return HttpResponse.json(
+          {
+            previewId: "pre-1",
+            documentId: "doc-pre",
+            fileName: "preview.pdf",
+            templateName: "Standard offer",
+            templateVersion: 1,
+            offerDate: "2026-12-04",
+            warnings: [],
+          } satisfies LetterPreview,
+          { status: 201 },
+        );
+      }),
+    );
+    const post = vi.spyOn(api, "post");
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog", { name: "Release offer letter" });
+    const user = await fill(dialog);
+    expect(within(dialog).queryByText(PREPARING_MESSAGE)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(await within(dialog).findByText(PREPARING_MESSAGE)).toBeInTheDocument();
+    await within(dialog).findByTestId("viewer");
+    expect(within(dialog).queryByText(PREPARING_MESSAGE)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Release letter" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Release the offer letter" });
+    await user.click(within(confirm).getByRole("button", { name: "Release letter" }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith("/release"))).toBe(true));
+    const timeouts = post.mock.calls
+      .filter(([url]) => /offer-letter\/(preview|release)$/.test(String(url)))
+      .map(([, , config]) => config?.timeout);
+    expect(timeouts).toEqual([LETTER_REQUEST_TIMEOUT_MS, LETTER_REQUEST_TIMEOUT_MS]);
+    expect(LETTER_REQUEST_TIMEOUT_MS).toBeGreaterThan(120_000);
+    post.mockRestore();
+  });
+
+  it("a timeout after the long wait says the letter is still being prepared, not 'check your connection'", async () => {
+    mockStaff(letters());
+    const timeout = Object.assign(new Error("timeout of 180000ms exceeded"), {
+      isAxiosError: true,
+      code: "ECONNABORTED",
+    });
+    const realPost = api.post.bind(api);
+    const post = vi.spyOn(api, "post").mockImplementation((url, ...rest) =>
+      url.endsWith("/offer-letter/preview") ? Promise.reject(timeout) : realPost(url, ...rest),
+    );
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog", { name: "Release offer letter" });
+    const user = await fill(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(await within(dialog).findByText(/taking longer than expected/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Check your connection/)).not.toBeInTheDocument();
+    post.mockRestore();
   });
 
   it("revising needs a reason", async () => {

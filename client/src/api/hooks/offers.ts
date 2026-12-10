@@ -284,6 +284,14 @@ function useRefreshOffers(company: string) {
     ]);
 }
 
+/**
+ * Preview, release and revise convert the letter with LibreOffice, which can need a minute or two
+ * on a cold start (the server waits up to 300 s for its turn and stops a conversion at 120 s). The
+ * default 60 s request timeout would show "check your connection" while the server is still
+ * working, so these three calls wait longer (BUG-U33 note).
+ */
+export const LETTER_REQUEST_TIMEOUT_MS = 180_000;
+
 export function usePreviewLetter(company: string, applicationId: string) {
   return useIdempotentMutation<LetterInput, LetterPreview>({
     mutationFn: async (input, ctx) =>
@@ -291,7 +299,7 @@ export function usePreviewLetter(company: string, applicationId: string) {
         await api.post<LetterPreview>(
           cpath(company, `/applications/${applicationId}/offer-letter/preview`),
           input,
-          { idempotencyKey: ctx.idempotencyKey },
+          { idempotencyKey: ctx.idempotencyKey, timeout: LETTER_REQUEST_TIMEOUT_MS },
         )
       ).data,
   });
@@ -310,7 +318,7 @@ export function useReleaseLetter(company: string, applicationId: string) {
         await api.post<ReleaseResult>(
           cpath(company, `/applications/${applicationId}/offer-letter/release`),
           body,
-          { idempotencyKey: ctx.idempotencyKey },
+          { idempotencyKey: ctx.idempotencyKey, timeout: LETTER_REQUEST_TIMEOUT_MS },
         )
       ).data,
     onSettled: refresh,
@@ -327,6 +335,7 @@ export function useReviseLetter(company: string) {
       (
         await api.post<ReleaseResult>(cpath(company, `/offer-letters/${letterId}/revise`), body, {
           idempotencyKey: ctx.idempotencyKey,
+          timeout: LETTER_REQUEST_TIMEOUT_MS,
         })
       ).data,
     onSettled: refresh,
