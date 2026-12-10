@@ -123,7 +123,14 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /^Offer/ }).click();
-    await page.getByRole("button", { name: "Release offer letter", exact: true }).click();
+    // A rerun on the same database finds the letter released already (the release button is then gone).
+    const release = page.getByRole("button", { name: "Release offer letter", exact: true });
+    const canRelease = await release.waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false);
+    if (!canRelease) {
+      await expect(page.getByText("Released, awaiting answer").first()).toBeVisible({ timeout: 10_000 });
+      return;
+    }
+    await release.click();
     const dialog = page.getByRole("dialog", { name: "Release offer letter" });
     await dialog.getByLabel(/^Designation/).fill("Articled Assistant");
     await dialog.getByLabel(/^Joining date/).fill("01-02-2027");
@@ -137,7 +144,8 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     const confirm = page.getByRole("alertdialog", { name: "Release the offer letter" });
     await expect(confirm.getByText(CANDIDATE_NAME)).toBeVisible();
     await confirm.getByRole("button", { name: "Release letter", exact: true }).click();
-    await expect(dialog).toHaveCount(0, { timeout: 60_000 });
+    // Releasing converts the letter to PDF again (up to about a minute on this machine).
+    await expect(dialog).toHaveCount(0, { timeout: 150_000 });
     await expect(page.getByText("Released, awaiting answer").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/VDTC\/HR\/OL\/[^\s]+\/0001/).first()).toBeVisible();
     await expectNoIsoTimestamps(page);
@@ -162,7 +170,17 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await openApplicant(page);
     await expect(page.getByText("Hired").first()).toBeVisible({ timeout: 30_000 });
     await page.getByRole("tab", { name: /^Offer/ }).click();
-    await page.getByRole("button", { name: "Hiring record", exact: true }).click();
+    // The hiring record is made in the background (a PDF conversion): "The hiring record is being made." shows until
+    // it is ready, so reload the panel until its button appears.
+    const recordButton = page.getByRole("button", { name: "Hiring record", exact: true });
+    await expect(async () => {
+      if (!(await recordButton.isVisible())) {
+        await page.reload();
+        await page.getByRole("tab", { name: /^Offer/ }).click();
+      }
+      await expect(recordButton).toBeVisible({ timeout: 10_000 });
+    }).toPass({ timeout: 200_000, intervals: [5_000] });
+    await recordButton.click();
     await expect(page.getByTitle(`Hiring record of ${CANDIDATE_NAME}`).or(page.getByText(`Hiring record of ${CANDIDATE_NAME}`)).first()).toBeVisible({
       timeout: 60_000,
     });
