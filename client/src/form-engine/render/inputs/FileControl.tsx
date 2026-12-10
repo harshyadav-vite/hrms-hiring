@@ -140,6 +140,7 @@ export function FileControl({
           disabled={preview || full}
           onClick={() => inputRef.current?.click()}
           aria-describedby={a11y["aria-describedby"]}
+          aria-invalid={a11y["aria-invalid"]}
           aria-label={`${choose} for ${q.label}`}
           sx={{ alignSelf: "flex-start", minHeight: 44 }}
         >
