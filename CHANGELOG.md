@@ -8,7 +8,7 @@ This file is compiled from the per-unit fragments in `changelog.d/` (kept as the
 
 Nothing yet.
 
-## 1.5.0 — 10-12-2026
+## 1.5.0 — 11-12-2026
 
 First release: Phases 1 to 3 of the plan for V. D. Tiwari & Co. (`vdtc`) and Vite Knowledge Pvt. Ltd. (`vite`).
 Out of scope for this release: Phase 4 (live WhatsApp, reports, resume parsing, job boards, separate websites),
@@ -181,6 +181,8 @@ the DPDP data-subject flows, MFA and impersonation.
   owner; access tokens carry a type; production refuses to start without a trusted proxy and strong keys.
 - Public routes return explicit fields only; a leak sweep covers every public URL, and the negotiated salary is
   checked in every read, export, print, message, notification, event and log.
+- End-to-end tests drive both companies' full hiring flows (requisition to hiring record) and the access, refusal,
+  keyboard, zoom and WCAG 2.1 AA guard checks in a real browser.
 - Uploaded .docx files are checked as a whole package (no macros, external links, OLE, include fields or decoys);
   PDF actions and scripts are stripped when resumes are merged.
 - Every write request now runs its handler in one transaction; a failure after commit no longer turns a saved request
@@ -192,4 +194,11 @@ the DPDP data-subject flows, MFA and impersonation.
 - Reloading the page no longer signs the user out (the silent refresh and logout send a JSON body, and the refresh
   race is closed).
 - The Resumes PDF prints again; the first focus after a failed apply lands on the visible Choose-file button.
-- Offer previews hold no database transaction while LibreOffice converts the letter.
+- Offer previews hold no database transaction while LibreOffice converts the letter. Preview, release and revise wait
+  up to 180 seconds and the dialog says "Preparing the letter" while LibreOffice starts, instead of a connection error.
+- A document request whose items are all optional now completes, so the offer can be released.
+- The background scheduler (Celery beat) starts again on Django 6 (django-celery-beat 2.9.0), so interview and document
+  reminders, the pending-upload purge, backups and the other timed jobs run. The package is installed after the main
+  requirements with `pip install --no-deps -r server/requirements-beat.txt` because its metadata still caps Django
+  below 6.1; `scripts\setup-venv.ps1` and the server Docker image do this.
+- `dev-up.ps1` starts Redis reliably; the job list carries each job's department id.

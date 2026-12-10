@@ -28,6 +28,7 @@ Node 26+ are needed on the PC. Versions and paths: `..\local-stack\TOOLS.md`.
 
 ```powershell
 scripts\setup-venv.ps1                         # shared venv at server\.venv (once)
+                                               # (also installs requirements-beat.txt with --no-deps: see Known limits)
 scripts\make-env.ps1 -DbPassword <postgres pw> # creates .env, generates secrets, shows ENCRYPTION_KEYS once: store it separately
 cd client; npm ci; cd ..
 scripts\reset-db.ps1                           # drop/create the DB from .env, migrate, seed, bootstrap the technical admin
@@ -167,6 +168,10 @@ websites); the DPDP flows (no data export, correction or erasure requests, conse
 job: all data is kept); MFA for any role; impersonation; a user manual and ViteDocs; static UI mock-ups.
 Also: WhatsApp is built but switched off; files are stored in PostgreSQL (no object store); one Redis broker only;
 English only; the Docker images are untested on the build PC.
+`django-celery-beat` 2.9.0 (`server/requirements-beat.txt`) is installed with `pip install --no-deps` after
+`requirements.txt` because its package metadata still caps Django below 6.1; the code runs on Django 6.1 and is covered
+by `core/tests/test_beat_scheduler.py`. `setup-venv.ps1` and `docker/Dockerfile.server` do this; move the pin into
+`requirements.txt` once a release declares Django 6.1 support.
 
 ## Open decisions
 
