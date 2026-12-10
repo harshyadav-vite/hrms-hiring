@@ -288,11 +288,15 @@ test.describe("Vite job post from requisition to publication", () => {
     const managerOption = manager.locator("option", { hasText: "Anil Joshi" }).first();
     await expect(managerOption).toBeAttached({ timeout: 20_000 });
     // Drafts autosave 800 ms after the last change: wait for the save so the text is kept for the next steps.
-    const saved = page.waitForResponse(
-      (r) => r.request().method() === "PATCH" && /\/jobs\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok(),
-    );
-    await manager.selectOption(String(await managerOption.getAttribute("value")));
-    await saved;
+    // A rerun finds the manager chosen already: selecting the same value changes nothing and saves nothing.
+    const managerValue = String(await managerOption.getAttribute("value"));
+    if ((await manager.inputValue()) !== managerValue) {
+      const saved = page.waitForResponse(
+        (r) => r.request().method() === "PATCH" && /\/jobs\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok(),
+      );
+      await manager.selectOption(managerValue);
+      await saved;
+    }
     await expectNoIsoTimestamps(page);
   });
 
@@ -787,13 +791,12 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await expectNoIsoTimestamps(page);
   });
 
-  test("hiring manager verifies one document and sends the other back once", async ({ page }) => {
+  test("hiring manager sends the salary slip back once with a reason", async ({ page }) => {
     await signInAs(page, "vite.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Documents/ }).click();
     await expect(page.getByText("Submitted, to check").first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: `Verify ${ITEMS[0]}`, exact: true }).click();
-    await expect(page.getByRole("list", { name: "Requested documents" }).getByText("Verified", { exact: true })).toHaveCount(1, { timeout: 20_000 });
+    // Review is open only while the request is Submitted, so the item to fix is flagged before the other is verified.
     await page.getByRole("button", { name: `Needs re-upload for ${ITEMS[1]}`, exact: true }).click();
     const ask = page.getByRole("alertdialog").or(page.getByRole("dialog")).last();
     await ask.getByLabel("What should the candidate fix?").fill(SEND_BACK_REASON);
@@ -812,7 +815,7 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await openCandidateStatus(page, flow);
     await expect(page.getByRole("heading", { name: "Your documents" })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(SEND_BACK_REASON).first()).toBeVisible();
-    // The verified item is locked; only the item sent back takes a file.
+    // Only the item sent back needs a new file.
     const slip = page.getByRole("group", { name: ITEMS[1] });
     await slip.locator('input[type="file"]').setInputFiles(PDF);
     await expect(slip.getByText(/Uploaded sample-test-set\.pdf/)).toBeVisible({ timeout: 30_000 });
@@ -826,7 +829,8 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Documents/ }).click();
     await expect(page.getByText(/Submitted, to check|Documents verified/).first()).toBeVisible({ timeout: 20_000 });
-    for (const item of ITEMS) {
+    // The optional salary slip first, then the required Aadhaar card: that one completes the request.
+    for (const item of [...ITEMS].reverse()) {
       // A rerun on the same database finds the item verified already (no Verify button).
       const verify = page.getByRole("button", { name: `Verify ${item}`, exact: true });
       if (await verify.isVisible()) await verify.click();

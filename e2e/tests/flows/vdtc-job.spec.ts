@@ -114,11 +114,15 @@ test.describe("VDTC job post from requisition to publication", () => {
     const managerOption = manager.locator("option", { hasText: "Kavita Menon" }).first();
     await expect(managerOption).toBeAttached({ timeout: 20_000 });
     // Drafts autosave 800 ms after the last change: wait for the save so the text is kept for the next steps.
-    const saved = page.waitForResponse(
-      (r) => r.request().method() === "PATCH" && /\/jobs\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok(),
-    );
-    await manager.selectOption(String(await managerOption.getAttribute("value")));
-    await saved;
+    // A rerun finds the manager chosen already: selecting the same value changes nothing and saves nothing.
+    const managerValue = String(await managerOption.getAttribute("value"));
+    if ((await manager.inputValue()) !== managerValue) {
+      const saved = page.waitForResponse(
+        (r) => r.request().method() === "PATCH" && /\/jobs\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok(),
+      );
+      await manager.selectOption(managerValue);
+      await saved;
+    }
     await expectNoIsoTimestamps(page);
   });
 
