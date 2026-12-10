@@ -32,12 +32,20 @@ test.describe("VDTC documents, interview-day print and offer", () => {
   test("hiring manager requests the job's documents from the qualified applicant", async ({ page }) => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
-    await page.getByRole("button", { name: "Request documents", exact: true }).click();
+    // A rerun on the same database finds the request already sent (the applicant is past the Interview stage and the button is disabled).
+    const request = page.getByRole("button", { name: "Request documents", exact: true });
+    if (!(await request.isEnabled({ timeout: 10_000 }).catch(() => false))) {
+      await page.getByRole("tab", { name: /Documents/ }).click();
+      await expect(page.getByText(/Waiting for the candidate|Submitted|Verified/).first()).toBeVisible({ timeout: 20_000 });
+      return;
+    }
+    await request.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Request documents" })).toBeVisible();
     await dialog.getByLabel(/^Last day to upload/).fill(DUE_DATE);
     await dialog.getByRole("button", { name: "Send request", exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    await page.getByRole("tab", { name: /Documents/ }).click();
     await expect(page.getByText("Waiting for the candidate").first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
@@ -50,6 +58,9 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await expect(page).toHaveURL(/\/interviews\/[^/]+\/packet$/);
     await page.getByRole("link", { name: "Interview day" }).click();
     await expect(page).toHaveURL(/\/interviews\/day\/[^/]+$/);
+    // The print actions (Print batch, Resumes PDF) sit on the day's Test scores screen.
+    await page.getByRole("link", { name: "Test scores", exact: true }).click();
+    await expect(page).toHaveURL(/\/interviews\/day\/[^/]+\/scores$/);
     await page.getByRole("button", { name: "Resumes PDF", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Resumes for the day" });
     await expect(dialog).toBeVisible();

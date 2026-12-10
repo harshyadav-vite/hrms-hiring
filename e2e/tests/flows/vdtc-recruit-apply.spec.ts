@@ -5,6 +5,8 @@
 import { test, expect, type Page } from "../../support/test";
 import { assertStackUp } from "../../support/stack";
 import { openPath } from "../../support/nav";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { rememberCandidateDevice } from "../../support/candidate";
 import { latestMail, otpFrom, statusPathFrom, type MailMessage } from "../../support/mail";
 import { readState, requireState, saveState } from "../../support/state";
@@ -50,7 +52,8 @@ async function verifyAndFill(page: Page): Promise<void> {
   await page.getByRole("group", { name: /^Resume/ }).locator("input[type=file]").setInputFiles({
     name: "resume.pdf",
     mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+    // A real one-page PDF: the interview-day Resumes PDF skips files it cannot merge.
+    buffer: readFileSync(RESUME_PDF),
   });
   await page.getByRole("checkbox", { name: /I declare that the information/ }).check();
   // The resume uploads in the background: wait for its confirmation before the review step checks the form.
@@ -59,6 +62,7 @@ async function verifyAndFill(page: Page): Promise<void> {
 
 const COMPANY = "vdtc";
 const JOB_TITLE = "Audit Associate (Articleship)";
+const RESUME_PDF = fileURLToPath(new URL("./fixtures/sample-test-set.pdf", import.meta.url));
 // One address per run: the server allows 5 codes per e-mail per hour, and repeated runs would use that up.
 const CANDIDATE = {
   name: "Priya Sharma",
