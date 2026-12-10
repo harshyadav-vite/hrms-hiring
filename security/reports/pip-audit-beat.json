@@ -1,0 +1,1 @@
+{"dependencies": [{"name": "django-celery-beat", "version": "2.9.0", "vulns": []}], "fixes": []}

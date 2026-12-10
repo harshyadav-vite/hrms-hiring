@@ -28,8 +28,10 @@ FROM base AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY server/requirements.txt .
+COPY server/requirements.txt server/requirements-beat.txt ./
 RUN pip install --prefix=/install -r requirements.txt
+# Pinned apart: its metadata caps Django below 6.1 (see requirements-beat.txt), so no dependency resolution.
+RUN pip install --prefix=/install --no-deps -r requirements-beat.txt
 
 # ---- runtime ---------------------------------------------------------------------------------
 FROM base AS runtime

@@ -95,13 +95,16 @@ def semgrep_entry() -> dict:
 
 def pip_entry() -> dict:
     data = load("pip-audit.json")
-    vulns = [d for d in data.get("dependencies", []) if d.get("vulns")]
-    count = sum(len(d["vulns"]) for d in vulns)
+    # django-celery-beat is pinned in server/requirements-beat.txt (its metadata caps Django below 6.1, so it cannot be
+    # resolved with the rest) and audited with --no-deps; its dependencies are in requirements.txt (U40).
+    beat = load("pip-audit-beat.json")
+    deps = [*data.get("dependencies", []), *beat.get("dependencies", [])]
+    count = sum(len(d.get("vulns", [])) for d in deps)
     return entry(
         "pip-audit", version_of([str(VENV / "pip-audit.exe"), "--version"]),
-        "pip-audit -r server/requirements.txt -f json",
+        "pip-audit -r server/requirements.txt -f json; pip-audit -r server/requirements-beat.txt --no-deps --disable-pip -f json",
         "pip-audit.json", 0, 0, 0, count, "No known vulnerabilities in resolved packages.",
-        notes=f"{len(data.get('dependencies', []))} packages resolved (incl. transitive).",
+        notes=f"{len(deps)} packages resolved (incl. transitive; django-celery-beat from pip-audit-beat.json).",
         result="pass" if count == 0 else "fail",
     )
 

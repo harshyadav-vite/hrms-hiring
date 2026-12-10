@@ -31,7 +31,9 @@ def _requirement_lines(path: Path) -> list[str]:
     return out
 
 
-@pytest.mark.parametrize("name", ["requirements.txt", "requirements-dev.txt"])
+@pytest.mark.parametrize(
+    "name", ["requirements.txt", "requirements-dev.txt", "requirements-beat.txt"]
+)
 def test_a06_python_requirements_are_exact_pins(name):
     lines = _requirement_lines(SERVER / name)
     assert lines, f"{name} has no requirements"
@@ -44,6 +46,24 @@ def test_a06_python_lockfile_style_pins_cover_the_runtime_set():
     lines = _requirement_lines(SERVER / "requirements.txt")
     assert len(lines) >= 10
     assert all(">=" not in line and "~=" not in line and "<" not in line for line in lines)
+
+
+def test_a06_beat_pin_is_apart_and_its_dependencies_are_pinned_in_the_runtime_set():
+    """django-celery-beat's metadata caps Django below 6.1, so it is installed with --no-deps from its
+    own file (U40); the packages it needs must therefore be pinned in requirements.txt."""
+    runtime = {
+        line.split("==")[0].lower() for line in _requirement_lines(SERVER / "requirements.txt")
+    }
+    assert "django-celery-beat" not in runtime
+    beat = _requirement_lines(SERVER / "requirements-beat.txt")
+    assert len(beat) == 1 and beat[0].lower().startswith("django-celery-beat==")
+    assert {
+        "django-timezone-field",
+        "python-crontab",
+        "cron-descriptor",
+        "tzdata",
+        "celery",
+    } <= runtime
 
 
 def test_a06_client_lockfile_is_committed():

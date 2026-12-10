@@ -32,8 +32,8 @@
   {
     "tool": "pip-audit",
     "version": "2.10.1",
-    "command": "pip-audit -r server/requirements.txt -f json",
-    "ranAt": "2026-12-09T13:29:53+05:30",
+    "command": "pip-audit -r server/requirements.txt -f json; pip-audit -r server/requirements-beat.txt --no-deps --disable-pip -f json",
+    "ranAt": "2026-12-11T00:11:48+05:30",
     "result": "pass",
     "high": 0,
     "medium": 0,
@@ -42,7 +42,7 @@
     "report": "security/reports/pip-audit.json",
     "raw": 0,
     "triage": "No known vulnerabilities in resolved packages.",
-    "notes": "62 packages resolved (incl. transitive)."
+    "notes": "62 packages resolved (incl. transitive; django-celery-beat from pip-audit-beat.json)."
   },
   {
     "tool": "npm audit (client prod)",
