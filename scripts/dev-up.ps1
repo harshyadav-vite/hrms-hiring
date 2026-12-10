@@ -33,7 +33,9 @@ else {
 # Redis (Celery broker only)
 if (Test-Port 6379) { Write-Host "  redis already running (port 6379)" }
 else {
-    Start-Bg "redis" (Get-RedisServerExe) @($script:RedisConf) $script:LocalStack
+    # The msys2 build reads an absolute Windows path (D:\...) as /D:/... and fails: pass the file name
+    # relative to local-stack (the working directory), which is also what its `dir ./redis-data` needs.
+    Start-Bg "redis" (Get-RedisServerExe) @((Split-Path -Leaf $script:RedisConf)) $script:LocalStack
     if (-not (Wait-Port 6379 20)) { throw "Redis did not start; see $script:RunDir\redis.err" }
 }
 
