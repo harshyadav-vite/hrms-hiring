@@ -6,7 +6,7 @@ import { test, expect, type Page } from "../../support/test";
 import { assertStackUp } from "../../support/stack";
 import { signInAs } from "../../support/users";
 import { openPath } from "../../support/nav";
-import { latestMail, otpFrom } from "../../support/mail";
+import { openCandidateStatus } from "../../support/candidate";
 import { requireState } from "../../support/state";
 import { expectNoIsoTimestamps } from "../../support/formatters";
 
@@ -16,22 +16,6 @@ const DUE_DATE = "31-01-2027";
 const ITEMS = ["Aadhaar card", "Last salary slip or offer letter"];
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
-
-/** The candidate's status page after the e-mail code (a fresh browser context each time). */
-async function openCandidateStatus(page: Page): Promise<void> {
-  const sentAt = Date.now();
-  const sent = page.waitForResponse((r) => r.url().includes("/public/otp/send") && r.request().method() === "POST");
-  await openPath(page, requireState("candidateStatusPath"));
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  const status = (await sent).status();
-  const mail = await latestMail({
-    to: requireState("candidateEmail"),
-    subjectIncludes: "verification code",
-    sinceMs: status === 429 ? Date.now() - 10 * 60_000 : sentAt,
-  });
-  await page.getByLabel("6-digit code").fill(otpFrom(mail));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-}
 
 /** Opens the applicant's side panel from the Applicants list (the list keeps ?open=<application id>). */
 async function openApplicant(page: Page): Promise<void> {

@@ -6,7 +6,7 @@ import { test, expect, type Page } from "../../support/test";
 import { assertStackUp } from "../../support/stack";
 import { signInAs } from "../../support/users";
 import { openPath } from "../../support/nav";
-import { latestMail, otpFrom } from "../../support/mail";
+import { openCandidateStatus } from "../../support/candidate";
 import { requireState, saveState } from "../../support/state";
 import { expectNoIsoTimestamps } from "../../support/formatters";
 
@@ -35,18 +35,7 @@ test.describe("VDTC interview stage", () => {
   });
 
   test("candidate confirms the interview on the status page", async ({ page }) => {
-    const sentAt = Date.now();
-    const sent = page.waitForResponse((r) => r.url().includes("/public/otp/send") && r.request().method() === "POST");
-    await openPath(page, requireState("candidateStatusPath"));
-    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-    const status = (await sent).status();
-    const mail = await latestMail({
-      to: requireState("candidateEmail"),
-      subjectIncludes: "verification code",
-      sinceMs: status === 429 ? Date.now() - 10 * 60_000 : sentAt,
-    });
-    await page.getByLabel("6-digit code").fill(otpFrom(mail));
-    await page.getByRole("button", { name: "Verify", exact: true }).click();
+    await openCandidateStatus(page);
 
     await expect(page.getByRole("heading", { name: /Your interview/ })).toBeVisible({ timeout: 20_000 });
     // A rerun on the same database finds the slot already confirmed: accept that state.

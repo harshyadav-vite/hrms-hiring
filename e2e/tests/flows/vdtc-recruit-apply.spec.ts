@@ -5,6 +5,7 @@
 import { test, expect, type Page } from "../../support/test";
 import { assertStackUp } from "../../support/stack";
 import { openPath } from "../../support/nav";
+import { rememberCandidateDevice } from "../../support/candidate";
 import { latestMail, otpFrom, statusPathFrom, type MailMessage } from "../../support/mail";
 import { readState, requireState, saveState } from "../../support/state";
 import { expectNoIsoTimestamps } from "../../support/formatters";
@@ -126,6 +127,7 @@ test.describe("VDTC candidate applies on a phone", () => {
     await page.getByLabel("6-digit code").fill(otpFrom(mail));
     await page.getByRole("button", { name: "Verify", exact: true }).click();
     await expect(page.getByText(requireState("applicationNumber")).first()).toBeVisible({ timeout: 20_000 });
+    await rememberCandidateDevice(page);
     const body = (await page.locator("body").innerText()).toLowerCase();
     for (const forbidden of ["score", "panel", "notes", "scorecard"]) {
       expect(body, `status page must not show "${forbidden}"`).not.toContain(forbidden);
