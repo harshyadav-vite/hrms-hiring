@@ -231,8 +231,12 @@ test.describe("VDTC job post from requisition to publication", () => {
     await expect(page.getByText("Aadhaar card").first()).toBeVisible();
 
     await page.getByRole("tab", { name: /Offer and settings/ }).click();
-    await page.locator("select#job-offer-template").selectOption({ index: 1 });
-    await expect(page.getByText(/This is the DRAFT placeholder/).first()).toBeVisible();
+    // The company's own template (uploaded in set-up): a job on the DRAFT placeholder cannot release letters.
+    const template = page.locator("select#job-offer-template");
+    const own = template.locator("option", { hasText: "VDTC offer letter" }).first();
+    await expect(own).toBeAttached({ timeout: 20_000 });
+    await template.selectOption(String(await own.getAttribute("value")));
+    await expect(page.getByText(/This is the DRAFT placeholder/)).toHaveCount(0);
     await expectNoIsoTimestamps(page);
   });
 

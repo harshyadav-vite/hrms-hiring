@@ -27,6 +27,8 @@ test.describe.configure({ mode: "serial", timeout: 240_000 });
 // ---- part: vdtc-hiring ----
 {
 const COMPANY = "vite";
+  const OFFER_TEMPLATE = "Vite offer letter";
+  const OFFER_DOCX = fileURLToPath(new URL("./fixtures/offer-letter.docx", import.meta.url));
 
 /** A saved secret shows "Replace" instead of the input (SecretInput); open the input first. */
 async function replaceSecret(group: Locator): Promise<void> {
@@ -174,6 +176,21 @@ test.describe("Vite hiring loop", () => {
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
     }
     await expect(page.getByRole("gridcell", { name: DEPARTMENT.code, exact: true })).toBeVisible();
+  });
+
+  test("technical admin uploads the company's own offer letter template (replaces the DRAFT placeholder)", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
+    await openPath(page, `/c/${COMPANY}/settings/offer-templates`);
+    const listed = await page.getByRole("gridcell", { name: OFFER_TEMPLATE, exact: true }).first().waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+    if (!listed) {
+      await page.getByRole("button", { name: "Upload template" }).click();
+      const dialog = page.getByRole("dialog", { name: "Upload offer letter template" });
+      await dialog.getByLabel("Template name").fill(OFFER_TEMPLATE);
+      await dialog.getByLabel("Word file").setInputFiles(OFFER_DOCX);
+      await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+      await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    }
+    await expect(page.getByRole("gridcell", { name: OFFER_TEMPLATE, exact: true }).first()).toBeVisible();
   });
 
   test("technical admin creates the five Vite people through Users", async ({ page, request }) => {
@@ -405,8 +422,12 @@ test.describe("Vite job post from requisition to publication", () => {
     await expect(page.getByText("Aadhaar card").first()).toBeVisible();
 
     await page.getByRole("tab", { name: /Offer and settings/ }).click();
-    await page.locator("select#job-offer-template").selectOption({ index: 1 });
-    await expect(page.getByText(/This is the DRAFT placeholder/).first()).toBeVisible();
+    // The company's own template (uploaded in set-up): a job on the DRAFT placeholder cannot release letters.
+    const template = page.locator("select#job-offer-template");
+    const own = template.locator("option", { hasText: "Vite offer letter" }).first();
+    await expect(own).toBeAttached({ timeout: 20_000 });
+    await template.selectOption(String(await own.getAttribute("value")));
+    await expect(page.getByText(/This is the DRAFT placeholder/)).toHaveCount(0);
     await expectNoIsoTimestamps(page);
   });
 

@@ -4,6 +4,7 @@
 //
 // Data: the technical admin builds set-up; people are created through /admin/users (see support/users.ts).
 // The requisition, job, applicant and offer are created through the UI and carried between steps in `state`.
+import { fileURLToPath } from "node:url";
 import { test, expect } from "../../support/test";
 import type { Locator } from "@playwright/test";
 import { assertStackUp } from "../../support/stack";
@@ -12,6 +13,8 @@ import { switchTo } from "../../support/session";
 import { openPath } from "../../support/nav";
 
 const COMPANY = "vdtc";
+const OFFER_TEMPLATE = "VDTC offer letter";
+const OFFER_DOCX = fileURLToPath(new URL("./fixtures/offer-letter.docx", import.meta.url));
 
 /** A saved secret shows "Replace" instead of the input (SecretInput); open the input first. */
 async function replaceSecret(group: Locator): Promise<void> {
@@ -158,6 +161,21 @@ test.describe("VDTC hiring loop", () => {
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
     }
     await expect(page.getByRole("gridcell", { name: DEPARTMENT.code, exact: true })).toBeVisible();
+  });
+
+  test("technical admin uploads the company's own offer letter template (replaces the DRAFT placeholder)", async ({ page, request }) => {
+    await signInBootstrapAdmin(page, request);
+    await openPath(page, `/c/${COMPANY}/settings/offer-templates`);
+    const listed = await page.getByRole("gridcell", { name: OFFER_TEMPLATE, exact: true }).first().waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+    if (!listed) {
+      await page.getByRole("button", { name: "Upload template" }).click();
+      const dialog = page.getByRole("dialog", { name: "Upload offer letter template" });
+      await dialog.getByLabel("Template name").fill(OFFER_TEMPLATE);
+      await dialog.getByLabel("Word file").setInputFiles(OFFER_DOCX);
+      await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+      await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    }
+    await expect(page.getByRole("gridcell", { name: OFFER_TEMPLATE, exact: true }).first()).toBeVisible();
   });
 
   test("technical admin creates the five VDTC people through Users", async ({ page, request }) => {
