@@ -24,7 +24,7 @@ test("second application: refused with the status-link e-mail; withdraw, then re
   // Same job again, same e-mail: the code step passes, the submit is refused (ALREADY_APPLIED, 409).
   await openApplyFor(dup, c.email);
   const mail = await sendCode(dup, c.email);
-  await dup.getByLabel("6-digit code").fill(otpFrom(mail));
+  await dup.getByLabel("6-digit code").fill(otpFrom(mail!));
   await dup.getByRole("button", { name: "Verify", exact: true }).click();
   await fillForm(dup, c);
   await dup.waitForTimeout(9_000); // G07: let the 8 second minimum pass

@@ -833,7 +833,7 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await expect(page.getByText(`Reason given: ${SEND_BACK_REASON}`)).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Send back", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Send back to the candidate" });
-    await expect(dialog.getByRole("list", { name: "Items to fix" })).toContainText(ITEMS[1]);
+    await expect(dialog.getByRole("list", { name: "Items to fix" })).toContainText(ITEMS[1]!);
     await dialog.getByRole("button", { name: "Send back", exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByText("Sent back", { exact: true }).first()).toBeVisible({ timeout: 20_000 });

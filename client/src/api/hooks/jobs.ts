@@ -135,6 +135,7 @@ export interface JobRow {
   title: string;
   slug: string;
   state: JobState;
+  departmentId: string;
   departmentName: string;
   locations: string[];
   openings: number;

@@ -5,7 +5,11 @@ djangorestframework-camel-case==1.4.2
 psycopg[binary]==3.3.9
 celery==5.7.0
 redis==8.2.0
-django-celery-beat==2.1.0
+# django-celery-beat itself is pinned in requirements-beat.txt (see the note there). Its own dependencies
+# are pinned here so the plain `pip install -r requirements.txt` brings them in.
+django-timezone-field==7.2.2
+python-crontab==3.4.0
+cron-descriptor==1.4.5
 django-celery-results==2.6.0
 PyJWT==2.15.1
 argon2-cffi==25.1.0

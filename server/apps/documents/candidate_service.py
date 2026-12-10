@@ -300,7 +300,8 @@ def _answers_from_store(doc_request: DocumentRequest) -> tuple[dict, dict]:
 def submit(application, *, request=None) -> dict:
     """Submit the documents: every required item supplied (checked from stored metadata) and
     nothing still flagged for re-upload. Moves the request to ``submitted`` and tells the hiring
-    manager. A second submit is ``STATE_NOT_ALLOWED``."""
+    manager (an all-optional request submitted with nothing supplied is verified at once).
+    A second submit is ``STATE_NOT_ALLOWED``."""
     with transaction.atomic():
         doc_request = _lock_request(application)
         answers, problems = _answers_from_store(doc_request)
@@ -312,8 +313,8 @@ def submit(application, *, request=None) -> dict:
             errors.setdefault(sub.item_id, []).append(
                 "Replace this document, or remove it, before you submit."
             )
-        if not answers and not errors:
-            errors = {"form": ["Add at least one document before you submit."]}
+        # An all-optional checklist may be submitted empty (nothing is required, so nothing is
+        # missing); it is then complete at once (AS-249).
         if errors:
             raise ValidationFailed("Some documents still need attention.", field_errors=errors)
         before = doc_request.state
@@ -332,8 +333,33 @@ def submit(application, *, request=None) -> dict:
             request=request,
             source="public",
         )
+        _complete_if_nothing_to_review(doc_request, request)
         _notify_submitted(application, doc_request)
     return section(application)
+
+
+def _complete_if_nothing_to_review(doc_request: DocumentRequest, request) -> None:
+    """A request whose items are all optional and none was supplied has nothing for staff to
+    verify: it is verified as it is submitted (AS-249). A supplied item goes to review as usual."""
+    states = dict(doc_request.submissions.values_list("item_id", "state"))
+    if not common.is_complete(doc_request.snapshot, states):
+        return
+    doc_request.state = "verified"
+    doc_request.verified_at = timezone.now()
+    doc_request.save()
+    record_event(
+        event_type="documents.request.verified",
+        company=doc_request.application.company,
+        subject=doc_request,
+        payload={
+            "application_id": str(doc_request.application_id),
+            "before": {"state": "submitted"},
+            "after": {"state": "verified"},
+            "reason": "nothing_supplied_all_optional",
+        },
+        request=request,
+        source="public",
+    )
 
 
 def _notify_submitted(application, doc_request: DocumentRequest) -> None:

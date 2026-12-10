@@ -40,6 +40,12 @@ try {
     & $pipAudit -r (Join-Path $repo "server\requirements.txt") -f json -o (Join-Path $reports "pip-audit.json")
     $results.pip_audit = $LASTEXITCODE
 
+    # django-celery-beat is pinned in its own file (its metadata caps Django below 6.1, so pip cannot resolve it
+    # next to Django 6.1); its dependencies are already in requirements.txt, so no resolution is needed (U40).
+    Write-Host "== pip-audit (server/requirements-beat.txt, --no-deps)"
+    & $pipAudit -r (Join-Path $repo "server\requirements-beat.txt") --no-deps --disable-pip -f json -o (Join-Path $reports "pip-audit-beat.json")
+    $results.pip_audit_beat = $LASTEXITCODE
+
     Write-Host "== npm audit --omit=dev (client)"
     Push-Location (Join-Path $repo "client")
     $results.npm_audit_client_prod = Invoke-NpmAudit "--omit=dev" (Join-Path $reports "npm-audit-client-prod.json")

@@ -40,7 +40,7 @@ test("G06: autosave restores after a reload and is cleared after submit", async 
   const c = freshCandidate("autosave");
   await openApplyFor(page, c.email);
   const mail = await sendCode(page, c.email);
-  await page.getByLabel("6-digit code").fill(otpFrom(mail));
+  await page.getByLabel("6-digit code").fill(otpFrom(mail!));
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   // Only non-personal answers are kept in the browser (autosave.ts: PII and system questions are never stored).
   await page.getByLabel(/Total work experience/).fill("7");

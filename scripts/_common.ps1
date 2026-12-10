@@ -95,7 +95,9 @@ function Stop-Bg([string]$Name) {
     if (-not (Test-Path $file)) { Write-Host "  ${Name}: no pid file (not started by dev-up)"; return }
     $procId = [int](Get-Content -LiteralPath $file -TotalCount 1)
     if (Get-Process -Id $procId -ErrorAction SilentlyContinue) {
-        & taskkill.exe /PID $procId /T /F 2>&1 | Out-Null    # whole tree (runserver reloader, vite)
+        # whole tree (runserver reloader, vite); through cmd so a child that already exited cannot
+        # raise a NativeCommandError record in Windows PowerShell
+        & cmd.exe /c "taskkill.exe /PID $procId /T /F >nul 2>&1"
         Write-Host "  $Name stopped"
     } else { Write-Host "  $Name was not running" }
     Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue

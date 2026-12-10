@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Create or update the shared Python venv at <ROOT>\hrms\server\.venv from requirements-dev.txt.
+  Create or update the shared Python venv at <ROOT>\hrms\server\.venv from requirements-dev.txt
+  plus requirements-beat.txt (installed with --no-deps).
   All worktrees use this one venv.
 #>
 [CmdletBinding()]
@@ -16,4 +17,8 @@ if (-not (Test-Path $script:VenvPython)) {
 Invoke-Native $script:VenvPython @("-m", "pip", "install", "--quiet", "--upgrade", "pip")
 $req = Join-Path $script:RepoRoot "server\requirements-dev.txt"
 Invoke-Native $script:VenvPython @("-m", "pip", "install", "--quiet", "-r", $req)
+# django-celery-beat is pinned in its own file: its metadata caps Django below 6.1, so pip would refuse to
+# resolve it with Django 6.1 (see server\requirements-beat.txt). Its dependencies are in requirements.txt.
+$beat = Join-Path $script:RepoRoot "server\requirements-beat.txt"
+Invoke-Native $script:VenvPython @("-m", "pip", "install", "--quiet", "--no-deps", "-r", $beat)
 Write-Host "Venv ready: $script:VenvPython"
