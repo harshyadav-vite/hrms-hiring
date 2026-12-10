@@ -117,13 +117,12 @@ def public_documents_payload(doc_request: DocumentRequest | None) -> dict | None
 
 
 def _can_submit(doc_request: DocumentRequest, item_status: dict) -> bool:
-    """Cheap hint for the Submit button: nothing waiting on a required item, nothing flagged."""
-    supplied = False
+    """Cheap hint for the Submit button: nothing waiting on a required item, nothing flagged. An
+    all-optional checklist may be submitted empty (AS-249)."""
     for q in common.questions_of(doc_request.snapshot):
         state = (item_status.get(q["id"]) or {}).get("state", "waiting")
         if state == "needs_reupload":
             return False
         if state == "waiting" and q.get("required"):
             return False
-        supplied = supplied or state in ("uploaded", "verified")
-    return supplied
+    return True

@@ -3,8 +3,8 @@
 Each item is set to ``verified`` or ``needs_reupload`` (reason required). Only a ``submitted``
 request is reviewed, and only an ``uploaded`` item. "Send back" emails one
 ``documents_reupload`` message listing every item that needs re-upload and moves the request to
-``sent_back``. When every required item is verified the request becomes ``verified`` (I02:
-read-only for the candidate).
+``sent_back``. When every required item and every optional item the candidate supplied is verified
+the request becomes ``verified`` (I02: read-only for the candidate; AS-249).
 """
 
 from __future__ import annotations
@@ -86,12 +86,10 @@ def _record(ctx, event_type, doc_request, submission, before, after, request, ex
     )
 
 
-def _all_required_verified(doc_request: DocumentRequest) -> bool:
-    required = {q["id"] for q in common.questions_of(doc_request.snapshot) if q.get("required")}
-    if not required:
-        return False
+def _is_complete(doc_request: DocumentRequest) -> bool:
+    """Every required item verified and every supplied optional item verified (AS-249)."""
     states = dict(doc_request.submissions.values_list("item_id", "state"))
-    return all(states.get(item) == "verified" for item in required)
+    return common.is_complete(doc_request.snapshot, states)
 
 
 def verify_item(ctx, submission_id, *, request=None) -> DocumentRequest:
@@ -117,7 +115,7 @@ def verify_item(ctx, submission_id, *, request=None) -> DocumentRequest:
             {"state": "verified"},
             request,
         )
-        if _all_required_verified(doc_request):
+        if _is_complete(doc_request):
             doc_request.state = "verified"
             doc_request.verified_at = now
             doc_request.updated_by = ctx.actor
