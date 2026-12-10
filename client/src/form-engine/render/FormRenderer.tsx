@@ -15,7 +15,7 @@ import { visibility } from "../engine/logic";
 import type { AnswerMap, FileRef, FormSchema, Question } from "../schema";
 import { ToneChip, type Tone } from "@/shared/components/chips";
 import { describeError } from "./describeError";
-import { ErrorSummary, type SummaryItem } from "./ErrorSummary";
+import { ErrorSummary, focusTarget, type SummaryItem } from "./ErrorSummary";
 import { buildSteps } from "./plan";
 import { QuestionField } from "./QuestionField";
 
@@ -68,12 +68,6 @@ const STATUS_TONE: Record<keyof typeof STATUS_LABEL, Tone> = {
 };
 
 const dedupe = (items: string[]): string[] => items.filter((m, i) => items.indexOf(m) === i);
-
-function firstFocusable(el: Element | null): HTMLElement | null {
-  if (!el) return null;
-  if (el.matches("input,select,textarea,button")) return el as HTMLElement;
-  return el.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea,button");
-}
 
 /**
  * Renders a form schema: the public application form (apply), the builder preview (preview), a
@@ -203,9 +197,15 @@ export function FormRenderer(props: FormRendererProps) {
   // Focus the first invalid control after the errors are on screen.
   useEffect(() => {
     if (focusTick === 0) return;
-    const invalid =
-      rootRef.current?.querySelector('[aria-invalid="true"],[data-invalid="true"]') ?? null;
-    firstFocusable(invalid)?.focus();
+    // Document order is the visual order. An invalid wrapper with nothing focusable in it is skipped.
+    const invalid = rootRef.current?.querySelectorAll('[aria-invalid="true"],[data-invalid="true"]');
+    for (const el of Array.from(invalid ?? [])) {
+      const target = focusTarget(el);
+      if (target) {
+        target.focus();
+        break;
+      }
+    }
   }, [focusTick]);
 
   // A new step starts at its heading so screen readers read it.
