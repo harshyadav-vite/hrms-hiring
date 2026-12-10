@@ -229,19 +229,24 @@ describe("day buttons and the drawer action", () => {
     await waitFor(() => expect(asked).toBe(1));
   });
 
-  it("prints the merged PDF through a sandboxed frame and names the skipped resumes", async () => {
+  it("prints the merged PDF through a hidden frame and names the skipped resumes", async () => {
     const created = vi.fn(() => "blob:x");
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }));
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }),
+    );
     server.use(
-      http.get("*/api/v1/c/vdtc/interview-batches/:id/resumes.pdf", () =>
-        new HttpResponse(new Uint8Array([37, 80, 68, 70]), {
-          headers: {
-            "content-type": "application/pdf",
-            "x-resumes-merged": "2",
-            "x-resumes-skipped": "1",
-            "x-resumes-skipped-numbers": "VDTC-AUD-2026-0002",
-          },
-        }),
+      http.get(
+        "*/api/v1/c/vdtc/interview-batches/:id/resumes.pdf",
+        () =>
+          new HttpResponse(new Uint8Array([37, 80, 68, 70]), {
+            headers: {
+              "content-type": "application/pdf",
+              "x-resumes-merged": "2",
+              "x-resumes-skipped": "1",
+              "x-resumes-skipped-numbers": "VDTC-AUD-2026-0002",
+            },
+          }),
       ),
     );
     renderWithProviders(<DayPrintActions company="vdtc" batchId="batch-1" />, {
@@ -254,8 +259,9 @@ describe("day buttons and the drawer action", () => {
     await user.click(await screen.findByRole("button", { name: "viewer: Resumes in slot order" }));
     await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
     const frame = document.querySelector("iframe");
-    expect(frame?.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");
-    expect(frame?.getAttribute("sandbox")).not.toContain("allow-scripts");
+    // no sandbox: browsers will not load their PDF viewer in a sandboxed frame (BUG-U33-05);
+    // the server strips PDF actions instead (core.pdf merge_pdfs)
+    expect(frame?.hasAttribute("sandbox")).toBe(false);
     frame?.remove();
     vi.unstubAllGlobals();
   });
