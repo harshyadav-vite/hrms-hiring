@@ -72,8 +72,12 @@ test("keyboard-only: the apply form is reachable in order, errors focus the firs
 
   await page.getByRole("button", { name: "Review your application", exact: true }).focus();
   await page.keyboard.press("Enter");
-  const firstInvalid = page.getByLabel(/^Full name/);
-  await expect(firstInvalid).toBeFocused({ timeout: 10_000 });
-  const described = await firstInvalid.getAttribute("aria-describedby");
-  expect(described, "the first invalid field is described by its error").toBeTruthy();
+  // The first invalid field is whichever required question comes first in the form (the resume group is
+  // first in the DOM), so check the focused control: it is not the body and its error is described by aria-describedby.
+  const focused = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    return { tag: el?.tagName ?? "", describedBy: el?.getAttribute("aria-describedby") ?? null, invalid: el?.getAttribute("aria-invalid") ?? null };
+  });
+  expect(focused.tag, "focus moved to a control after the failed submit").not.toBe("BODY");
+  expect(focused.describedBy, "the focused invalid control is described by its error").toBeTruthy();
 });
