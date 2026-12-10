@@ -171,8 +171,12 @@ def public_probes(p) -> dict[str, tuple[str, str, dict | None]]:
         ),
         "documents:public-section": ("get", f"{status}/documents", None),
         "documents:public-upload": ("post", f"{status}/documents/uploads", {}),
-        "documents:public-value": ("post", f"{status}/documents/items/qpan/value", {}),
-        "documents:public-remove-file": ("post", f"{status}/documents/items/qpan/remove-file", {}),
+        "documents:public-value": ("post", f"{status}/documents/items/qpancard/value", {}),
+        "documents:public-remove-file": (
+            "post",
+            f"{status}/documents/items/qpancard/remove-file",
+            {},
+        ),
         "documents:public-file": ("get", f"{status}/documents/files/{uuid.uuid4()}", None),
         "documents:public-submit": ("post", f"{status}/documents/submit", {}),
     }
