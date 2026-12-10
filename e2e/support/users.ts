@@ -129,6 +129,8 @@ export async function ensurePerson(page: Page, spec: PersonSpec, request: APIReq
   if (readCache().people[spec.key]) return;
   const password = newPassword();
   await openPath(page, "/admin/users");
+  // The success toast of the previous person must be gone before the next click (it can cover the button).
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("button", { name: "New user" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^Full name/).fill(spec.fullName);

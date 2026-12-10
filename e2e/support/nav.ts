@@ -7,6 +7,9 @@ import type { Page } from "@playwright/test";
 
 /** Opens `path` in the app: in-app when the app shell is showing, otherwise a full page load. */
 export async function openPath(page: Page, path: string): Promise<void> {
+  // A toast stays while the pointer rests on it (sonner pauses on hover) and then covers the next button:
+  // park the pointer in the corner so earlier toasts can leave.
+  await page.mouse.move(1, 1);
   const inApp = (await page.getByRole("navigation", { name: "Primary" }).count()) > 0;
   if (!inApp) {
     await page.goto(path);
