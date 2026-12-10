@@ -8,7 +8,7 @@ import { openPath } from "../../support/nav";
 
 export type DemoKey =
   | "rec.vdtc" | "rec.vite" | "both.recruiter"
-  | "hr.vdtc" | "hm1.vdtc" | "hm1.vite" | "hm2.vdtc"
+  | "hr.vdtc" | "hr.vite" | "hm1.vdtc" | "hm1.vite" | "hm2.vdtc"
   | "panel1.vdtc" | "panel2.vdtc";
 
 const EMAIL: Record<DemoKey, string> = {
@@ -16,6 +16,7 @@ const EMAIL: Record<DemoKey, string> = {
   "rec.vite": "demo.rec@vite.co.in",
   "both.recruiter": "demo.both@vdtc.co.in",
   "hr.vdtc": "demo.hr@vdtc.co.in",
+  "hr.vite": "demo.hr@vite.co.in",
   "hm1.vdtc": "demo.hm1@vdtc.co.in",
   "hm1.vite": "demo.hm1@vite.co.in",
   "hm2.vdtc": "demo.hm2@vdtc.co.in",
