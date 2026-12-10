@@ -11,10 +11,10 @@ function printPdf(data: ArrayBuffer): void {
   const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
-  // The file is a candidate's upload (the server strips its actions, but treat it as untrusted):
-  // no scripts, no forms, no popups. Same-origin is needed so this page can call print() on it;
-  // allow-modals lets the print dialog open.
-  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+  // No `sandbox` here: browsers refuse to load their PDF viewer inside a sandboxed frame, so the
+  // frame stays empty and print() throws (BUG-U33-05). The bytes are safe to show as they are:
+  // core.pdf merge_pdfs strips every page's /Annots and /AA and copies no document-level actions,
+  // and the browser's PDF viewer does not run page scripts.
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
   frame.onload = () => {
     frame.contentWindow?.focus();
