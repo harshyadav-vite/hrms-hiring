@@ -21,7 +21,7 @@ Decision vocabulary: `fixed-needed (BUG-U32-NN)`, `false-positive (why)`, `accep
 | django nan-injection (1) | server/core/middleware.py:202 (`bool(secret and supplied and ...)`) | false-positive: the value is a header presence check whose result is a boolean; no `float`/`complex`/`bool` cast of user input drives a sink. The comparison already uses `hmac.compare_digest`. |
 | Parse warnings (2, not findings): TypeScript parser could not parse two client files | client/src/form-engine/index.ts:3 (`import type`), client/src/modules/documents/documents.test.tsx:29 (generic arrow call) | coverage gap noted, not a security issue. Those two files are not covered by semgrep rules for their syntax; ESLint and tsc cover them. Recorded for the orchestrator. |
 
-### pip-audit (server/requirements.txt, 62 packages resolved incl. transitive): 0 known vulnerabilities. pass.
+### pip-audit (server/requirements.txt + requirements-beat.txt, 62 packages resolved incl. transitive): 0 known vulnerabilities. pass.
 
 ### npm audit
 - client, `--omit=dev`: 0 vulnerabilities. pass.
