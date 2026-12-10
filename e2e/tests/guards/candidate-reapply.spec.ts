@@ -61,15 +61,20 @@ test("second application: refused with the status-link e-mail; withdraw, then re
 });
 
 // The accepted wording (no link on screen; the link goes by e-mail). See notes: this is not a bug.
-test("a second application shows the already-applied message from the server", async ({ page }) => {
+test("a second application shows the already-applied message from the server", async ({ page, browser }) => {
   const c = freshCandidate("dupwording");
   await applyFully(page, c);
-  await openApplyFor(page, c.email);
-  const mail = await sendCode(page, c.email);
-  await page.getByLabel("6-digit code").fill(otpFrom(mail));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await fillForm(page, c);
-  await page.waitForTimeout(9_000); // G07
-  await reviewAndSubmit(page);
-  await expect(page.getByText(ALREADY).first()).toBeVisible({ timeout: 20_000 });
+  // A second browser: the first one is trusted for this e-mail and would get no code (C10).
+  const other = await browser.newContext();
+  const dup = await other.newPage();
+  await openApplyFor(dup, c.email);
+  const mail = await sendCode(dup, c.email);
+  expect(mail, "a code mail for an untrusted browser").not.toBeNull();
+  await dup.getByLabel("6-digit code").fill(otpFrom(mail as NonNullable<typeof mail>));
+  await dup.getByRole("button", { name: "Verify", exact: true }).click();
+  await fillForm(dup, c);
+  await dup.waitForTimeout(9_000); // G07
+  await reviewAndSubmit(dup);
+  await expect(dup.getByText(ALREADY).first()).toBeVisible({ timeout: 20_000 });
+  await other.close();
 });
