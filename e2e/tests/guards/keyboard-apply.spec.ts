@@ -73,7 +73,7 @@ async function keyboardToEmptySubmit(page: Page): Promise<{ tag: string; describ
 test("keyboard-only: order, the first invalid question takes focus, progress is announced", async ({ page }) => {
   const info = await keyboardToEmptySubmit(page);
   expect(info.tag, "focus moved into the form after the failed submit").not.toBe("BODY");
-  expect(info.order.join(" | "), "Tab order follows the visual order (name, phone, experience)").toMatch(/Phone/);
+  expect(info.order.join(" | "), "Tab order follows the visual order: name, e-mail, phone, experience").toMatch(/qfullname.*qemail.*qphone.*qexperience/);
   await expect(page.getByText(/This field is required\./).first()).toBeVisible();
 });
 
