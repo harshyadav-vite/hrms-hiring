@@ -38,4 +38,3 @@ test.describe("job builder journey (W2)", () => {
     expect(page).toBeTruthy();
   });
 });
-});

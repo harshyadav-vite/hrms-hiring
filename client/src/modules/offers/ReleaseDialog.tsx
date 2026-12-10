@@ -31,6 +31,8 @@ interface Props {
   onClose(): void;
 }
 
+export const PREPARING_MESSAGE = "Preparing the letter. This can take up to a minute or two.";
+
 function SalaryLines({ lines }: { lines: string[] }) {
   return (
     <ul className="m-0 mt-1 list-disc pl-5">
@@ -89,6 +91,13 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
 
   const fail = (e: unknown) => {
     const error = normalizeError(e);
+    if (error.code === "TIMEOUT") {
+      // Only after the long wait: the server may still be finishing, so do not blame the network.
+      setFormError(
+        "The letter is taking longer than expected. Wait a minute, then press Preview again. A letter already released will not be sent twice.",
+      );
+      return;
+    }
     setLines(error.code === "SALARY_WORDS_FOUND" ? (error.fieldErrors.lines ?? []) : []);
     if (error.code === "PREVIEW_STALE") setMade(null);
     const placed = error.code === "VALIDATION_ERROR" && applyFieldErrors(e, form.setError);
@@ -119,6 +128,7 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
   const draft = made?.warnings.includes("DRAFT_TEMPLATE") ?? false;
   const overOpenings = made?.warnings.includes("OPENINGS_EXCEEDED") ?? false;
   const pending = release.isPending || revise.isPending;
+  const busy = preview.isPending || pending;
   const reasonOk = !revising || reasonText.trim().length > 0;
 
   const doRelease = async () => {
@@ -181,6 +191,11 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
               {application.candidateName} · {application.jobTitle}
               {revising ? ` · replaces ${revising.referenceNo}` : ""}
             </p>
+            {busy ? (
+              <Alert severity="info" role="status">
+                {PREPARING_MESSAGE}
+              </Alert>
+            ) : null}
             {formError ? (
               <Alert severity="error">
                 {formError}

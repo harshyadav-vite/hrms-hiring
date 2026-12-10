@@ -214,6 +214,7 @@ def job_row(job: JobPost) -> dict:
         "title": job.title,
         "slug": job.slug,
         "state": job.state,
+        "department_id": str(job.department_id),
         "department_name": job.department.name,
         "locations": sorted(loc.name for loc in job.locations.all()),
         "openings": job.openings,

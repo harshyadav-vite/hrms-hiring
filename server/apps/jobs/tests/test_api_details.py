@@ -130,6 +130,20 @@ def test_hiring_manager_sees_only_own_department_and_named_jobs(
     assert api(hiring_manager).get(f"{BASE}/{foreign.pk}").status_code == 404
 
 
+def test_list_rows_carry_the_department_id_and_name(company, department, hiring_manager, api):
+    own = make_job(company, requisition__department=department)
+    other_dept = Department.objects.create(company=company, name="Tax", code="TAX")
+    named = make_job(company, requisition__department=other_dept, hiring_manager=hiring_manager)
+    rows = {r["id"]: r for r in api(hiring_manager).get(BASE).json()["results"]}
+    assert rows[str(own.pk)]["departmentId"] == str(department.pk)
+    assert rows[str(own.pk)]["departmentName"] == department.name
+    assert rows[str(named.pk)]["departmentId"] == str(other_dept.pk)
+    # own-department scoping is visible: a row outside the manager's department is one they manage
+    assert {r["departmentId"] for r in rows.values() if r["id"] != str(named.pk)} == {
+        str(department.pk)
+    }
+
+
 # --- eligible requisitions and create ------------------------------------------------------
 
 
@@ -521,6 +535,7 @@ def test_list_filters_sort_and_columns(company, department, hr_admin, api):
     assert {
         "id",
         "state",
+        "departmentId",
         "departmentName",
         "locations",
         "openings",

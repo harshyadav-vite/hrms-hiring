@@ -130,7 +130,7 @@ def build_full_pipeline(stage: str = "applied", *, company=None, job=None, panel
             verified_at=timezone.now() if verified else None,
             requested_by=manager,
         )
-        for item_id in ("qpan", "qdob"):
+        for item_id in ("qpancard", "qbirthdate"):
             DocumentSubmissionFactory(
                 request=p.document_request,
                 item_id=item_id,

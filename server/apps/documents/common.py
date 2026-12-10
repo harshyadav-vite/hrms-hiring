@@ -53,6 +53,24 @@ def question_map(schema: dict | None) -> dict[str, dict]:
     return {q["id"]: q for q in questions_of(schema)}
 
 
+def is_complete(schema: dict | None, states: dict[str, str]) -> bool:
+    """Is the request's set fully verified? ``states`` maps item id to submission state (AS-249).
+
+    Every required item must be verified; an optional item must be verified once the candidate has
+    supplied it (``uploaded`` or ``needs_reupload``); an optional item left ``waiting`` does not
+    block. A checklist with no items is never complete."""
+    questions = questions_of(schema)
+    if not questions:
+        return False
+    for q in questions:
+        state = states.get(q["id"])
+        if state == "verified":
+            continue
+        if q.get("required") or state in ("uploaded", "needs_reupload"):
+            return False
+    return True
+
+
 def file_rules(question: dict) -> tuple[set[str], int, int]:
     """``(accept, max_bytes, max_files)`` of a file item, with the engine's defaults. Used for
     uploads and again at submit, from what is stored."""

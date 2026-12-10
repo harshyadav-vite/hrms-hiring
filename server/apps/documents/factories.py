@@ -31,7 +31,7 @@ def checklist_schema() -> dict:
                 "title": "Identity",
                 "items": [
                     {
-                        "id": "qpan",
+                        "id": "qpancard",
                         "type": "file",
                         "label": "PAN card",
                         "required": True,
@@ -39,7 +39,7 @@ def checklist_schema() -> dict:
                         "validation": {"accept": ["pdf", "jpg"], "maxSizeMb": 5},
                     },
                     {
-                        "id": "qdob",
+                        "id": "qbirthdate",
                         "type": "date",
                         "label": "Date of birth",
                         "required": True,
@@ -89,5 +89,5 @@ class DocumentSubmissionFactory(DjangoModelFactory):
         model = DocumentSubmission
 
     request = factory.SubFactory(DocumentRequestFactory)
-    item_id = "qpan"
+    item_id = "qpancard"
     state = "waiting"

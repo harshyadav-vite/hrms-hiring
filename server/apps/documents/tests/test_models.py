@@ -53,9 +53,9 @@ def test_request_state_checked_and_verified_needs_date():
 
 def test_submission_unique_per_item_and_state_rules():
     request = DocumentRequestFactory()
-    DocumentSubmissionFactory(request=request, item_id="qpan")
+    DocumentSubmissionFactory(request=request, item_id="qpancard")
     with pytest.raises(IntegrityError), transaction.atomic():
-        DocumentSubmissionFactory(request=request, item_id="qpan")
+        DocumentSubmissionFactory(request=request, item_id="qpancard")
     with pytest.raises(IntegrityError), transaction.atomic():
         DocumentSubmissionFactory(request=request, item_id="q2", state="needs_reupload", reason="")
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -72,3 +72,11 @@ def test_submission_unique_per_item_and_state_rules():
     )
     with pytest.raises(IntegrityError), transaction.atomic():
         DocumentSubmissionFactory(request=request, item_id="q6", state="weird")
+
+
+def test_factory_default_checklist_is_accepted_by_the_form_engine():
+    from apps.documents.factories import checklist_schema
+    from apps.forms import drafts
+
+    stored, _notices = drafts.prepare(checklist_schema(), kind="checklist")
+    drafts.require_publishable(stored, kind="checklist")  # raises when an id or rule is rejected
