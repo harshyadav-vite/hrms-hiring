@@ -7,13 +7,24 @@ export interface SummaryItem {
   message: string;
 }
 
+const FOCUSABLE = "input:not([type=hidden]):not([hidden]),select,textarea,button:not([disabled])";
+
+/**
+ * The control to focus inside a field wrapper (or the element itself when it is a control). The hidden
+ * <input type=file> behind a "Choose file" button is skipped: it cannot take focus, so the visible
+ * button (which carries the aria-describedby and aria-invalid) is the target.
+ */
+export function focusTarget(el: Element | null): HTMLElement | null {
+  if (!el) return null;
+  if (el.matches(FOCUSABLE)) return el as HTMLElement;
+  return el.querySelector<HTMLElement>(FOCUSABLE);
+}
+
 /** Focus the control for a field id; groups (radios, checkboxes) focus their first input. */
 export function focusField(root: ParentNode, fieldId: string): void {
   const el = root.querySelector<HTMLElement>(`[id="${CSS.escape(fieldId)}"]`);
   if (!el) return;
-  const target = el.matches("input,select,textarea,button")
-    ? el
-    : el.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea,button");
+  const target = focusTarget(el);
   (target ?? el).focus();
   (target ?? el).scrollIntoView?.({ block: "center" });
 }
