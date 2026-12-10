@@ -886,7 +886,7 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await dialog.getByRole("button", { name: "Release letter", exact: true }).click();
 
     // The confirmation names the candidate before the letter goes out.
-    const confirm = page.getByRole("dialog", { name: "Release the offer letter" });
+    const confirm = page.getByRole("alertdialog", { name: "Release the offer letter" });
     await expect(confirm.getByText(CANDIDATE_NAME)).toBeVisible();
     await confirm.getByRole("button", { name: "Release letter", exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 60_000 });
@@ -907,7 +907,7 @@ test.describe("Vite documents, interview-day print and offer", () => {
     // The first preview converts the letter to PDF (LibreOffice cold start: about 70 s on this machine).
     await expect(dialog.getByLabel("Letter preview", { exact: true })).toBeVisible({ timeout: 150_000 });
     await dialog.getByRole("button", { name: "Release revised letter", exact: true }).click();
-    const confirm = page.getByRole("dialog", { name: "Release the revised letter" });
+    const confirm = page.getByRole("alertdialog", { name: "Release the revised letter" });
     await expect(confirm.getByText(CANDIDATE_NAME)).toBeVisible();
     await confirm.getByRole("button", { name: "Release letter", exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 60_000 });
