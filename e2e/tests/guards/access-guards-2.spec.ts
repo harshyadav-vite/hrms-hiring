@@ -33,12 +33,20 @@ test.beforeAll(async () => {
   await assertStackUp();
 });
 
-test("a user with no company sees the no-company message after sign-in", async ({ page, request }) => {
+test("a user with no company is refused at sign-in with the no-company message", async ({ page, request }) => {
   await signInBootstrapAdmin(page, request);
   await ensurePerson(page, noCompany, request);
   await page.context().clearCookies();
-  await signInAs(page, noCompany.key);
-  await expect(page.getByText(NO_COMPANY).first()).toBeVisible({ timeout: 20_000 });
+  // The refusal comes at sign-in (sessions.py: NO_COMPANY_ACCESS after the password was right), so the
+  // user stays on /login with the alert. loginAs would wait for the app shell and cannot be used here.
+  const cached = readCache().people[noCompany.key];
+  if (!cached) throw new Error("No cached password for the no-company user");
+  await page.goto("/login");
+  await page.getByLabel(/^Email/).fill(noCompany.email);
+  await page.getByLabel(/^Password/).fill(cached.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: NO_COMPANY })).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/login/);
 });
 
 test("removing a company takes effect on the user's next click", async ({ page, browser, request }) => {
@@ -57,8 +65,9 @@ test("removing a company takes effect on the user's next click", async ({ page, 
   const adminApi = await apiLogin(request, admin.email, admin.password);
   const listed = await adminApi.get(`/users?search=${encodeURIComponent(leaver.email)}`);
   expect(listed.ok(), "user list for the admin").toBeTruthy();
-  const body = (await listed.json()) as { items?: { id: string; email: string }[] };
-  const row = (body.items ?? []).find((u) => u.email === leaver.email);
+  // Paginated list: the rows are under "results" (core/pagination.py).
+  const body = (await listed.json()) as { results?: { id: string; email: string }[] };
+  const row = (body.results ?? []).find((u) => u.email === leaver.email);
   expect(row, "leaver in the user list").toBeTruthy();
   const removed = await request.put(`${apiBase}/users/${row?.id}/companies`, {
     headers: { Authorization: `Bearer ${adminApi.accessToken}`, "Idempotency-Key": `u34-remove-${stamp}` },
@@ -66,8 +75,15 @@ test("removing a company takes effect on the user's next click", async ({ page, 
   });
   expect(removed.status(), "remove the company").toBeLessThan(300);
 
-  // The next navigation in the open session: the app shows the access refusal or the no-company page.
-  await openPath(leaverPage, "/c/vdtc/requisitions");
+  // The open session still holds its old menu (the client refreshes the user only on session events), so the
+  // change lands on the next request the leaver makes: the server refuses it with 403 (company not assigned).
+  const denied = leaverPage.waitForResponse((r) => r.url().includes("/api/v1/c/vdtc/requisitions") && r.status() === 403, {
+    timeout: 20_000,
+  });
+  await leaverPage.getByRole("searchbox").first().fill("u34");
+  expect((await denied).status()).toBe(403);
+  // A fresh load sees the new access: the access refusal (or the no-company page).
+  await leaverPage.goto("/c/vdtc/requisitions");
   await expect(leaverPage.getByText(new RegExp(`${NO_ACCESS}|no company access yet`)).first()).toBeVisible({ timeout: 20_000 });
   await leaverCtx.close();
 });
