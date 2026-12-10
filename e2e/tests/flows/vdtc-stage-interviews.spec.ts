@@ -19,7 +19,14 @@ async function openApplicant(page: Page): Promise<void> {
   await openPath(page, `/c/vdtc/applicants`);
   // Rows open on click (the name is a cell, not a link).
   await page.getByRole("gridcell", { name: CANDIDATE_NAME, exact: true }).first().click();
-  await expect(page).toHaveURL(/\/c\/vdtc\/applicants\/[^/]+/, { timeout: 20_000 });
+  // The applicant opens in a side panel: the list keeps its path and adds ?open=<application id>.
+  await expect(page).toHaveURL(/\/c\/vdtc\/applicants\?open=[^&]+/, { timeout: 20_000 });
+}
+
+/** The applicant panel's path and query, so later tests reopen the same applicant. */
+function applicantLocation(page: Page): string {
+  const url = new URL(page.url());
+  return `${url.pathname}${url.search}`;
 }
 
 test.describe("VDTC interview stage", () => {
@@ -42,8 +49,10 @@ test.describe("VDTC interview stage", () => {
     await page.getByRole("button", { name: "Verify", exact: true }).click();
 
     await expect(page.getByRole("heading", { name: /Your interview/ })).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: "Confirm", exact: true }).click();
-    await expect(page.getByText(/Confirmed|You have confirmed/).first()).toBeVisible({ timeout: 20_000 });
+    // A rerun on the same database finds the slot already confirmed: accept that state.
+    const confirm = page.getByRole("button", { name: "Confirm", exact: true });
+    if (await confirm.count()) await confirm.click();
+    await expect(page.getByText(/You have confirmed this interview|Confirmed/).first()).toBeVisible({ timeout: 20_000 });
 
     // The candidate never sees scores, panel names or notes (text assertions).
     const body = (await page.locator("body").innerText()).toLowerCase();
@@ -56,7 +65,7 @@ test.describe("VDTC interview stage", () => {
   test("hiring manager marks the candidate present on the interview day", async ({ page }) => {
     await signInAs(page, "vdtc.hiringManager");
     await openApplicant(page);
-    saveState({ applicantPath: new URL(page.url()).pathname });
+    saveState({ applicantPath: applicantLocation(page) });
     await page.getByRole("tab", { name: /Decisions/ }).click();
     await page.getByRole("link", { name: "Open the interview packet" }).click();
     await expect(page).toHaveURL(/\/interviews\/[^/]+\/packet$/);
