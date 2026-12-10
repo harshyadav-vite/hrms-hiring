@@ -8,18 +8,25 @@ import { fileURLToPath } from "node:url";
 import { expect, type Cookie, type Page } from "@playwright/test";
 import { latestMail, otpFrom } from "./mail";
 import { openPath } from "./nav";
-import { requireState } from "./state";
+import { requireState as vdtcRequireState, type FlowStateApi } from "./state";
 
-const cookieFile = fileURLToPath(new URL("./.cache/candidate-device.json", import.meta.url));
+const cacheDir = fileURLToPath(new URL("./.cache/", import.meta.url));
+
+/** One device-cookie file per company flow (the VDTC flow keeps the original name). */
+function cookieFileFor(flow?: FlowStateApi): string {
+  return `${cacheDir}candidate-device${flow && flow.namespace !== "vdtc" ? `-${flow.namespace}` : ""}.json`;
+}
 const DEVICE_COOKIE = "hrms_cd";
 
-function savedCookies(): Cookie[] {
+function savedCookies(flow?: FlowStateApi): Cookie[] {
+  const cookieFile = cookieFileFor(flow);
   if (!existsSync(cookieFile)) return [];
   return JSON.parse(readFileSync(cookieFile, "utf8")) as Cookie[];
 }
 
 /** Keeps the trusted-device cookie of this browser context for the later steps. */
-export async function rememberCandidateDevice(page: Page): Promise<void> {
+export async function rememberCandidateDevice(page: Page, flow?: FlowStateApi): Promise<void> {
+  const cookieFile = cookieFileFor(flow);
   const device = (await page.context().cookies()).filter((c) => c.name === DEVICE_COOKIE);
   if (device.length === 0) return;
   mkdirSync(dirname(cookieFile), { recursive: true });
@@ -27,8 +34,9 @@ export async function rememberCandidateDevice(page: Page): Promise<void> {
 }
 
 /** Opens the candidate's status page and gets past the e-mail code step (trusted device or a fresh code). */
-export async function openCandidateStatus(page: Page): Promise<void> {
-  const saved = savedCookies();
+export async function openCandidateStatus(page: Page, flow?: FlowStateApi): Promise<void> {
+  const requireState = flow ? flow.requireState : vdtcRequireState;
+  const saved = savedCookies(flow);
   if (saved.length > 0) await page.context().addCookies(saved);
   const statusPath = requireState("candidateStatusPath");
   const codeStep = page.getByRole("heading", { name: "Check your email" });
@@ -52,7 +60,7 @@ export async function openCandidateStatus(page: Page): Promise<void> {
     await page.getByLabel("6-digit code").fill(otpFrom(mail));
     await page.getByRole("button", { name: "Verify", exact: true }).click();
     await expect(codeStep).toHaveCount(0, { timeout: 20_000 });
-    await rememberCandidateDevice(page);
+    await rememberCandidateDevice(page, flow);
     return;
   }
   throw new Error("The candidate status page still asks for a code after waiting out the resend rule.");

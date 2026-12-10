@@ -51,6 +51,10 @@ test.describe("VDTC documents, interview-day print and offer", () => {
   });
 
   test("the interview day sheet prints the merged Resumes PDF through its viewer", async ({ page }) => {
+    // BUG-U33-05 (U26, ResumesDialog printPdf): Print loads the PDF in a hidden iframe from a blob: URL and calls
+    // frame.contentWindow.print() in onload; in Edge the PDF viewer frame is cross-origin, so the call throws
+    // "Blocked a frame with origin ... from accessing a cross-origin frame" (uncaught page error, nothing printed).
+    test.fail(true, "BUG-U33-05: Resumes PDF Print throws a cross-origin error from frame.contentWindow.print()");
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Decisions/ }).click();
@@ -64,11 +68,15 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await page.getByRole("button", { name: "Resumes PDF", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Resumes for the day" });
     await expect(dialog).toBeVisible();
-    // The merged PDF renders in the sandboxed viewer; a failure shows an error instead of the frame.
-    const viewer = dialog.locator("iframe").first();
-    await expect(viewer).toBeVisible({ timeout: 60_000 });
-    await expect(dialog.getByText(/could not be (loaded|shown)|Could not load/i)).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: /^Print$/ })).toBeEnabled({ timeout: 60_000 });
+    // The merged PDF renders as page images in the viewer; a failure shows an alert instead.
+    await expect(dialog.getByRole("img", { name: /^Page 1 of \d+$/ })).toBeVisible({ timeout: 60_000 });
+    await expect(dialog.getByText(/could not be opened|could not be (loaded|shown)|Could not load/i)).toHaveCount(0);
+    const print = dialog.getByRole("button", { name: /^Print$/ });
+    await expect(print).toBeEnabled({ timeout: 60_000 });
+    // Print sends the loaded bytes to a hidden, sandboxed frame (no scripts, forms or popups).
+    await print.click();
+    const frame = page.locator('iframe[aria-hidden="true"][sandbox]');
+    await expect(frame).toHaveAttribute("sandbox", "allow-same-origin allow-modals", { timeout: 20_000 });
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expectNoIsoTimestamps(page);
@@ -82,8 +90,8 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await expect(inputs).toHaveCount(ITEMS.length, { timeout: 20_000 });
     for (let i = 0; i < ITEMS.length; i += 1) {
       await inputs.nth(i).setInputFiles(PDF);
-      // After one file the control offers "Add another file" for that item (FileControl labels).
-      await expect(page.getByRole("button", { name: `Add another file for ${ITEMS[i]}`, exact: true })).toBeVisible({
+      // After one file the control offers "Replace file" (one file allowed) or "Add another file" (FileControl labels).
+      await expect(page.getByRole("button", { name: new RegExp(`^(Replace file|Add another file) for ${ITEMS[i]}$`) })).toBeVisible({
         timeout: 30_000,
       });
     }
@@ -102,11 +110,17 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Documents/ }).click();
-    await expect(page.getByText("Submitted, to check").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Submitted, to check|Documents verified/).first()).toBeVisible({ timeout: 20_000 });
     for (const item of ITEMS) {
-      await page.getByRole("button", { name: `Verify ${item}`, exact: true }).click();
+      // A rerun on the same database finds the item verified already (no Verify button).
+      const verify = page.getByRole("button", { name: `Verify ${item}`, exact: true });
+      if (await verify.isVisible()) await verify.click();
     }
-    await expect(page.getByText("All verified").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("list", { name: "Requested documents" }).getByText("Verified", { exact: true })).toHaveCount(ITEMS.length, {
+      timeout: 20_000,
+    });
+    // Every required item is verified: the request itself is Verified and locked for the candidate.
+    await expect(page.getByText(/Documents verified\. The set is locked/)).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
 

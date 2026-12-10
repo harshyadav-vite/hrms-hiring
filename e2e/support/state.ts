@@ -5,26 +5,53 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const stateFile = fileURLToPath(new URL("./.cache/vdtc-state.json", import.meta.url));
+const cacheDir = fileURLToPath(new URL("./.cache/", import.meta.url));
+
+/** The VDTC flow keeps its state in vdtc-state.json; another company's flow uses its own file. */
+function stateFileFor(namespace: string): string {
+  return `${cacheDir}${namespace}-state.json`;
+}
 
 export type FlowState = Record<string, string | number | boolean>;
 
-export function readState(): FlowState {
-  if (!existsSync(stateFile)) return {};
-  return JSON.parse(readFileSync(stateFile, "utf8")) as FlowState;
+function read(namespace: string): FlowState {
+  const file = stateFileFor(namespace);
+  if (!existsSync(file)) return {};
+  return JSON.parse(readFileSync(file, "utf8")) as FlowState;
 }
 
-export function saveState(patch: FlowState): void {
-  mkdirSync(dirname(stateFile), { recursive: true });
-  const next = { ...readState(), ...patch };
-  writeFileSync(stateFile, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+function save(namespace: string, patch: FlowState): void {
+  mkdirSync(dirname(stateFileFor(namespace)), { recursive: true });
+  const next = { ...read(namespace), ...patch };
+  writeFileSync(stateFileFor(namespace), `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
-/** Returns a state value or throws, naming the spec that should have written it. */
-export function requireState(key: string): string {
-  const value = readState()[key];
+function require(namespace: string, key: string): string {
+  const value = read(namespace)[key];
   if (value === undefined || value === "") {
-    throw new Error(`Flow state "${key}" is missing: run the earlier VDTC spec first.`);
+    throw new Error(`Flow state "${key}" is missing: run the earlier ${namespace.toUpperCase()} spec first.`);
   }
   return String(value);
 }
+
+/** State helpers bound to one company's flow ("vdtc" or "vite"). */
+export interface FlowStateApi {
+  readonly namespace: string;
+  readState(): FlowState;
+  saveState(patch: FlowState): void;
+  requireState(key: string): string;
+}
+
+export function stateFor(namespace: string): FlowStateApi {
+  return {
+    namespace,
+    readState: () => read(namespace),
+    saveState: (patch) => save(namespace, patch),
+    requireState: (key) => require(namespace, key),
+  };
+}
+
+const vdtc = stateFor("vdtc");
+export const readState = vdtc.readState;
+export const saveState = vdtc.saveState;
+export const requireState = vdtc.requireState;

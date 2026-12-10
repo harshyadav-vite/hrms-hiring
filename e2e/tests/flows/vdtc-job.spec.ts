@@ -207,10 +207,14 @@ test.describe("VDTC job post from requisition to publication", () => {
     }
     const uploadTitle = page.getByLabel(/^Upload section title/).first();
     if ((await uploadTitle.inputValue()) === "") await uploadTitle.fill("Identity and income documents");
+    // A request is verified (and the offer can be released) only when every REQUIRED item is verified; a checklist
+    // of optional items alone never completes (BUG-U33-06), so the flow marks its items Required.
+    const REQUIRED_ITEMS = ["Aadhaar card", "Last salary slip or offer letter"];
     for (const item of ["Aadhaar card", "Last salary slip or offer letter"]) {
       if ((await page.getByText(item, { exact: true }).count()) > 0) continue;
       await page.locator("[data-add-question]").first().click();
       await page.getByLabel(/^(Question|Item)/).fill(item);
+      if (REQUIRED_ITEMS.includes(item)) await page.getByLabel(/^Required/).check();
       await page.getByRole("button", { name: "Done", exact: true }).click();
     }
     await expect(page.getByText("Aadhaar card").first()).toBeVisible();
