@@ -71,7 +71,13 @@ test.describe("VDTC interview stage", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Test score/ }).click();
-    await page.getByRole("button", { name: /^(Enter score|Correct score)$/ }).click();
+    // A rerun on the same database finds the score already entered (the button then reads "Correct score").
+    const alreadyEntered = await page.getByRole("button", { name: "Correct score", exact: true }).waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+    if (alreadyEntered) {
+      await expect(page.getByText("7.5").first()).toBeVisible();
+      return;
+    }
+    await page.getByRole("button", { name: "Enter score", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel(/^Marks \(out of/).fill("7.5");
     const set = dialog.getByLabel("Test set used");
