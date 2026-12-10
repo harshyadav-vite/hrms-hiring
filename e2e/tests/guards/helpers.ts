@@ -23,7 +23,7 @@ const EMAIL: Record<DemoKey, string> = {
   "panel2.vdtc": "demo.panel2@vdtc.co.in",
 };
 
-function demoPassword(): string {
+export function demoPassword(): string {
   const file = fileURLToPath(new URL("../../../.env", import.meta.url));
   if (!existsSync(file)) throw new Error("Worktree .env is missing (run new-worktree.ps1).");
   const match = /^DEMO_PASSWORD=(.+)$/m.exec(readFileSync(file, "utf8"));
@@ -43,3 +43,8 @@ export async function menuLabels(page: Page): Promise<string[]> {
 }
 
 export { openPath };
+
+/** Email and password of a seeded demo user (for API shortcuts only). */
+export function demoLogin(key: DemoKey): { email: string; password: string } {
+  return { email: EMAIL[key], password: demoPassword() };
+}
