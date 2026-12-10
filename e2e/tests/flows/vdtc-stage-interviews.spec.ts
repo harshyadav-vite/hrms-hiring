@@ -89,7 +89,9 @@ test.describe("VDTC interview stage", () => {
     await page.getByRole("link", { name: "Open the interview packet" }).click();
     await expect(page).toHaveURL(/\/interviews\/[^/]+\/packet$/);
     await page.getByRole("radio", { name: "Qualified", exact: true }).check();
-    await page.getByLabel(/^Score \(out of 10\)/).fill("8");
+    await page.getByLabel(/^Score \(out of 10(\.0)?\)/).fill("8");
+    // The signed-in panel member is ticked and locked; tick the second panel member as present too.
+    await page.getByRole("checkbox", { name: "Nisha Varma" }).check();
     await page.getByRole("button", { name: "Save decision", exact: true }).click();
     await expect(page.getByText("Qualified").first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);

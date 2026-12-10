@@ -30,6 +30,8 @@ function isEnvironmentNoise(message: ConsoleMessage): boolean {
   const text = message.text();
   const url = message.location().url;
   if (/ERR_NETWORK_IO_SUSPENDED/.test(text)) return true;
+  // Antivirus web protection injects calls to its own host into pages on this machine.
+  if (/kaspersky-labs\.com/.test(text) || /kaspersky-labs\.com/.test(url)) return true;
   if (/ERR_NAME_NOT_RESOLVED/.test(text) && !/localhost|127\.0\.0\.1/.test(text)) return true;
   return false;
 }
