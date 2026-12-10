@@ -82,7 +82,9 @@ export async function reviewAndSubmit(page: Page): Promise<number> {
 export async function applyFully(page: Page, c: { name: string; email: string; phone: string }): Promise<{ number: string; statusPath: string }> {
   await verifyAndFill(page, c);
   const submittedAt = await reviewAndSubmit(page);
-  const number = (await page.locator("body").innerText()).match(/(VDTC-[A-Z]+-\d{4}-\d{4})/)?.[1];
+  const shown = page.getByText(/VDTC-[A-Z]+-\d{4}-\d{4}/).first();
+  await expect(shown).toBeVisible({ timeout: 30_000 });
+  const number = (await shown.innerText()).match(/VDTC-[A-Z]+-\d{4}-\d{4}/)?.[0];
   expect(number, "application number on the confirmation screen").toBeTruthy();
   const confirmation = await latestMail({ to: c.email, subjectIncludes: "", sinceMs: submittedAt }, 30_000);
   return { number: number ?? "", statusPath: statusPathFrom(confirmation) };
