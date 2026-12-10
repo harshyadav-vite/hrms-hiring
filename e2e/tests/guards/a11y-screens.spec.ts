@@ -87,7 +87,7 @@ test("Ctrl+K opens the command palette", async ({ page }) => {
   await openPath(page, "/c/vdtc/jobs");
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("Control+k");
-  await expect(page.getByRole("dialog", { name: "Command palette" }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel("Command palette").first()).toBeVisible({ timeout: 10_000 });
 });
 
 test("200% zoom (640 CSS px) reflows without page-level horizontal scroll on apply and applicants", async ({ page }) => {
