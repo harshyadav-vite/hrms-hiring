@@ -24,14 +24,21 @@ export async function openApplyFor(page: Page, email: string): Promise<void> {
   await page.getByRole("textbox", { name: /^Email address/ }).fill(email);
 }
 
-/** Sends the code and returns the mail that carries it (waits out a 60 s resend cooldown once). */
-export async function sendCode(page: Page, email: string): Promise<MailMessage> {
+/**
+ * Sends the code and returns the mail that carries it (waits out a 60 s resend cooldown once). Returns null
+ * when the browser is already trusted for this e-mail (C10): the server answers {trusted: true}, sends no mail,
+ * and the form opens at once.
+ */
+export async function sendCode(page: Page, email: string): Promise<MailMessage | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const clickedAt = Date.now();
     const response = page.waitForResponse((r) => r.url().includes("/public/otp/send") && r.request().method() === "POST");
     await page.getByRole("button", { name: /^(Send me a code|Resend code)$/ }).click();
-    if ((await response).status() !== 429) {
-      return latestMail({ to: email, subjectIncludes: "", sinceMs: clickedAt });
+    const reply = await response;
+    if (reply.status() !== 429) {
+      const body = (await reply.json().catch(() => ({}))) as { trusted?: boolean };
+      if (body.trusted) return null;
+      return latestMail({ to: email, subjectIncludes: "verification code", sinceMs: clickedAt });
     }
     await page.waitForTimeout(61_000);
   }
@@ -46,8 +53,10 @@ export async function verifyAndFill(
 ): Promise<void> {
   await openApplyFor(page, c.email);
   const mail = await sendCode(page, c.email);
-  await page.getByLabel("6-digit code").fill(otpFrom(mail));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  if (mail) {
+    await page.getByLabel("6-digit code").fill(otpFrom(mail));
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+  }
   const handedOutAt = Date.now();
   await fillForm(page, c);
   // G07: a submit under 8 seconds after the form was handed out is refused. A normal candidate takes longer.

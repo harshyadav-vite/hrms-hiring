@@ -42,27 +42,31 @@ test("G06: autosave restores after a reload and is cleared after submit", async 
   const mail = await sendCode(page, c.email);
   await page.getByLabel("6-digit code").fill(otpFrom(mail));
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await page.getByLabel(/^Full name/).fill("Autosave Tester");
-  await page.getByLabel(/^Phone/).fill(c.phone);
+  // Only non-personal answers are kept in the browser (autosave.ts: PII and system questions are never stored).
+  await page.getByLabel(/Total work experience/).fill("7");
   await page.waitForTimeout(2_000); // the draft is saved on change (browser storage, not the server)
   await page.reload();
 
   // A reload returns to the e-mail step; verify again and the saved answers come back.
   await openApplyFor(page, c.email);
   const again = await sendCode(page, c.email);
-  await page.getByLabel("6-digit code").fill(otpFrom(again));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByLabel(/^Full name/)).toHaveValue("Autosave Tester", { timeout: 20_000 });
+  if (again) {
+    await page.getByLabel("6-digit code").fill(otpFrom(again));
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+  }
+  await expect(page.getByLabel(/Total work experience/)).toHaveValue("7", { timeout: 20_000 });
 
   // Finish and submit: the draft must be gone afterwards.
-  await fillForm(page, { name: "Autosave Tester", phone: c.phone });
+  await fillForm(page, c);
   await page.waitForTimeout(9_000); // G07: let the 8 second minimum pass
   await reviewAndSubmit(page);
   await expect(page.getByText(/VDTC-[A-Z]+-\d{4}-\d{4}/).first()).toBeVisible({ timeout: 30_000 });
   await page.reload();
   await openApplyFor(page, c.email);
   const third = await sendCode(page, c.email);
-  await page.getByLabel("6-digit code").fill(otpFrom(third));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByLabel(/^Full name/)).toHaveValue("", { timeout: 20_000 });
+  if (third) {
+    await page.getByLabel("6-digit code").fill(otpFrom(third));
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+  }
+  await expect(page.getByLabel(/Total work experience/)).toHaveValue("", { timeout: 20_000 });
 });

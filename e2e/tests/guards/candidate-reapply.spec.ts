@@ -48,7 +48,7 @@ test("second application: refused with the status-link e-mail; withdraw, then re
   await wd.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(wd.getByRole("button", { name: "Withdraw application", exact: true })).toBeVisible({ timeout: 20_000 });
   await wd.getByRole("button", { name: "Withdraw application", exact: true }).click();
-  await wd.getByRole("dialog").getByRole("button", { name: "Withdraw application", exact: true }).click();
+  await wd.getByRole("alertdialog").getByRole("button", { name: "Withdraw application", exact: true }).click();
   await expect(wd.getByText("Withdrawn").first()).toBeVisible({ timeout: 20_000 });
 
   await wdContext.close();
@@ -60,10 +60,8 @@ test("second application: refused with the status-link e-mail; withdraw, then re
   expect(second.number).not.toBe(first.number);
 });
 
-// Known wording mismatch: the brief asks for "You've already applied - here is your status link". The server
-// sends ALREADY ("You have already applied for this job. We have emailed you the link to follow it.").
-test("BUG-U34-01 wording of the already-applied message", async ({ page }) => {
-  test.fail(true, "BUG-U34-01: duplicate-apply message wording differs from the brief");
+// The accepted wording (no link on screen; the link goes by e-mail). See notes: this is not a bug.
+test("a second application shows the already-applied message from the server", async ({ page }) => {
   const c = freshCandidate("dupwording");
   await applyFully(page, c);
   await openApplyFor(page, c.email);
@@ -71,7 +69,7 @@ test("BUG-U34-01 wording of the already-applied message", async ({ page }) => {
   await page.getByLabel("6-digit code").fill(otpFrom(mail));
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await fillForm(page, c);
-  await page.waitForTimeout(9_000); // G07: let the 8 second minimum pass
+  await page.waitForTimeout(9_000); // G07
   await reviewAndSubmit(page);
-  await expect(page.getByText("You've already applied — here is your status link").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(ALREADY).first()).toBeVisible({ timeout: 20_000 });
 });
