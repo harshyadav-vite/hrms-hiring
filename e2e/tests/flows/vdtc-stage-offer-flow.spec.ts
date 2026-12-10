@@ -123,11 +123,11 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /^Offer/ }).click();
-    // A rerun on the same database finds the letter released already (the release button is then gone).
+    // A rerun on the same database finds the letter released already (the release button is then disabled).
     const release = page.getByRole("button", { name: "Release offer letter", exact: true });
-    const canRelease = await release.waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false);
-    if (!canRelease) {
-      await expect(page.getByText("Released, awaiting answer").first()).toBeVisible({ timeout: 10_000 });
+    await expect(release).toBeVisible({ timeout: 20_000 });
+    if (!(await release.isEnabled())) {
+      await expect(page.getByText(/Released, awaiting answer|Accepted/).first()).toBeVisible({ timeout: 10_000 });
       return;
     }
     await release.click();
