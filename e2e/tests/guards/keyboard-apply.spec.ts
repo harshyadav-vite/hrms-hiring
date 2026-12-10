@@ -1,8 +1,8 @@
 // U34 C3: keyboard-only apply at 390x844. Tab order follows the visual order, the first invalid question takes
 // focus after an empty submit, and the stepper progress is announced (role=status). Keys only on the apply form.
 // Plain Playwright test (the candidate has no session).
-// BUG-U34-02: the focused control of the first invalid question is the file question's "Choose file" button,
-// which has no aria-describedby; the description is on the hidden file input (see the test.fail below).
+// BUG-U34-02 (fixed in ebdbd5a): focus skips hidden inputs and the file button carries aria-invalid, so the
+// focused control of the first invalid question is invalid and described by its error (last test).
 import { test, expect, type Page } from "@playwright/test";
 import { assertStackUp } from "../../support/stack";
 import { latestMail, otpFrom } from "../../support/mail";
@@ -17,7 +17,7 @@ test.beforeAll(async () => {
 });
 
 /** Keyboard only: careers → job → apply → e-mail → code → empty form → submit. Returns the focused control info. */
-async function keyboardToEmptySubmit(page: Page): Promise<{ tag: string; describedBy: string | null; order: string[] }> {
+async function keyboardToEmptySubmit(page: Page): Promise<{ tag: string; describedBy: string | null; invalid: string | null; order: string[] }> {
   const c = freshCandidate("keyboard");
   await openPath(page, `/careers/${COMPANY}`);
   const job = page.locator(`a[href*="/careers/${COMPANY}/jobs/"]`).filter({ hasText: JOB_TITLE }).first();
@@ -66,7 +66,12 @@ async function keyboardToEmptySubmit(page: Page): Promise<{ tag: string; describ
   await page.keyboard.press("Enter");
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
-    return { tag: el?.tagName ?? "", describedBy: el?.getAttribute("aria-describedby") ?? null, order: [] as string[] };
+    return {
+      tag: el?.tagName ?? "",
+      describedBy: el?.getAttribute("aria-describedby") ?? null,
+      invalid: el?.getAttribute("aria-invalid") ?? null,
+      order: [] as string[],
+    };
   }).then((info) => ({ ...info, order }));
 }
 
@@ -77,8 +82,8 @@ test("keyboard-only: order, the first invalid question takes focus, progress is 
   await expect(page.getByText(/This field is required\./).first()).toBeVisible();
 });
 
-test("BUG-U34-02 the focused invalid control is described by its error", async ({ page }) => {
-  test.fail(true, "BUG-U34-02: focus lands on the file question's button without aria-describedby");
+test("BUG-U34-02 the focused invalid control is marked invalid and described by its error", async ({ page }) => {
   const info = await keyboardToEmptySubmit(page);
+  expect(info.invalid, "focused invalid control aria-invalid").toBe("true");
   expect(info.describedBy, "focused invalid control aria-describedby").toBeTruthy();
 });
