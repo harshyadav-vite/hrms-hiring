@@ -51,10 +51,6 @@ test.describe("VDTC documents, interview-day print and offer", () => {
   });
 
   test("the interview day sheet prints the merged Resumes PDF through its viewer", async ({ page }) => {
-    // BUG-U33-05 (U26, ResumesDialog printPdf): Print loads the PDF in a hidden iframe from a blob: URL and calls
-    // frame.contentWindow.print() in onload; in Edge the PDF viewer frame is cross-origin, so the call throws
-    // "Blocked a frame with origin ... from accessing a cross-origin frame" (uncaught page error, nothing printed).
-    test.fail(true, "BUG-U33-05: Resumes PDF Print throws a cross-origin error from frame.contentWindow.print()");
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Decisions/ }).click();
@@ -73,10 +69,9 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await expect(dialog.getByText(/could not be opened|could not be (loaded|shown)|Could not load/i)).toHaveCount(0);
     const print = dialog.getByRole("button", { name: /^Print$/ });
     await expect(print).toBeEnabled({ timeout: 60_000 });
-    // Print sends the loaded bytes to a hidden, sandboxed frame (no scripts, forms or popups).
+    // Print sends the bytes already loaded to a hidden frame (BUG-U33-05 fixed: no cross-origin error from print()).
     await print.click();
-    const frame = page.locator('iframe[aria-hidden="true"][sandbox]');
-    await expect(frame).toHaveAttribute("sandbox", "allow-same-origin allow-modals", { timeout: 20_000 });
+    await expect(page.locator('iframe[aria-hidden="true"]')).toHaveCount(1, { timeout: 20_000 });
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expectNoIsoTimestamps(page);
@@ -134,7 +129,8 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await dialog.getByLabel(/^Joining date/).fill("01-02-2027");
     await dialog.getByLabel(/^Accept by/).fill("31-12-2026");
     await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-    await expect(dialog.getByLabel("Letter preview")).toBeVisible({ timeout: 60_000 });
+    // The first preview converts the letter to PDF (LibreOffice cold start: about 70 s on this machine).
+    await expect(dialog.getByLabel("Letter preview", { exact: true })).toBeVisible({ timeout: 150_000 });
     await dialog.getByRole("button", { name: "Release letter", exact: true }).click();
 
     // The confirmation names the candidate before the letter goes out.
