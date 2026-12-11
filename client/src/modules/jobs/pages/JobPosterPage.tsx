@@ -25,15 +25,7 @@ function useQrUrl(company: string, jobId: string): string | null {
   return url;
 }
 
-function Poster({
-  job,
-  company,
-  qrUrl,
-}: {
-  job: JobDetail;
-  company: string;
-  qrUrl: string | null;
-}) {
+function Poster({ job, company, qrUrl }: { job: JobDetail; company: string; qrUrl: string | null }) {
   const me = useMe();
   const companyInfo = me.companies.find((c) => c.slug === company);
   const facts = [
@@ -53,10 +45,7 @@ function Poster({
     >
       <div className="flex flex-col items-center gap-6 pt-12 text-center">
         <p className="m-0 text-lg uppercase tracking-widest text-ink-3">We are hiring</p>
-        <h1
-          className="m-0 text-5xl font-semibold text-ink-1"
-          style={{ fontFamily: "var(--font-heading)" }}
-        >
+        <h1 className="m-0 text-5xl font-semibold text-ink-1" style={{ fontFamily: "var(--font-heading)" }}>
           {job.title}
         </h1>
         {facts.length > 0 ? <p className="m-0 text-xl text-ink-2">{facts.join(" · ")}</p> : null}

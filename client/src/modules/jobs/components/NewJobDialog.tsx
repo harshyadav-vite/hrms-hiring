@@ -159,11 +159,7 @@ export function NewJobDialog({ company, open, onClose, onCreated }: NewJobDialog
               required
               inputMode="numeric"
               maxLength={String(MAX_OPENINGS).length}
-              hint={
-                remaining !== undefined
-                  ? `Up to ${remaining} still free on this requisition.`
-                  : undefined
-              }
+              hint={remaining !== undefined ? `Up to ${remaining} still free on this requisition.` : undefined}
             />
           </DialogContent>
           <DialogActions>

@@ -70,8 +70,7 @@ export function useAutosave<P extends object>(options: AutosaveOptions<P>): Auto
   useEffect(
     () => () => {
       const c = latest.current;
-      if (c.enabled && c.valid && c.dirty && !inflight.current)
-        void c.send(c.patch).catch(() => undefined);
+      if (c.enabled && c.valid && c.dirty && !inflight.current) void c.send(c.patch).catch(() => undefined);
     },
     [],
   );

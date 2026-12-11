@@ -67,11 +67,7 @@ const months = (e: ExperienceValue) => e.years * 12 + e.months;
 
 export const detailsSchema = z
   .object({
-    title: z
-      .string()
-      .trim()
-      .min(1, "Enter a job title")
-      .max(MAX_TITLE, `Use ${MAX_TITLE} characters or fewer`),
+    title: z.string().trim().min(1, "Enter a job title").max(MAX_TITLE, `Use ${MAX_TITLE} characters or fewer`),
     slug: z
       .string()
       .trim()
@@ -92,23 +88,11 @@ export const detailsSchema = z
     salaryMin: z.number().int().nonnegative().nullable(),
     salaryMax: z.number().int().nonnegative().nullable(),
     showSalary: z.boolean(),
-    description: z
-      .string()
-      .max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
-    responsibilities: z
-      .string()
-      .max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
-    requirements: z
-      .string()
-      .max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
+    description: z.string().max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
+    responsibilities: z.string().max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
+    requirements: z.string().max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
     skills: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(MAX_SKILL_LEN, `Each skill can be ${MAX_SKILL_LEN} characters at most`),
-      )
+      .array(z.string().trim().min(1).max(MAX_SKILL_LEN, `Each skill can be ${MAX_SKILL_LEN} characters at most`))
       .max(MAX_SKILLS, `Add at most ${MAX_SKILLS} skills`),
     hiringManagerId: z.string(),
     recruiterIds: z.array(z.string()),
@@ -162,8 +146,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function detailsPatch(values: DetailsFormValues, base: DetailsFormValues): JobDetailsChange {
   const patch: JobDetailsChange = {};
   if (values.title.trim() !== base.title.trim()) patch.title = values.title.trim();
-  if (values.slug.trim() !== base.slug.trim() && values.slug.trim() !== "")
-    patch.slug = values.slug.trim();
+  if (values.slug.trim() !== base.slug.trim() && values.slug.trim() !== "") patch.slug = values.slug.trim();
   if (values.requisitionId !== base.requisitionId && values.requisitionId !== "") {
     patch.requisitionId = values.requisitionId;
   }
@@ -183,8 +166,7 @@ export function detailsPatch(values: DetailsFormValues, base: DetailsFormValues)
   if (values.responsibilities.trim() !== base.responsibilities.trim()) {
     patch.responsibilities = values.responsibilities;
   }
-  if (values.requirements.trim() !== base.requirements.trim())
-    patch.requirements = values.requirements;
+  if (values.requirements.trim() !== base.requirements.trim()) patch.requirements = values.requirements;
   if (!same(values.skills, base.skills)) patch.skills = values.skills;
   if (values.hiringManagerId !== base.hiringManagerId) {
     patch.hiringManagerId = values.hiringManagerId || null;
@@ -233,11 +215,7 @@ export const panelSchema = z.object({
       rounds.forEach((r, i) => {
         const key = r.name.trim().toLowerCase();
         if (key && seen.has(key)) {
-          ctx.addIssue({
-            code: "custom",
-            path: [i, "name"],
-            message: "Round names must be different",
-          });
+          ctx.addIssue({ code: "custom", path: [i, "name"], message: "Round names must be different" });
         }
         seen.add(key);
       });
@@ -275,10 +253,7 @@ export const settingsSchema = z.object({
   oneApplicationPerEmail: z.boolean(),
   confirmationMessage: z
     .string()
-    .max(
-      MAX_CONFIRMATION,
-      `Keep the message under ${MAX_CONFIRMATION.toLocaleString("en-IN")} characters`,
-    ),
+    .max(MAX_CONFIRMATION, `Keep the message under ${MAX_CONFIRMATION.toLocaleString("en-IN")} characters`),
 });
 
 export function toSettingsForm(job: JobDetail): SettingsFormValues {
@@ -290,13 +265,9 @@ export function toSettingsForm(job: JobDetail): SettingsFormValues {
   };
 }
 
-export function settingsPatch(
-  values: SettingsFormValues,
-  base: SettingsFormValues,
-): JobSettingsChange {
+export function settingsPatch(values: SettingsFormValues, base: SettingsFormValues): JobSettingsChange {
   const patch: JobSettingsChange = {};
-  if (values.defaultSenderId !== base.defaultSenderId)
-    patch.defaultSenderId = values.defaultSenderId || null;
+  if (values.defaultSenderId !== base.defaultSenderId) patch.defaultSenderId = values.defaultSenderId || null;
   if (values.visibility !== base.visibility) patch.visibility = values.visibility;
   if (values.oneApplicationPerEmail !== base.oneApplicationPerEmail) {
     patch.oneApplicationPerEmail = values.oneApplicationPerEmail;
