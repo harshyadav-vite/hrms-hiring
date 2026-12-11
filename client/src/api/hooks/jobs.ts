@@ -7,13 +7,7 @@ import type { BulkResult } from "@/shared/components/bulk/types";
 // invalidates ["jobs", company]. `JobDetail` is the contract U13/U14 sections receive as `job`.
 
 export type JobState =
-  | "draft"
-  | "in_review"
-  | "approved"
-  | "published"
-  | "paused"
-  | "closed"
-  | "archived";
+  "draft" | "in_review" | "approved" | "published" | "paused" | "closed" | "archived";
 
 export type JobVisibility = "public" | "link_only" | "internal";
 
@@ -145,6 +139,8 @@ export interface JobRow {
   closingDate: string | null;
   applicationsCount: number;
   updatedAt: string;
+  /** The careers link (works only while the post is published). */
+  publicUrl: string;
 }
 
 export interface EligibleRequisition {
@@ -164,7 +160,8 @@ export interface CompanyPerson {
 
 export const jobKeys = {
   detail: (company: string, id: string) => ["jobs", company, "detail", id] as const,
-  eligible: (company: string) => ["jobs", company, "relation", "/jobs/eligible-requisitions"] as const,
+  eligible: (company: string) =>
+    ["jobs", company, "relation", "/jobs/eligible-requisitions"] as const,
   people: (company: string) => ["jobs", company, "relation", "/jobs/people"] as const,
   reviews: (company: string, id: string) => ["jobs", company, "detail", id, "reviews"] as const,
 };
@@ -328,10 +325,7 @@ const ACTION_PATH: Record<Exclude<JobAction, "clone">, string> = {
 
 export function useJobAction(company: string, id: string) {
   const qc = useQueryClient();
-  return useIdempotentMutation<
-    { action: Exclude<JobAction, "clone"> } & JobActionBody,
-    JobDetail
-  >({
+  return useIdempotentMutation<{ action: Exclude<JobAction, "clone"> } & JobActionBody, JobDetail>({
     mutationFn: async ({ action, ...body }, ctx) =>
       (
         await api.post<JobDetail>(cpath(company, `/jobs/${id}/${ACTION_PATH[action]}`), body, {
@@ -379,11 +373,7 @@ export async function bulkJobs(
 export type QrFormat = "png" | "svg";
 
 /** Fetch the QR image of a job's public link (the bytes, for a download or the poster). */
-export async function fetchJobQr(
-  company: string,
-  id: string,
-  format: QrFormat,
-): Promise<Blob> {
+export async function fetchJobQr(company: string, id: string, format: QrFormat): Promise<Blob> {
   const res = await api.get<Blob>(cpath(company, `/jobs/${id}/qr/${format}`), {
     responseType: "blob",
   });

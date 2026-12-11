@@ -11,7 +11,8 @@ export interface QrMenuProps {
   job: Pick<JobDetail, "id" | "slug" | "state" | "publicUrl">;
 }
 
-/** QR of the public link (F14): PNG and SVG downloads, and the A4 poster print route. */
+/** QR of the public link (F14): PNG and SVG downloads, the A4 poster print route, and (once
+ * published) a link that opens the public careers page. */
 export function QrMenu({ company, job }: QrMenuProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const menuId = useId();
@@ -46,6 +47,17 @@ export function QrMenu({ company, job }: QrMenuProps) {
         <MenuItem onClick={() => void download("png")}>Download PNG</MenuItem>
         <MenuItem onClick={() => void download("svg")}>Download SVG</MenuItem>
         <MenuItem onClick={poster}>Print A4 poster</MenuItem>
+        {live ? (
+          <MenuItem
+            component="a"
+            href={job.publicUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setAnchor(null)}
+          >
+            Open public page
+          </MenuItem>
+        ) : null}
         {live ? null : (
           <MenuItem disabled sx={{ whiteSpace: "normal", maxWidth: 260, fontSize: 12 }}>
             The link only works once the post is published.

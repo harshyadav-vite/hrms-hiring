@@ -4,7 +4,9 @@ import { FieldShell } from "@/shared/components/fields";
 import { useFieldControl, type BaseFieldProps } from "@/shared/components/fields/TextField";
 
 /** Free-text tags (skills): type and press Enter. The value is the list of strings. */
-export function ChipsField<T extends FieldValues>(props: BaseFieldProps<T> & { placeholder?: string }) {
+export function ChipsField<T extends FieldValues>(
+  props: BaseFieldProps<T> & { placeholder?: string },
+) {
   const control = useFieldControl(props.control);
   const { field, fieldState } = useController({ name: props.name as Path<T>, control });
   const value = (field.value as string[] | undefined) ?? [];
@@ -30,7 +32,8 @@ export function ChipsField<T extends FieldValues>(props: BaseFieldProps<T> & { p
             const cleaned: string[] = [];
             for (const item of next) {
               const text = item.replace(/\s+/g, " ").trim();
-              if (text && !cleaned.some((c) => c.toLowerCase() === text.toLowerCase())) cleaned.push(text);
+              if (text && !cleaned.some((c) => c.toLowerCase() === text.toLowerCase()))
+                cleaned.push(text);
             }
             field.onChange(cleaned);
           }}

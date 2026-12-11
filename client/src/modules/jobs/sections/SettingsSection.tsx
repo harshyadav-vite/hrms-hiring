@@ -24,7 +24,13 @@ export const VISIBILITY_OPTIONS: Array<{ value: JobVisibility; label: string }> 
 ];
 
 /** The settings block of tab 6: default sender, visibility, one application per email, message. */
-export default function SettingsSection({ company, jobId, job, readOnly, onDirtyChange }: SectionProps) {
+export default function SettingsSection({
+  company,
+  jobId,
+  job,
+  readOnly,
+  onDirtyChange,
+}: SectionProps) {
   const builder = useBuilder();
   const save = useSaveJobSettings(company, jobId);
   const form = useForm<SettingsFormValues>({
@@ -74,11 +80,17 @@ export default function SettingsSection({ company, jobId, job, readOnly, onDirty
     [senders.data],
   );
   const stale = autosave.error?.code === "STALE_WRITE";
-  const problem = autosave.error && !stale && autosave.error.code !== "VALIDATION_ERROR" ? autosave.error : null;
+  const problem =
+    autosave.error && !stale && autosave.error.code !== "VALIDATION_ERROR" ? autosave.error : null;
 
   return (
     <FormProvider {...form}>
-      <form noValidate aria-label="Settings" className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
+      <form
+        noValidate
+        aria-label="Settings"
+        className="flex flex-col gap-4"
+        onSubmit={(e) => e.preventDefault()}
+      >
         {stale ? (
           <Alert
             severity="warning"
@@ -89,8 +101,8 @@ export default function SettingsSection({ company, jobId, job, readOnly, onDirty
               </Button>
             }
           >
-            Someone else changed this post while you were editing. Load the latest version and make your
-            change again.
+            Someone else changed this post while you were editing. Load the latest version and make
+            your change again.
           </Alert>
         ) : null}
         {problem ? (

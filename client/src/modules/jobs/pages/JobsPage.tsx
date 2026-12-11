@@ -12,11 +12,13 @@ import { Icon, IconAction } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDate } from "@/shared/utils/format";
 import { NewJobDialog } from "../components/NewJobDialog";
+import { copyJobLink } from "../components/copyJobLink";
 import { JobStateChip, STATE_OPTIONS } from "../components/StateChip";
 
 const CLOSABLE = ["published", "paused"];
 
-/** The job grid: every post in the user's scope, with new, clone and bulk close / pause. */
+/** The job grid: every post in the user's scope, with new, copy link (published posts), clone and
+ * bulk close / pause. */
 export default function JobsPage() {
   const company = useCurrentCompany();
   const slug = company?.slug ?? "";
@@ -116,24 +118,27 @@ export default function JobsPage() {
         width: 160,
         render: (r) => formatDate(r.updatedAt),
       },
-      ...(canCreate
-        ? [
-            {
-              key: "actions",
-              header: "Actions",
-              exportable: false,
-              width: 80,
-              align: "center" as const,
-              render: (r: JobRow) => (
-                <IconAction
-                  icon="Copy"
-                  label={`Clone ${r.title}`}
-                  onClick={() => void cloneRow(r)}
-                />
-              ),
-            },
-          ]
-        : []),
+      {
+        key: "actions",
+        header: "Actions",
+        exportable: false,
+        width: canCreate ? 100 : 80,
+        align: "center" as const,
+        render: (r: JobRow) => (
+          <span className="inline-flex items-center">
+            {r.state === "published" ? (
+              <IconAction
+                icon="Link"
+                label={`Copy the public link of ${r.title}`}
+                onClick={() => void copyJobLink(r.publicUrl)}
+              />
+            ) : null}
+            {canCreate ? (
+              <IconAction icon="Copy" label={`Clone ${r.title}`} onClick={() => void cloneRow(r)} />
+            ) : null}
+          </span>
+        ),
+      },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cloneRow only reads stable hooks
     [canCreate],

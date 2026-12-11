@@ -46,7 +46,8 @@ export function ReopenDialog({ open, jobTitle, onClose, onConfirm }: ReopenDialo
       } catch (e) {
         const err = normalizeError(e);
         const message = err.fieldErrors.closingDate?.[0];
-        if (message) form.setError("closingDate", { type: "server", message }, { shouldFocus: true });
+        if (message)
+          form.setError("closingDate", { type: "server", message }, { shouldFocus: true });
         else setError(err.detail || err.title);
       } finally {
         setBusy(false);
@@ -69,8 +70,8 @@ export function ReopenDialog({ open, jobTitle, onClose, onConfirm }: ReopenDialo
         <form onSubmit={(e) => void submit(e)} noValidate>
           <DialogContent className="flex flex-col gap-3">
             <p className="m-0 text-sm text-ink-2">
-              The post goes back on the careers page and accepts applications again. Choose when it should
-              close.
+              The post goes back on the careers page and accepts applications again. Choose when it
+              should close.
             </p>
             {error ? (
               <Alert severity="error" role="alert">

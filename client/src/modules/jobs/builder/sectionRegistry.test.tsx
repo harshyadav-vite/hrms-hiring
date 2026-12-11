@@ -34,7 +34,9 @@ describe("job builder section registry", () => {
   it("collects sections from every module file and orders them by `order`", () => {
     const registry = buildSectionRegistry(
       {
-        "/src/modules/b/jobBuilderSections.tsx": { jobBuilderSections: [section("b2", "form", 20)] },
+        "/src/modules/b/jobBuilderSections.tsx": {
+          jobBuilderSections: [section("b2", "form", 20)],
+        },
         "/src/modules/a/jobBuilderSections.tsx": {
           jobBuilderSections: [section("a1", "form", 10), section("a9", "panel", 5)],
         },
@@ -50,7 +52,9 @@ describe("job builder section registry", () => {
       "/src/modules/a/jobBuilderSections.tsx": { jobBuilderSections: [section("x", "form", 1)] },
       "/src/modules/b/jobBuilderSections.tsx": { jobBuilderSections: [section("x", "form", 2)] },
     };
-    expect(() => buildSectionRegistry(dup, { strict: true })).toThrow(/Duplicate job builder section id "x"/);
+    expect(() => buildSectionRegistry(dup, { strict: true })).toThrow(
+      /Duplicate job builder section id "x"/,
+    );
     const bad = {
       "/src/modules/a/jobBuilderSections.tsx": {
         jobBuilderSections: [section("y", "nope" as JobBuilderSection["tab"], 1)],
@@ -66,12 +70,19 @@ describe("job builder section registry", () => {
   it("hides sections whose permission the viewer lacks", () => {
     const secured = { ...section("s", "form", 1), permission: "forms.edit" };
     const registry = buildSectionRegistry(
-      { "/src/modules/a/jobBuilderSections.tsx": { jobBuilderSections: [secured, section("t", "form", 2)] } },
+      {
+        "/src/modules/a/jobBuilderSections.tsx": {
+          jobBuilderSections: [secured, section("t", "form", 2)],
+        },
+      },
       { strict: true },
     );
     const only = (granted: string) => (p: string | string[] | undefined) =>
       p === undefined || [p].flat().includes(granted);
     expect(sectionsForTab(registry, "form", only("jobs.view")).map((s) => s.id)).toEqual(["t"]);
-    expect(sectionsForTab(registry, "form", only("forms.edit")).map((s) => s.id)).toEqual(["s", "t"]);
+    expect(sectionsForTab(registry, "form", only("forms.edit")).map((s) => s.id)).toEqual([
+      "s",
+      "t",
+    ]);
   });
 });

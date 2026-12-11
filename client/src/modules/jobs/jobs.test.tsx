@@ -202,6 +202,32 @@ describe("job builder shell", () => {
     window.localStorage.removeItem("hrms.jobBuilder.showPreview");
   });
 
+  it("copies the public link next to the QR code once published, and opens the public page", async () => {
+    const user = userEvent.setup();
+    mockJob(makeJob({ state: "published" }));
+    renderBuilder([]);
+    await user.click(await screen.findByRole("button", { name: "Copy link" }));
+    expect(await navigator.clipboard.readText()).toBe(
+      "http://localhost:5173/careers/vdtc/jobs/senior-auditor",
+    );
+    await user.click(screen.getByRole("button", { name: "QR code" }));
+    const open = await screen.findByRole("menuitem", { name: "Open public page" });
+    expect(open).toHaveAttribute("href", "http://localhost:5173/careers/vdtc/jobs/senior-auditor");
+    expect(open).toHaveAttribute("target", "_blank");
+  });
+
+  it("keeps Copy link disabled and hides Open public page until the post is published", async () => {
+    const user = userEvent.setup();
+    mockJob(makeJob({ state: "draft" }));
+    renderBuilder([]);
+    expect(await screen.findByRole("button", { name: "Copy link" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "QR code" }));
+    expect(
+      await screen.findByText("The link only works once the post is published."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Open public page" })).not.toBeInTheDocument();
+  });
+
   it("does not show the salary in the preview while 'show salary' is off", async () => {
     mockJob(makeJob({ showSalary: false }));
     renderBuilder([]);
@@ -514,6 +540,7 @@ describe("jobs grid", () => {
     closingDate: "2026-12-31",
     applicationsCount: 14,
     updatedAt: "2026-11-30T09:00:00Z",
+    publicUrl: "http://localhost:5173/careers/vdtc/jobs/senior-auditor",
     ...over,
   });
 
@@ -564,6 +591,20 @@ describe("jobs grid", () => {
     expect(await screen.findByRole("button", { name: "New job" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Clone Senior Auditor" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Select job post/ })).not.toBeInTheDocument();
+  });
+
+  it("copies the public link of a published post from its row, and offers none for a draft", async () => {
+    const user = userEvent.setup();
+    setup(["jobs.view"], [row(), row({ id: "j2", title: "Tax Analyst", state: "draft" })]);
+    await user.click(
+      await screen.findByRole("button", { name: "Copy the public link of Senior Auditor" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(
+      "http://localhost:5173/careers/vdtc/jobs/senior-auditor",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Copy the public link of Tax Analyst" }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers bulk pause and close to someone who can publish", async () => {

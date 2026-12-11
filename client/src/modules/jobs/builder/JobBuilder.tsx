@@ -8,6 +8,7 @@ import { ForbiddenPage, Icon, LoadingScreen, NotFoundPage } from "@/shared/compo
 import { PageHeader } from "@/shared/components/PageHeader";
 import { normalizeError } from "@/api/errors";
 import { formatTime } from "@/shared/utils/format";
+import { CopyLinkButton } from "../components/CopyLinkButton";
 import { QrMenu } from "../components/QrMenu";
 import {
   BuilderProvider,
@@ -198,7 +199,12 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SaveIndicator statuses={statuses} dirty={anyDirty} savedAt={job.updatedAt} />
-            {job.panelOnly ? null : <QrMenu company={company} job={job} />}
+            {job.panelOnly ? null : (
+              <>
+                <QrMenu company={company} job={job} />
+                <CopyLinkButton job={job} />
+              </>
+            )}
             <Button
               variant="outlined"
               aria-expanded={showPreview}

@@ -21,7 +21,13 @@ import {
 import type { SectionProps } from "./DetailsSection";
 
 /** Tab 4: panel (two or more people), score scale and rounds. Autosaves once the form is valid. */
-export default function PanelSection({ company, jobId, job, readOnly, onDirtyChange }: SectionProps) {
+export default function PanelSection({
+  company,
+  jobId,
+  job,
+  readOnly,
+  onDirtyChange,
+}: SectionProps) {
   const builder = useBuilder();
   const save = useSaveJobPanel(company, jobId);
   const form = useForm<PanelFormValues>({
@@ -46,7 +52,10 @@ export default function PanelSection({ company, jobId, job, readOnly, onDirtyCha
     valid: form.formState.isValid,
     send: async (p) => {
       try {
-        await save.mutateAsync({ ...(p as ReturnType<typeof panelPayload>), expectedUpdatedAt: stamp.current });
+        await save.mutateAsync({
+          ...(p as ReturnType<typeof panelPayload>),
+          expectedUpdatedAt: stamp.current,
+        });
         baseline.current = p as ReturnType<typeof panelPayload>;
         bump((n) => n + 1);
       } catch (e) {
@@ -70,12 +79,19 @@ export default function PanelSection({ company, jobId, job, readOnly, onDirtyCha
   }, [people.data, job.panel]);
 
   const stale = autosave.error?.code === "STALE_WRITE";
-  const problem = autosave.error && !stale && autosave.error.code !== "VALIDATION_ERROR" ? autosave.error : null;
-  const roundsError = form.formState.errors.rounds?.message ?? form.formState.errors.rounds?.root?.message;
+  const problem =
+    autosave.error && !stale && autosave.error.code !== "VALIDATION_ERROR" ? autosave.error : null;
+  const roundsError =
+    form.formState.errors.rounds?.message ?? form.formState.errors.rounds?.root?.message;
 
   return (
     <FormProvider {...form}>
-      <form noValidate aria-label="Panel and scoring" className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
+      <form
+        noValidate
+        aria-label="Panel and scoring"
+        className="flex flex-col gap-4"
+        onSubmit={(e) => e.preventDefault()}
+      >
         {stale ? (
           <Alert
             severity="warning"
@@ -86,8 +102,8 @@ export default function PanelSection({ company, jobId, job, readOnly, onDirtyCha
               </Button>
             }
           >
-            Someone else changed this post while you were editing. Load the latest version and make your
-            change again.
+            Someone else changed this post while you were editing. Load the latest version and make
+            your change again.
           </Alert>
         ) : null}
         {problem ? (
@@ -118,8 +134,8 @@ export default function PanelSection({ company, jobId, job, readOnly, onDirtyCha
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1 text-sm font-medium text-ink-2">Interview rounds</legend>
           <p className="m-0 text-xs text-ink-3">
-            One round by default. Add more, for example Technical and Partner. A round that already has
-            interviews cannot be removed.
+            One round by default. Add more, for example Technical and Partner. A round that already
+            has interviews cannot be removed.
           </p>
           <ol className="m-0 flex list-none flex-col gap-2 p-0">
             {rounds.fields.map((row, index) => (

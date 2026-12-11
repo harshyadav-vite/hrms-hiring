@@ -144,6 +144,17 @@ def test_list_rows_carry_the_department_id_and_name(company, department, hiring_
     }
 
 
+def test_list_rows_carry_the_same_public_link_as_the_job_detail(
+    company, department, hiring_manager, api
+):
+    job = make_job(company, requisition__department=department)
+    client = api(hiring_manager)
+    row = next(r for r in client.get(BASE).json()["results"] if r["id"] == str(job.pk))
+    detail = client.get(f"{BASE}/{job.pk}").json()
+    assert row["publicUrl"] == detail["publicUrl"]
+    assert row["publicUrl"].endswith(f"/careers/{company.slug}/jobs/{job.slug}")
+
+
 # --- eligible requisitions and create ------------------------------------------------------
 
 

@@ -47,7 +47,13 @@ export interface SectionProps {
 
 /** Tab 1. Drafts autosave; on an approved, published or paused post the changes that need a new
  * review (title, description, salary) wait for an explicit "Save and send back to review". */
-export default function DetailsSection({ company, jobId, job, readOnly, onDirtyChange }: SectionProps) {
+export default function DetailsSection({
+  company,
+  jobId,
+  job,
+  readOnly,
+  onDirtyChange,
+}: SectionProps) {
   const confirm = useConfirm();
   const builder = useBuilder();
   const isDraft = job.state === "draft";
@@ -167,10 +173,16 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
   const requisitionOptions = useMemo(() => {
     const map = new Map<string, string>();
     if (job.requisition) {
-      map.set(job.requisition.id, `${job.requisition.number ?? "Requisition"} · ${job.requisition.roleTitle}`);
+      map.set(
+        job.requisition.id,
+        `${job.requisition.number ?? "Requisition"} · ${job.requisition.roleTitle}`,
+      );
     }
     for (const r of eligible.data ?? []) {
-      map.set(r.id, `${r.number ?? "Requisition"} · ${r.roleTitle} · ${r.departmentName} · ${r.remaining} of ${r.openings} openings free`);
+      map.set(
+        r.id,
+        `${r.number ?? "Requisition"} · ${r.roleTitle} · ${r.departmentName} · ${r.remaining} of ${r.openings} openings free`,
+      );
     }
     return [...map].map(([value, label]) => ({ value, label }));
   }, [eligible.data, job.requisition]);
@@ -249,15 +261,17 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
               <Button
                 color="inherit"
                 size="small"
-                onClick={() => void form.handleSubmit(saveGated, (e) => focusFirstInvalid(e, form.setFocus))()}
+                onClick={() =>
+                  void form.handleSubmit(saveGated, (e) => focusFirstInvalid(e, form.setFocus))()
+                }
                 disabled={explicitSaving || autosave.saving}
               >
                 Save and send back to review
               </Button>
             }
           >
-            Changing the {gatedLabels.join(", ")} sends this post back to review. Nothing is saved until
-            you confirm.
+            Changing the {gatedLabels.join(", ")} sends this post back to review. Nothing is saved
+            until you confirm.
           </Alert>
         ) : null}
 
@@ -308,7 +322,11 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
             placeholder="Not set"
             disabled={ro}
           />
-          <ExperienceField<DetailsFormValues> name="expMin" label="Minimum experience" disabled={ro} />
+          <ExperienceField<DetailsFormValues>
+            name="expMin"
+            label="Minimum experience"
+            disabled={ro}
+          />
           <ExperienceField<DetailsFormValues>
             name="expMax"
             label="Maximum experience"
@@ -334,8 +352,16 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
             disabled={ro}
             hint="DD-MM-YYYY. The post closes at 11:59 PM IST on this date."
           />
-          <MoneyField<DetailsFormValues> name="salaryMin" label="Salary from (per year)" disabled={ro} />
-          <MoneyField<DetailsFormValues> name="salaryMax" label="Salary up to (per year)" disabled={ro} />
+          <MoneyField<DetailsFormValues>
+            name="salaryMin"
+            label="Salary from (per year)"
+            disabled={ro}
+          />
+          <MoneyField<DetailsFormValues>
+            name="salaryMax"
+            label="Salary up to (per year)"
+            disabled={ro}
+          />
           <div className="md:col-span-2">
             <Controller
               control={form.control}
@@ -353,7 +379,9 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
                 />
               )}
             />
-            <p className="m-0 text-xs text-ink-3">Off by default. The range stays internal while this is off.</p>
+            <p className="m-0 text-xs text-ink-3">
+              Off by default. The range stays internal while this is off.
+            </p>
           </div>
           <TextField<DetailsFormValues>
             name="description"

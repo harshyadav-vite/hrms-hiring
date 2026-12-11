@@ -201,7 +201,7 @@ def listed_jobs(ctx) -> QuerySet[JobPost]:
     )
     qs = (
         staff_jobs(ctx)
-        .select_related("department", "hiring_manager")
+        .select_related("company", "department", "hiring_manager")
         .prefetch_related("locations")
         .annotate(applications_count=Coalesce(Subquery(counts, output_field=IntegerField()), 0))
     )
@@ -224,6 +224,8 @@ def job_row(job: JobPost) -> dict:
         "closing_date": closing_date_of(job),
         "applications_count": getattr(job, "applications_count", 0),
         "updated_at": job.updated_at,
+        # the careers link, so the grid can offer "Copy link" (same value as the job detail)
+        "public_url": public_url(job),
     }
 
 

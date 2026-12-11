@@ -69,7 +69,9 @@ export function buildSectionRegistry(
   for (const [file, mod] of Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) {
     for (const section of mod.jobBuilderSections ?? []) {
       if (!TAB_IDS.has(section.tab)) {
-        problems.push(`Job builder section "${section.id}" in ${file} has unknown tab "${section.tab}"`);
+        problems.push(
+          `Job builder section "${section.id}" in ${file} has unknown tab "${section.tab}"`,
+        );
         continue;
       }
       const first = seen.get(section.id);

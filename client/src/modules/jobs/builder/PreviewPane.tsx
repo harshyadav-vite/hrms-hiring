@@ -1,10 +1,6 @@
 import type { JobBuilderSection, JobBuilderSectionProps } from "@/app/registry-types";
 import type { JobDetail } from "@/api/hooks/jobs";
-import {
-  formatDateLong,
-  formatExperience,
-  formatINR,
-} from "@/shared/utils/format";
+import { formatDateLong, formatExperience, formatINR } from "@/shared/utils/format";
 import type { PreviewDraft } from "./BuilderContext";
 
 /** Tab 1 as a candidate will see it, from the post or from the unsaved edits when there are some. */
@@ -41,7 +37,9 @@ function salaryLine(v: PreviewDraft): string | null {
   if (v.salaryMin !== null && v.salaryMax !== null) {
     return `${formatINR(v.salaryMin)} to ${formatINR(v.salaryMax)} per year`;
   }
-  return v.salaryMin !== null ? `From ${formatINR(v.salaryMin)} per year` : `Up to ${formatINR(v.salaryMax)} per year`;
+  return v.salaryMin !== null
+    ? `From ${formatINR(v.salaryMin)} per year`
+    : `Up to ${formatINR(v.salaryMax)} per year`;
 }
 
 function Block({ title, text }: { title: string; text: string }) {
@@ -65,8 +63,14 @@ export function JobDetailsPreview({ job, draft }: { job: JobDetail; draft: Previ
   ].filter((x): x is string => Boolean(x));
   const salary = salaryLine(v);
   return (
-    <article aria-label="Job details as candidates see them" className="rounded-lg border border-line bg-surface p-4">
-      <h3 className="m-0 text-lg font-semibold text-ink-1" style={{ fontFamily: "var(--font-heading)" }}>
+    <article
+      aria-label="Job details as candidates see them"
+      className="rounded-lg border border-line bg-surface p-4"
+    >
+      <h3
+        className="m-0 text-lg font-semibold text-ink-1"
+        style={{ fontFamily: "var(--font-heading)" }}
+      >
         {v.title || "Untitled job"}
       </h3>
       <p className="m-0 mt-1 text-sm text-ink-3">{job.department.name}</p>
