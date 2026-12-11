@@ -57,9 +57,29 @@ function SaveIndicator({
   );
 }
 
+/** Remembered show/hide choice for the candidate preview (a UI preference only, no data). */
+const PREVIEW_KEY = "hrms.jobBuilder.showPreview";
+
+function readPreviewChoice(): boolean {
+  try {
+    return window.localStorage.getItem(PREVIEW_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function savePreviewChoice(show: boolean): void {
+  try {
+    window.localStorage.setItem(PREVIEW_KEY, show ? "1" : "0");
+  } catch {
+    // storage blocked (private mode): the choice simply isn't remembered
+  }
+}
+
 /**
  * The job builder: six tabs filled from the section registry (CONTRACTS 9.5), a live candidate
- * preview on the right (a toggle on tablet), the autosave indicator and the review bar.
+ * preview on the right behind a Show/Hide toggle (hidden by default so the editors get the full
+ * width; the choice is remembered), the autosave indicator and the review bar.
  */
 export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBuilderProps) {
   const navigate = useNavigate();
@@ -69,7 +89,12 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
   const [statuses, setStatuses] = useState<Record<string, SectionStatus>>({});
   const [dirtyBy, setDirtyBy] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState<PreviewDraft | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(readPreviewChoice);
+  const togglePreview = () =>
+    setShowPreview((v) => {
+      savePreviewChoice(!v);
+      return !v;
+    });
   const [reloadKey, setReloadKey] = useState(0);
   const dirtyHandlers = useRef(new Map<string, (dirty: boolean) => void>());
 
@@ -99,7 +124,12 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
             return rest;
           }
           const old = prev[id];
-          if (old && old.saving === status.saving && old.error === status.error && old.dirty === status.dirty) {
+          if (
+            old &&
+            old.saving === status.saving &&
+            old.error === status.error &&
+            old.dirty === status.dirty
+          ) {
             return prev;
           }
           return { ...prev, [id]: status };
@@ -171,11 +201,10 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
             {job.panelOnly ? null : <QrMenu company={company} job={job} />}
             <Button
               variant="outlined"
-              className="lg:hidden!"
               aria-expanded={showPreview}
               aria-controls="builder-preview"
               startIcon={<Icon name="Eye" size={15} decorative />}
-              onClick={() => setShowPreview((v) => !v)}
+              onClick={togglePreview}
             >
               {showPreview ? "Hide preview" : "Show preview"}
             </Button>
@@ -211,7 +240,9 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
                 label={
                   <span className="flex flex-col items-start leading-tight">
                     <span>{`${i + 1} · ${t.label}`}</span>
-                    <span className="text-[11px] font-normal normal-case text-ink-3">{t.audience}</span>
+                    <span className="text-[11px] font-normal normal-case text-ink-3">
+                      {t.audience}
+                    </span>
                   </span>
                 }
               />
@@ -234,7 +265,10 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
                     aria-labelledby={`section-${section.id}`}
                     className="rounded-lg border border-line bg-surface p-4"
                   >
-                    <h2 id={`section-${section.id}`} className="m-0 mb-3 text-base font-semibold text-ink-1">
+                    <h2
+                      id={`section-${section.id}`}
+                      className="m-0 mb-3 text-base font-semibold text-ink-1"
+                    >
                       {section.title}
                     </h2>
                     <Component {...baseProps} onDirtyChange={dirtyFor(section.id)} />
@@ -247,7 +281,7 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
         <aside
           id="builder-preview"
           aria-label="Candidate preview"
-          className={`${showPreview ? "block" : "hidden"} w-full lg:sticky lg:top-4 lg:block lg:w-[26rem] lg:shrink-0`}
+          className={`${showPreview ? "block" : "hidden"} w-full lg:sticky lg:top-4 lg:w-[26rem] lg:shrink-0`}
         >
           <PreviewPane
             job={job}
