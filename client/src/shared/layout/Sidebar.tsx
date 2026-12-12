@@ -26,16 +26,22 @@ export function SidebarNav({
   );
 
   return (
-    <nav aria-label="Primary" className="flex flex-col gap-3 py-2">
+    <nav aria-label="Primary" className={`flex flex-col py-2 ${collapsed ? "gap-0" : "gap-3"}`}>
       {groups.length === 0 ? (
         <p className={collapsed ? "sr-only" : "px-3 text-ink-3"}>
           No screens are available to you yet.
         </p>
       ) : null}
-      {groups.map((group) => {
+      {groups.map((group, groupIndex) => {
         const headingId = `nav-${group.section.toLowerCase()}`;
         return (
-          <div key={group.section}>
+          // collapsed: the section names are hidden, so a thin rule separates the groups instead
+          <div
+            key={group.section}
+            className={
+              collapsed && groupIndex > 0 ? "mx-2 mt-2 border-t border-line pt-2" : undefined
+            }
+          >
             <p
               id={headingId}
               className={
@@ -46,7 +52,10 @@ export function SidebarNav({
             >
               {group.section}
             </p>
-            <ul aria-labelledby={headingId} className="m-0 list-none p-0">
+            <ul
+              aria-labelledby={headingId}
+              className={`m-0 list-none p-0 ${collapsed ? "flex flex-col gap-1" : ""}`}
+            >
               {group.items.map((item) => {
                 const to = resolveTo(item.to, item.area, viewer.slug);
                 const link = (
@@ -55,8 +64,9 @@ export function SidebarNav({
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       [
-                        "relative flex h-8 items-center gap-2 rounded-ui text-ink-2 no-underline hover:bg-surface-3",
-                        collapsed ? "justify-center px-0" : "px-3",
+                        "relative flex items-center gap-2 rounded-ui text-ink-2 no-underline hover:bg-surface-3",
+                        // collapsed: a 40 px square target per icon (easier to hit, not cramped)
+                        collapsed ? "mx-auto h-10 w-10 justify-center px-0" : "h-8 px-3",
                         isActive ? "bg-surface-3 font-semibold text-brand-text" : "",
                       ].join(" ")
                     }
@@ -66,20 +76,23 @@ export function SidebarNav({
                         {isActive ? (
                           <span
                             aria-hidden="true"
-                            className="absolute left-0 top-1 h-6 w-1 rounded-r bg-accent"
+                            className={`absolute left-0 w-1 rounded-r bg-accent ${collapsed ? "top-2 h-6" : "top-1 h-6"}`}
                           />
                         ) : null}
-                        <Icon name={item.icon} decorative />
+                        <Icon name={item.icon} size={collapsed ? 20 : 18} decorative />
                         <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
                       </>
                     )}
                   </NavLink>
                 );
                 return (
-                  <li key={item.id} className="px-1">
+                  <li key={item.id} className={collapsed ? "px-0" : "px-1"}>
                     {collapsed ? (
+                      // The tooltip wraps a span, not the NavLink: MUI's Tooltip merges the child's
+                      // className with clsx, which drops NavLink's className *function*, so the link
+                      // lost all its styling when collapsed.
                       <Tooltip title={item.label} placement="right">
-                        {link}
+                        <span className="block">{link}</span>
                       </Tooltip>
                     ) : (
                       link
