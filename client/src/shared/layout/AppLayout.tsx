@@ -59,12 +59,15 @@ export function AppLayout() {
           </Drawer>
         ) : (
           <aside
-            className={`shrink-0 overflow-y-auto border-r border-line bg-surface-2 ${collapsed ? "w-14" : "w-60"}`}
+            className={`relative shrink-0 overflow-y-auto border-r border-line bg-surface-2 ${collapsed ? "w-14" : "w-60"}`}
           >
             <SidebarNav collapsed={collapsed} />
           </aside>
         )}
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto p-4">
+        {/* `relative`: absolutely positioned helpers inside a page (sr-only file inputs, labels) take
+            the scroll area as their containing block, so they cannot stretch the window below the
+            frame and make the whole page scroll. */}
+        <main id="main" tabIndex={-1} className="relative min-w-0 flex-1 overflow-auto p-4">
           <Suspense fallback={<LoadingScreen />}>
             <Outlet />
           </Suspense>
