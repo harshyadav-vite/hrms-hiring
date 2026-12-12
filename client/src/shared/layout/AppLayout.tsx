@@ -58,8 +58,10 @@ export function AppLayout() {
             <SidebarNav collapsed={false} onNavigate={() => setDrawerOpen(false)} />
           </Drawer>
         ) : (
+          // Fixed width (64 px collapsed, 240 px open); only vertical scrolling. The scrollbar gutter is
+          // reserved so a classic Windows scrollbar never squeezes the items into a sideways scroll.
           <aside
-            className={`relative shrink-0 overflow-y-auto border-r border-line bg-surface-2 ${collapsed ? "w-14" : "w-60"}`}
+            className={`relative shrink-0 overflow-y-auto overflow-x-hidden border-r border-line bg-surface-2 [scrollbar-gutter:stable] [scrollbar-width:thin] ${collapsed ? "w-16" : "w-60"}`}
           >
             <SidebarNav collapsed={collapsed} />
           </aside>
