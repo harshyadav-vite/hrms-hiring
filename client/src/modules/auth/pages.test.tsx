@@ -393,5 +393,8 @@ describe("account page", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/asha@vdtc.co.in/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Change password" })).toBeInTheDocument();
+    const roles = screen.getByRole("list", { name: "Your roles" });
+    expect(roles).toHaveTextContent("HR admin");
+    expect(roles).not.toHaveTextContent("Technical admin");
   });
 });

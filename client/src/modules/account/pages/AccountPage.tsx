@@ -9,6 +9,7 @@ import {
 import { ChangePasswordForm } from "@/modules/auth/components/ChangePasswordForm";
 import { useMe } from "@/shared/auth/permissions";
 import { PageHeader } from "@/shared/components/PageHeader/PageHeader";
+import { RoleChips } from "@/shared/layout/RoleChips";
 
 function NotificationPreferences() {
   const prefs = useNotificationPreferences();
@@ -70,18 +71,25 @@ function NotificationPreferences() {
 export default function AccountPage() {
   const { user } = useMe();
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <PageHeader
         title="My account"
         subtitle={`${user.fullName} · ${user.email} · Employee ID ${user.employeeId}`}
       />
-      <section aria-labelledby="pw-title" className="rounded-lg border border-line bg-surface p-4">
-        <h2 id="pw-title" className="m-0 mb-3 text-base font-semibold">
-          Change password
-        </h2>
-        <ChangePasswordForm onChanged={() => toast.success("Password changed")} />
-      </section>
-      <NotificationPreferences />
+      <RoleChips className="-mt-2" />
+      {/* Side by side on wide screens so neither section needs a scroll; stacked on narrow ones. */}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <section
+          aria-labelledby="pw-title"
+          className="rounded-lg border border-line bg-surface p-4"
+        >
+          <h2 id="pw-title" className="m-0 mb-3 text-base font-semibold">
+            Change password
+          </h2>
+          <ChangePasswordForm onChanged={() => toast.success("Password changed")} />
+        </section>
+        <NotificationPreferences />
+      </div>
     </div>
   );
 }

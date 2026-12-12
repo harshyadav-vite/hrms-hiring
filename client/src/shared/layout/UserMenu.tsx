@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { endSession } from "@/api/hooks/auth";
 import { useMe } from "@/shared/auth/permissions";
 import { Icon } from "@/shared/components/feedback/Icon";
+import { RoleChips } from "./RoleChips";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -41,6 +42,7 @@ export function UserMenu() {
           <p className="m-0 font-semibold text-ink-1">{user.fullName}</p>
           <p className="m-0 text-xs text-ink-3">{user.email}</p>
           <p className="m-0 text-xs text-ink-3">Employee ID {user.employeeId}</p>
+          <RoleChips className="mt-2" />
         </div>
         <Divider />
         <MenuItem

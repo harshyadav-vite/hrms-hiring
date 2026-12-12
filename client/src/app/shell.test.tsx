@@ -301,6 +301,34 @@ describe("shell: routing and redirects", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the user's roles in the account menu", async () => {
+    const me = makeMe({
+      companies: [
+        makeCompany({ roles: ["panel_member", "recruiter"], permissions: ["jobs.view"] }),
+      ],
+    });
+    renderApp(fakeRegistry(), { route: "/c/vdtc/jobs", me });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /account menu/ }));
+    const chips = within(await screen.findByRole("list", { name: "Your roles" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(chips).toEqual(["Panel member", "Recruiter"]);
+  });
+
+  it("shows a technical admin once, as /me reports the role", async () => {
+    const me = makeMe({
+      companies: [makeCompany({ roles: ["technical_admin"], permissions: ["jobs.view"] })],
+    });
+    me.user.isTechnicalAdmin = true;
+    renderApp(fakeRegistry(), { route: "/c/vdtc/jobs", me });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /account menu/ }));
+    const chips = within(await screen.findByRole("list", { name: "Your roles" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(chips).toEqual(["Technical admin"]);
+  });
   it("announces the page title, sets document.title and moves focus into the page", async () => {
     const { router } = renderApp(fakeRegistry(), { route: "/c/vdtc/jobs", me: true });
     await screen.findByRole("heading", { name: "Jobs page" });
