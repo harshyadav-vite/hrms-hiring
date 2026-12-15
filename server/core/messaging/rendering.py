@@ -12,9 +12,9 @@ from pathlib import Path
 
 from django.conf import settings
 from django.template import Context, Engine
-from django.utils.html import strip_tags
 
 from core.errors import ValidationFailed
+from core.html_sanitizer import html_to_text
 from core.messaging import registry
 
 _engine = Engine(
@@ -56,4 +56,4 @@ def render_email(company_id, email_type: str, context: dict) -> tuple[str, str, 
         )
     subject = " ".join(subject.split())  # a subject is one line, whatever the context held
     subject, html = registry.apply_render_guards(email_type, subject, html)  # may refuse
-    return subject, html, text or strip_tags(html).strip()
+    return subject, html, text or html_to_text(html).strip()

@@ -45,7 +45,10 @@ def test_braces_are_plain_text_outside_template_mode_and_never_special():
 
 def test_tables_lists_and_unbalanced_markup():
     out = sanitize_html("<table><tr><td colspan='2' style='x'>a</td></tr></table><ul><li>one")
-    assert out == '<table><tr><td colspan="2">a</td></tr></table><ul><li>one</li></ul>'
+    # a browser builds the <tbody> and closes the list; the old hand-written parser did neither
+    assert out == (
+        '<table><tbody><tr><td colspan="2">a</td></tr></tbody></table><ul><li>one</li></ul>'
+    )
 
 
 def test_comments_and_declarations_are_dropped():
@@ -79,7 +82,7 @@ def test_idempotent():
     assert sanitize_html(once) == once
 
 
-def test_a_template_full_of_unfinished_tags_is_refused_fast_and_never_parsed():
+def test_templates_full_of_unfinished_tags_are_cheap_and_never_an_unexpected_error():
     import time
 
     from apps.messaging import templating
@@ -87,14 +90,20 @@ def test_a_template_full_of_unfinished_tags_is_refused_fast_and_never_parsed():
 
     for subject, body in (("Hello", "<p " * 16_000), ("<a href='" * 5_000, "<p>x</p>")):
         start = time.perf_counter()
-        with pytest.raises(ValidationFailed) as caught:
+        with pytest.raises(ValidationFailed):  # the unfinished tag swallows everything: "required"
             templating.check_source("application_received", subject, body)
-        assert time.perf_counter() - start < 2
-        assert "broken formatting" in str(caught.value.field_errors)
+        assert time.perf_counter() - start < 1
+    assert templating.check_source(
+        "application_received", "Hello", "<p>Dear {{ candidate_name }},</p><![x>"
+    ).body_html == "<p>Dear {{ candidate_name }},</p>"
+    # a body over the size limit is refused with a sentence
+    with pytest.raises(ValidationFailed) as caught:
+        templating.check_source("application_received", "Hello", "<p>x</p>" * 40_000)
+    assert "too much formatting" in str(caught.value.field_errors)
     # ordinary templates are untouched
-    templating.check_source("application_received", "Hello", "<p>Dear {{ candidate_name }},</p>")
+    templating.check_source("application_received", "Hello", "<p>Dear {{ candidate_name }}</p>")
 
 
 def test_the_email_sanitiser_gives_back_text_not_markup_for_input_it_will_not_parse():
-    out = sanitize_html("<script>x</script>" + "<a " * 200)
+    out = sanitize_html("<script>x</script>" + "y" * 200_001)
     assert "<" not in out

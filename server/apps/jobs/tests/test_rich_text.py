@@ -219,21 +219,46 @@ def test_clone_copies_the_html_as_is(company, hr_admin, api):
     )
 
 
-def test_a_markup_bomb_is_refused_quickly_with_a_field_error_and_nothing_is_saved(
-    company, hr_admin, api
-):
+def test_oversized_markup_bombs_are_refused_quickly_and_nothing_is_saved(company, hr_admin, api):
     import time
 
     job = make_job(company, description="<p>keep</p>")
-    for bomb in ("<p " * 30_000, "<a href='" * 10_000, "<!--" * 20_000):
+    for bomb in ("<p " * 30_000, "<a href='" * 10_000, "<!--" * 20_000, "<ul>" * 101):
         start = time.perf_counter()
         resp = patch(api, hr_admin, job, {"description": bomb, "title": "Changed"})
         assert time.perf_counter() - start < 3
         body = assert_problem(resp, 400, "VALIDATION_ERROR")
         assert "formatting" in body["fieldErrors"]["description"][0]
     job.refresh_from_db()
-    assert (job.title, job.description) != ("Changed", "")
-    assert job.description == "<p>keep</p>"
+    assert (job.title, job.description) == (job.title, "<p>keep</p>") and job.title != "Changed"
+
+
+@pytest.mark.parametrize(
+    "bomb",
+    ["<a b='x>' " * 5_900, "<!--x>" * 9_900, "<!---x>" * 8_500, "<p " * 19_000, "<![x>" * 11_000],
+)  # fmt: skip
+def test_markup_bombs_under_the_size_cap_are_cheap_not_slow_and_never_a_500(
+    company, hr_admin, api, bomb
+):
+    """The stdlib parser spent 91 s on the first of these (the security re-check of C5)."""
+    import time
+
+    job = make_job(company)
+    start = time.perf_counter()
+    resp = patch(api, hr_admin, job, {"description": bomb, "requirements": bomb})
+    assert time.perf_counter() - start < 3
+    assert resp.status_code == 200, resp.content
+    stored = JobPost.objects.get(pk=job.pk)
+    assert "<" not in stored.description.replace("<p>", "").replace("</p>", "")
+
+
+def test_an_unfinished_declaration_is_not_a_server_error(company, hr_admin, api):
+    job = make_job(company)
+    resp = patch(api, hr_admin, job, {"description": "<p>a</p><![x>", "skills": ["x"]})
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == "<p>a</p>"
+    detail = api(hr_admin).get(f"{BASE}/{job.pk}")
+    assert detail.status_code == 200 and detail.json()["description"] == "<p>a</p>"
 
 
 def test_over_60000_raw_characters_is_refused_even_if_most_of_it_is_removed(

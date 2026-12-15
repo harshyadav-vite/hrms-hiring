@@ -13,6 +13,7 @@ import pytest
 from core.html_sanitizer import (
     EMAIL_POLICY,
     JOB_TEXT_POLICY,
+    complexity_problem,
     html_to_text,
     is_blank_html,
     sanitize_html,
@@ -118,13 +119,15 @@ def test_idempotent_on_realistic_editor_output():
 
 
 def test_unbalanced_markup_is_closed():
-    assert sanitize_job_text("<ul><li>one<li>two") == "<ul><li>one<li>two</li></li></ul>"
-    assert sanitize_job_text("</p></ul>x</li>") == "x"
+    # the output is what a browser builds: an open <li> is closed by the next one
+    assert sanitize_job_text("<ul><li>one<li>two") == "<ul><li>one</li><li>two</li></ul>"
+    assert sanitize_job_text("<strong>a<em>b") == "<strong>a<em>b</em></strong>"
+    assert "x" in sanitize_job_text("</p></ul>x</li>")
 
 
 def test_nesting_depth_is_capped_and_output_stays_balanced():
-    out = sanitize_job_text("<ul>" * 500 + "<li>deep</li>" + "</ul>" * 500)
-    assert out.count("<ul>") == out.count("</ul>") == JOB_TEXT_POLICY.max_depth
+    out = sanitize_job_text("<strong>" * 500 + "deep" + "</strong>" * 500)
+    assert out.count("<strong>") == out.count("</strong>") == JOB_TEXT_POLICY.max_depth
     assert "deep" in out
     assert sanitize_job_text(out) == out
 
@@ -144,7 +147,10 @@ def test_braces_are_plain_text():
 
 def test_policies_differ_where_they_should():
     table = "<table><tr><td>x</td></tr></table><u>u</u><h3>h</h3>"
-    assert sanitize_html(table, policy=EMAIL_POLICY) == "<table><tr><td>x</td></tr></table>uh"
+    # the email policy keeps tables (the browser adds the <tbody> it would build)
+    assert sanitize_html(table, policy=EMAIL_POLICY) == (
+        "<table><tbody><tr><td>x</td></tr></tbody></table>uh"
+    )
     job = sanitize_html(table, policy=JOB_TEXT_POLICY)
     assert " ".join(job.split()) == "x <u>u</u><h3>h</h3>"
     assert sanitize_html("<u>u</u>") == "u"  # default is the email policy
@@ -207,52 +213,137 @@ import random  # noqa: E402
 import time  # noqa: E402
 
 import core.html_sanitizer as hs  # noqa: E402
-from core.html_sanitizer import (  # noqa: E402
-    MarkupTooComplex,
-    check_markup,
-    complexity_problem,
-)
+from apps.messaging import templating  # noqa: E402
+from core.errors import ValidationFailed  # noqa: E402
+from core.html_sanitizer import MarkupTooComplex, check_markup  # noqa: E402
 
-# Seconds. The real cost with the guard is a few milliseconds; the bound is far above that so a
-# loaded CI machine does not make it flaky, and far below the seconds-to-minutes of an unguarded
-# html.parser on the same text.
-SLOW = 3.0
+# Seconds for sanitise + html_to_text + the job-text path together on one payload. The real cost is
+# a few milliseconds to about 0.1 s; the bound is a little loose so a loaded CI machine does not
+# make it flaky, and far below the minutes of the html.parser this replaced.
+SLOW = 0.5
 
 PATHOLOGICAL = [
     "<p ", "<a href='", '<a href="', "<!--", "<!", "<?", "</", "&", "&#", "&#x", "<![CDATA[",
     "<script", "<style", "<p>", "'", '"', ">", "<", "x ", "<a ", "=", "&a", "<textarea", "<title",
     "<br/", "-->", "<svg", "<a b='c' ", "</p", "<p>x</p>", "<a href='>", "<p a='b>", "<<", "<<<a",
     "&amp", "&#1", "<scr", "<s>", "<p/", "<p\n", "<p\t", "<!--x", "<a href=x ",
+    # found by the security re-check of the first guard (C5): quotes and comments that hide ">"
+    "<a b='x>' ", "<!--x>", "<!---x>", "<!--x->", "<![x>", "<!x>", "<a b=\"x>\" ", "<p <p ",
+    "<b><i></b></i>", "<a><b></a></b>", "<table><a>", "<select><option>", "<noscript><p title='",
 ]  # fmt: skip
 
 
-def _timed(source: str, policy) -> float:
-    hs._clean_cache.clear()
-    start = time.perf_counter()
-    sanitize_html(source, policy=policy)
-    html_to_text(source)
-    sanitize_job_text(source)
-    return time.perf_counter() - start
+def _timed(source: str, policy, repeats: int = 3) -> float:
+    """Seconds for one run of the three readers over ``source``: the best of a few runs, so that
+    another process using the CPU does not fail the test (a slow algorithm is slow every time)."""
+    best = float("inf")
+    for _ in range(repeats):
+        hs._clean_cache.clear()
+        start = time.perf_counter()
+        sanitize_html(source, policy=policy)
+        html_to_text(source)
+        sanitize_job_text(source)
+        best = min(best, time.perf_counter() - start)
+        if best < 0.05:
+            break
+    return best
+
+
+def _payload(pattern: str, size: int) -> str:
+    return (pattern * (size // len(pattern) + 1))[:size]
+
+
+# (policy, size, bound in seconds): the job texts at their cap, an email template at its write cap
+# (BODY_MAX) and an email at the cap of a rendered message (200 KiB; densely tagged text of that
+# size is linear but not instant, so the bound is wider).
+SIZES = [
+    pytest.param(JOB_TEXT_POLICY, 60_000, SLOW, id="job-60k"),
+    pytest.param(EMAIL_POLICY, 50_000, SLOW, id="email-50k"),
+    pytest.param(EMAIL_POLICY, 200_000, 3 * SLOW, id="email-200k"),
+]
 
 
 @pytest.mark.parametrize("pattern", PATHOLOGICAL, ids=repr)
-@pytest.mark.parametrize("policy", [JOB_TEXT_POLICY, EMAIL_POLICY], ids=lambda p: p.name)
-def test_pathological_repeats_at_the_largest_allowed_size_are_fast(pattern, policy):
-    size = policy.max_input if policy is JOB_TEXT_POLICY else 120_000
-    source = (pattern * (size // len(pattern) + 1))[:size]
-    assert _timed(source, policy) < SLOW, pattern
+@pytest.mark.parametrize(("policy", "size", "bound"), SIZES)
+def test_pathological_repeats_at_the_largest_allowed_size_are_fast(
+    pattern, policy, size, bound, monkeypatch
+):
+    # With the pre-checks switched off: the speed comes from the tokeniser, not from refusing.
+    monkeypatch.setattr(hs, "complexity_problem", lambda text, pol: None)
+    assert _timed(_payload(pattern, size), policy) < bound, pattern
 
 
-def test_random_token_soup_is_fast():
+# The html5 tree builder is quadratic in the depth of some elements; the one thing the pre-check
+# still does is cap how many of those one text may hold (exact: counted in the raw text).
+@pytest.mark.parametrize(
+    "name",
+    "address article aside blockquote body center dd details dialog dir div dl dt fieldset "
+    "figcaption figure footer header hgroup li listing main menu nav ol p pre rb rp rt rtc search "
+    "section summary table td tr u ul xmp strong em a h3 h4 h1 span font b i".split(),
+)
+@pytest.mark.parametrize(("policy", "size", "bound"), SIZES)
+def test_every_element_stacked_at_the_largest_size_is_fast_with_the_nesting_cap(
+    name, policy, size, bound
+):
+    assert _timed(_payload(f"<{name}>", size), policy) < bound, name
+
+
+@pytest.mark.parametrize("name", ["ul", "ol", "div", "nav", "dl"])
+def test_the_cap_on_nesting_prone_tags_is_what_keeps_deep_lists_cheap(name):
+    assert complexity_problem(f"<{name}>" * (JOB_TEXT_POLICY.max_nesting_prone + 1), JOB_TEXT_POLICY)
+    assert complexity_problem(f"<{name}>" * JOB_TEXT_POLICY.max_nesting_prone, JOB_TEXT_POLICY) is None
+    assert complexity_problem(f"<{name.upper()}>" * 101, JOB_TEXT_POLICY)  # case does not matter
+    with pytest.raises(MarkupTooComplex):
+        sanitize_job_text(f"<{name}>" * 150, strict=True)
+
+
+def test_random_token_soup_is_fast(monkeypatch):
+    monkeypatch.setattr(hs, "complexity_problem", lambda text, pol: None)
     rng = random.Random(47)
-    for _ in range(40):
-        source = "".join(rng.choice(PATHOLOGICAL) for _ in range(JOB_TEXT_POLICY.max_input // 3))
+    tokens = [t for t in PATHOLOGICAL if not t.startswith(("<ul", "<ol"))]
+    for _ in range(60):
+        source = "".join(rng.choice(tokens) for _ in range(JOB_TEXT_POLICY.max_input // 3))
         source = source[: JOB_TEXT_POLICY.max_input]
         assert _timed(source, JOB_TEXT_POLICY) < SLOW, source[:60]
 
 
-def test_a_full_size_ordinary_document_is_fast_and_unchanged_by_the_guard():
-    doc = "<p>Some <strong>text</strong> &amp; more, <a href=\"https://a.test/?x=1&amp;y=2\">l</a></p>"
+def test_the_payloads_of_the_security_recheck_through_every_entry_point(monkeypatch):
+    """"<a b='x>' " and "<!--x>" ran for 91 s / 82 s on the stdlib parser, "<p>a</p><![x>" raised
+    AssertionError. Every way in must answer quickly and without an exception."""
+    body = "<p>Hi {{ candidate_name }}</p>" + "<!--x>" * 8_327  # 50 000 characters
+    cases = [
+        "<a b='x>' " * 6_000,
+        "<!--x>" * 10_000,
+        "<!---x>" * 8_000,
+        "<!--x->" * 8_000,
+        "<p>a</p><![x>",
+        "<p>a</p><![x>" * 4_000,
+        "<![x>" * 12_000,
+    ]
+    for source in cases:
+        assert _timed(source, JOB_TEXT_POLICY) < SLOW, source[:20]
+        assert _timed(source, EMAIL_POLICY) < SLOW, source[:20]
+        assert "<script" not in sanitize_html(source) and "<" not in html_to_text(source)
+    start = time.perf_counter()
+    checked = templating.check_source("application_received", "Hello", body)
+    assert time.perf_counter() - start < SLOW
+    assert "{{ candidate_name }}" in checked.body_html and "<!--" not in checked.body_html
+    for subject, text in (("<p>a</p><![x>", "<p>Hi</p>"), ("Hello", "<p>a</p><![x>")):
+        start = time.perf_counter()
+        try:
+            templating.check_source("application_received", subject, text)
+        except ValidationFailed:
+            pass  # an empty subject is refused as required; no other error may come out
+        assert time.perf_counter() - start < SLOW
+    big = "<p>Hi {{ candidate_name }}</p>" + "<!--x>" * 33_000  # 198 000 characters
+    start = time.perf_counter()
+    sanitize_html(big, placeholders=True)
+    html_to_text(big)
+    assert time.perf_counter() - start < 3 * SLOW
+
+
+def test_a_full_size_ordinary_document_is_fast_and_unchanged():
+    doc = '<p>Some <strong>text</strong> &amp; more, <a href="https://a.test/?x=1&amp;y=2">l</a></p>'
     source = doc * (JOB_TEXT_POLICY.max_input // len(doc))
     assert len(source) <= JOB_TEXT_POLICY.max_input
     assert complexity_problem(source, JOB_TEXT_POLICY) is None
@@ -260,14 +351,12 @@ def test_a_full_size_ordinary_document_is_fast_and_unchanged_by_the_guard():
     assert sanitize_job_text(source) == source
 
 
-def test_check_markup_refuses_broken_and_oversized_input_and_accepts_the_rest():
-    for bad in ("<p " * 40, "<a href='" * 40, "<!--" * 40, "x" * 60_001, "<" + "a<" * 30):
+def test_check_markup_refuses_oversized_and_over_nested_input_and_accepts_the_rest():
+    for bad in ("x" * 60_001, "<ul>" * 101, "<div>" * 101):
         with pytest.raises(MarkupTooComplex):
             check_markup(bad, JOB_TEXT_POLICY)
     with pytest.raises(MarkupTooComplex):
-        check_markup("<p " * 40)  # the email policy has the same protection
-    with pytest.raises(MarkupTooComplex):
-        check_markup("x" * 300_001)
+        check_markup("x" * 200_001)
     for fine in (
         "",
         None,
@@ -276,19 +365,36 @@ def test_check_markup_refuses_broken_and_oversized_input_and_accepts_the_rest():
         "if a<b and c<d then 1 < 2 > 0",  # a person typing comparisons
         "<p>R&amp;D</p>",
         "<!-- note --><p>x</p>",
-        '<a href="https://x.test/?a=1&amp;b=2" title="a>b">x</a>',
+        "<p " * 15_000,  # unfinished tags are not refused: they cost nothing now
         "x" * 60_000,
     ):
         check_markup(fine, JOB_TEXT_POLICY)
 
 
-def test_unparsed_input_is_never_returned_as_markup():
-    bomb = "<script>alert(1)</script>" + "<p " * 100
+def test_input_over_the_limits_is_never_returned_as_markup():
+    bomb = "<script>alert(1)</script>" + "x" * 60_001
     out = sanitize_html(bomb, policy=JOB_TEXT_POLICY)
-    assert "<" not in out and "&lt;script&gt;" in out
-    assert "<" not in sanitize_html(bomb)  # email policy too
-    assert sanitize_job_text(bomb).startswith("&lt;script&gt;")
-    assert html_to_text(bomb) == bomb  # plain text out: nothing is evaluated
+    assert "<" not in out and out.startswith("&lt;script&gt;")
+    assert "<" not in sanitize_job_text(bomb) and sanitize_job_text(bomb).startswith("&lt;script")
+    deep = "<script>alert(1)</script>" + "<ul>" * 200
+    assert sanitize_html(deep, policy=JOB_TEXT_POLICY).startswith("&lt;script&gt;")
+    with pytest.raises(MarkupTooComplex):
+        sanitize_html(bomb, policy=JOB_TEXT_POLICY, strict=True)
+    assert html_to_text("<ul>" * 600 + "text").strip() == "text"  # not parsed: tag-like parts cut
+
+
+def test_a_parser_failure_is_a_clean_error_or_a_fallback_never_an_exception(monkeypatch):
+    def boom(*args, **kwargs):
+        raise BaseException("simulated rust panic")  # noqa: TRY002 - pyo3 panics are BaseException
+
+    monkeypatch.setattr(hs.nh3, "clean", boom)
+    with pytest.raises(MarkupTooComplex):
+        sanitize_html("<p>x</p>", strict=True)
+    assert sanitize_html("<p>x</p>") == "&lt;p&gt;x&lt;/p&gt;"
+    assert sanitize_job_text("<p>x</p>") == "&lt;p&gt;x&lt;/p&gt;"
+    assert html_to_text("<p>x</p>").strip() == "x"
+    with pytest.raises(MarkupTooComplex):
+        sanitize_job_text("<p>y</p>", strict=True)
 
 
 # --- L2: cleaned texts are remembered ------------------------------------------------------------
@@ -329,3 +435,61 @@ def test_text_to_html_of_text_with_nothing_visible_is_empty():
     assert text_to_html("a\n\n​\n\nb") == "<p>a</p><p>b</p>"
     # the text is plain text, never read as markup: a script is visible text here
     assert text_to_html("<script></script>") == "<p>&lt;script&gt;&lt;/script&gt;</p>"
+
+
+# --- the email policy against the same vector table (nh3 replaced html.parser) -------------------
+#
+# Intentional differences from the hand-written parser, none of them weaker on dangerous input:
+# * the output is what a browser would build: an unclosed <li> is closed by the next <li>, a table
+#   gets its <tbody>, a stray "</p>" becomes an empty paragraph;
+# * "&amp" without its ";" is shown as typed (text "&amp;amp"), a bare "&" is written "&amp;";
+# * a link whose address has a control character or a line break in it loses its href (as before),
+#   and relative or protocol-relative addresses are dropped by nh3 itself (as before).
+# Placeholders in templates behave as before (see apps/messaging/tests).
+
+
+@pytest.mark.parametrize("vector", VECTORS["vectors"], ids=lambda v: v["name"])
+def test_the_email_policy_is_as_strict_as_the_job_policy_on_every_vector(vector):
+    out = sanitize_html(vector["input"], policy=EMAIL_POLICY)
+    flat = _compact(out)
+    for needle in VECTORS["forbidden"]:
+        if needle == "<table":  # email templates may hold tables
+            continue
+        assert needle not in flat, (vector["name"], out)
+    for name, rest in re.findall(r"<\s*/?\s*([a-zA-Z0-9]+)([^>]*)>", out):
+        assert name.lower() in EMAIL_POLICY.tags, (vector["name"], out)
+        if name.lower() in ("a", "th", "td"):
+            assert re.fullmatch(
+                r'(\s+(href="(https?://|mailto:)[^"<>]*"|(colspan|rowspan)="[0-9]+"))*\s*', rest
+            ), out
+        else:
+            assert rest.strip() in ("", "/"), (vector["name"], out)
+    assert sanitize_html(out, policy=EMAIL_POLICY) == out, "not idempotent"
+
+
+def test_placeholders_in_email_templates_still_survive_in_text_and_as_a_whole_link():
+    src = '<p>Dear {{ candidate_name }},</p><a href="{{ status_link }}">{{ status_link }}</a>'
+    assert sanitize_html(src, placeholders=True) == src
+    for glued in (
+        '<a href="{{ x }}javascript:1">y</a>',
+        '<a href="x{{ x }}">y</a>',
+        "<a href='{{ x }}{{ y }}'>y</a>",
+    ):
+        assert sanitize_html(glued, placeholders=True) == "<a>y</a>", glued
+    assert sanitize_html('<a href="{{ x }}">y</a>') == "<a>y</a>"  # rendered output: plain text
+    # a typed stand-in address cannot pick a placeholder it was not given
+    assert sanitize_html(
+        '<a href="https://placeholder.invalid/9">z</a>', placeholders=True
+    ) == '<a href="https://placeholder.invalid/9">z</a>'
+    assert sanitize_html('<a href=\'{{ status_link }}\' onclick="x()">k</a>', placeholders=True) == (
+        '<a href="{{ status_link }}">k</a>'
+    )
+    assert sanitize_html("<a href={{ status_link }}>k</a>", placeholders=True) == (
+        '<a href="{{ status_link }}">k</a>'
+    )
+
+
+def test_links_with_control_characters_or_relative_addresses_lose_the_href():
+    for bad in ("https://x.test/a\nb", "https://x.test/a\x01b", "/rel", "//evil.test", "#f"):
+        assert sanitize_job_text(f'<p><a href="{bad}">t</a></p>') == "<p><a>t</a></p>", bad
+    assert sanitize_job_text('<a href="https://x.test/a b">t</a>') == '<a href="https://x.test/a b">t</a>'

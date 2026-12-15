@@ -139,6 +139,17 @@ def test_editor_html_that_does_not_start_with_a_paragraph_is_left_alone(company,
     assert raw(job)["description"] == editor_html and raw(job)["requirements"] == editor_html
 
 
+def test_an_unfinished_declaration_in_old_data_does_not_abort_the_migration(company):
+    job = JobPostFactory(
+        company=company, description="<p>a</p><![x>", requirements="plain <![x> text"
+    )
+    assert run_forward() == 1
+    assert raw(job)["description"] == "<p>a</p>"
+    assert raw(job)["requirements"] == "<p>plain &lt;![x&gt; text</p>"
+    run_back()
+    assert raw(job)["requirements"] == "plain <![x> text"
+
+
 def test_text_with_nothing_visible_becomes_empty(company):
     job = JobPostFactory(company=company, description="\u200b\u200b", responsibilities="x")
     assert run_forward() == 1
