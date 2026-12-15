@@ -19,6 +19,14 @@ export interface Autosave {
   error: ApiError | null;
   /** Save now; resolves true when it worked (or there was nothing to save). */
   flush(): Promise<boolean>;
+  /**
+   * Run an explicit save of everything pending (`save` resolves true when it worked). From the moment
+   * this is called until `save` settles, autosave sends nothing (no timer, no flush, no unmount send),
+   * so two requests with the same version stamp can never race. If it worked, the patch that was
+   * pending when it started counts as saved and is not sent again, even by an unmount flush that runs
+   * before the next render has recomputed the patch. Edits made meanwhile are autosaved as usual.
+   */
+  runExclusive(save: () => Promise<boolean>): Promise<boolean>;
   clearError(): void;
 }
 
@@ -33,34 +41,56 @@ export function useAutosave<P extends object>(options: AutosaveOptions<P>): Auto
   const dirty = key !== "{}";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const inflight = useRef(false);
+  const inflight = useRef<Promise<unknown> | null>(null);
+  const holding = useRef(false);
+  const [held, setHeld] = useState(false);
+  const settled = useRef<string | null>(null);
   const latest = useRef({ patch, enabled, valid, dirty, send: options.send });
   latest.current = { patch, enabled, valid, dirty, send: options.send };
 
   const run = useCallback(async (): Promise<boolean> => {
-    if (inflight.current) return false;
+    if (inflight.current || holding.current) return false;
     const current = latest.current;
-    if (!current.dirty) return true;
-    inflight.current = true;
+    if (!current.dirty || JSON.stringify(current.patch) === settled.current) return true;
     setSaving(true);
     setError(null);
+    const task = (async () => {
+      try {
+        await current.send(current.patch);
+        return true;
+      } catch (e) {
+        setError(normalizeError(e));
+        return false;
+      } finally {
+        inflight.current = null;
+        setSaving(false);
+      }
+    })();
+    inflight.current = task;
+    return task;
+  }, []);
+
+  const runExclusive = useCallback(async (save: () => Promise<boolean>): Promise<boolean> => {
+    holding.current = true;
+    setHeld(true);
     try {
-      await current.send(current.patch);
-      return true;
-    } catch (e) {
-      setError(normalizeError(e));
-      return false;
+      // an autosave already on its way finishes first (same version stamp)
+      await inflight.current;
+      const started = JSON.stringify(latest.current.patch);
+      const ok = await save();
+      if (ok) settled.current = started;
+      return ok;
     } finally {
-      inflight.current = false;
-      setSaving(false);
+      holding.current = false;
+      setHeld(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!enabled || !valid || !dirty || error) return undefined;
+    if (!enabled || !valid || !dirty || error || held) return undefined;
     const timer = setTimeout(() => void run(), delayMs);
     return () => clearTimeout(timer);
-  }, [key, enabled, valid, dirty, error, saving, delayMs, run]);
+  }, [key, enabled, valid, dirty, error, saving, held, delayMs, run]);
 
   useEffect(() => {
     // The patch changed (or was saved): a failed attempt no longer applies.
@@ -70,10 +100,19 @@ export function useAutosave<P extends object>(options: AutosaveOptions<P>): Auto
   useEffect(
     () => () => {
       const c = latest.current;
-      if (c.enabled && c.valid && c.dirty && !inflight.current) void c.send(c.patch).catch(() => undefined);
+      if (
+        c.enabled &&
+        c.valid &&
+        c.dirty &&
+        !inflight.current &&
+        !holding.current &&
+        JSON.stringify(c.patch) !== settled.current
+      ) {
+        void c.send(c.patch).catch(() => undefined);
+      }
     },
     [],
   );
 
-  return { dirty, saving, error, flush: run, clearError: () => setError(null) };
+  return { dirty, saving, error, flush: run, runExclusive, clearError: () => setError(null) };
 }

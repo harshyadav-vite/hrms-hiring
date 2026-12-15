@@ -132,7 +132,7 @@ def test_add_tag_is_get_or_create_and_repeat_is_a_noop(w, api):
     assert Tag.objects.filter(company=w.company).count() == 1
     assert ApplicationTag.objects.filter(application=w.a1).count() == 1
     assert (
-        Event.objects.filter(event_type="applications.tag.added").count() == 2
+        Event.objects.filter(event_type="applications.tag.added", company=w.company).count() == 2
     )  # no event for the repeat
 
 
@@ -152,7 +152,7 @@ def test_remove_tag_and_tag_list(w, api):
     client = api(w.rec)
     tag_id = post(client, f"applications/{w.a1.pk}/tags", {"name": "keen"}).json()["tags"][0]["id"]
     listing = client.get(f"{BASE}/tags").json()["results"]
-    assert listing == [{"id": tag_id, "name": "keen", "uses": 1}]
+    assert listing == [{"id": tag_id, "name": "keen", "label": "keen", "uses": 1, "active": True}]
     resp = client.delete(f"{BASE}/applications/{w.a1.pk}/tags/{tag_id}")
     assert resp.status_code == 200 and resp.json()["tags"] == []
     assert Event.objects.filter(event_type="applications.tag.removed").count() == 1

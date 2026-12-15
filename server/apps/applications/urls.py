@@ -95,6 +95,19 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         name="applications:application-tag",
     ),
     path("tags", views.TagListView.as_view(), name="applications:tags"),
+    path("tags/admin", views.TagAdminListView.as_view(), name="applications:tags-admin"),
+    path("tags/<uuid:id>", views.TagDetailView.as_view(), name="applications:tag-detail"),
+    path("tags/<uuid:id>/merge", views.TagMergeView.as_view(), name="applications:tag-merge"),
+    path(
+        "tags/<uuid:id>/deactivate",
+        views.TagDeactivateView.as_view(),
+        name="applications:tag-deactivate",
+    ),
+    path(
+        "tags/<uuid:id>/activate",
+        views.TagActivateView.as_view(),
+        name="applications:tag-activate",
+    ),
     path(
         "history/<str:subject_type>/<uuid:id>",
         views.HistoryView.as_view(),

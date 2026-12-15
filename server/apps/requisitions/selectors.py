@@ -74,6 +74,8 @@ def to_payload(ctx, req: Requisition) -> dict:
         "openings": req.openings,
         "reason": req.reason,
         "replacing_whom": req.replacing_whom,
+        "former_employee_name": req.former_employee_name,
+        "former_employee_id": req.former_employee_id,
         "justification": req.justification,
         "budget_min": req.budget_min,
         "budget_max": req.budget_max,

@@ -7,12 +7,13 @@ endpoint is exempt from the idempotency store because it returns decrypted answe
 
 from __future__ import annotations
 
-from apps.applications.factories import ApplicationFactory, ApplicationTagFactory
-from apps.applications.models import Application
+from apps.applications.factories import ApplicationFactory, ApplicationTagFactory, TagFactory
+from apps.applications.models import Application, Tag
 from apps.jobs.factories import JobPostFactory
 from tests.integration.route_spec import RouteSpec
 
 READ = "applications.read"
+MANAGE_TAGS = "applications.tags.manage"
 
 
 def _application(company) -> Application:
@@ -36,6 +37,11 @@ def tag_kwargs(company) -> dict:
     if link is None:
         link = ApplicationTagFactory(application=application, tag__company=company)
     return {"id": str(application.pk), "tag_id": str(link.tag_id)}
+
+
+def admin_tag_kwargs(company) -> dict:
+    tag = Tag.objects.filter(company=company).order_by("created_at").first()
+    return {"id": str((tag or TagFactory(company=company)).pk)}
 
 
 def job_kwargs(company) -> dict:
@@ -113,5 +119,31 @@ ROUTE_SPECS = [
         object_scoped=True,
     ),
     _spec("tags", ("GET",), READ),
+    _spec("tags-admin", ("GET",), MANAGE_TAGS),
+    _spec(
+        "tag-detail",
+        ("PATCH",),
+        MANAGE_TAGS,
+        url_kwargs=admin_tag_kwargs,
+        object_scoped=True,
+        body={"name": "u56 probe"},
+    ),
+    _spec(
+        "tag-merge",
+        ("POST",),
+        MANAGE_TAGS,
+        url_kwargs=admin_tag_kwargs,
+        object_scoped=True,
+        body={"targetId": "00000000-0000-4000-8000-000000000000"},
+    ),
+    _spec(
+        "tag-deactivate",
+        ("POST",),
+        MANAGE_TAGS,
+        url_kwargs=admin_tag_kwargs,
+        object_scoped=True,
+        body={"reason": "u56 probe"},
+    ),
+    _spec("tag-activate", ("POST",), MANAGE_TAGS, url_kwargs=admin_tag_kwargs, object_scoped=True),
     _spec("history", ("GET",), READ, url_kwargs=history_kwargs, object_scoped=True),
 ]

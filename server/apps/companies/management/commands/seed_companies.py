@@ -6,7 +6,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.companies.models import Company
-from apps.masters.services import seed_employment_types
+from apps.companies.services.initialise import initialise_company
+from core.tenancy import system_context
 
 SEED = (
     {
@@ -28,6 +29,21 @@ SEED = (
 )
 PLACEHOLDER_ADDRESS = "Registered address to be entered in Company settings."
 
+# What the install-time seed adds to a company: the F06 employment types, nothing else. The email
+# templates and the DRAFT offer letter keep their own commands (seed_email_templates,
+# seed_offer_templates), so the VDTC and Vite result is the same as before the initialiser existed.
+SEED_OPTIONS: dict[str, dict] = {
+    "masters": {
+        "choices": [
+            {"kind": "employment-types", "mode": "standard"},
+            {"kind": "rejection-reasons", "mode": "empty"},
+        ]
+    },
+    "stages": {"mode": "none"},
+    "email_templates": {"mode": "none"},
+    "offer_templates": {"mode": "none"},
+}
+
 
 def seed_companies() -> list[tuple[str, bool]]:
     """Returns ``[(slug, created)]``. Looks up by slug; values are set on create only."""
@@ -46,7 +62,10 @@ def seed_companies() -> list[tuple[str, bool]]:
                     # brand_tokens default = AS-17 tokens (E02: Vite uses VDTC branding)
                 },
             )
-            seed_employment_types(company)  # F06, idempotent
+            # Same routine as the New company wizard (F06 employment types), idempotent.
+            initialise_company(
+                company, options=SEED_OPTIONS, ctx=system_context(company, source="system")
+            )
             out.append((row["slug"], created))
     return out
 

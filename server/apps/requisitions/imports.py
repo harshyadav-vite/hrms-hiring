@@ -28,6 +28,8 @@ FIELD_TO_COLUMN = {
     "department": "departmentCode",
     "role_title": "roleTitle",
     "replacing_whom": "replacingWhom",
+    "former_employee_name": "formerEmployeeName",
+    "former_employee_id": "formerEmployeeId",
     "budget_min": "budgetMin",
     "budget_max": "budgetMax",
     "target_joining": "targetJoining",
@@ -61,14 +63,28 @@ def exists(key: tuple, ctx) -> bool:
     )
 
 
+def warn_row(row: dict, ctx) -> dict[str, list[str]]:
+    """Former employee details on a row that is not a rehire are dropped on save: say so."""
+    if (row.get("reason") or Requisition.REASON_NEW_ROLE) == Requisition.REASON_REHIRE:
+        return {}
+    message = "Ignored: only a rehire uses this."
+    return {
+        column: [message]
+        for column in ("formerEmployeeName", "formerEmployeeId")
+        if row.get(column)
+    }
+
+
 def commit_row(row: dict, ctx, batch):
     data = {
         "department": row.get("departmentCode"),
         "role_title": row.get("roleTitle"),
-        "reason": row.get("reason") or "new_role",
+        "reason": row.get("reason") or Requisition.REASON_NEW_ROLE,
         "openings": row.get("openings") if row.get("openings") is not None else 1,
         "grade": row.get("grade") or "",
         "replacing_whom": row.get("replacingWhom") or "",
+        "former_employee_name": row.get("formerEmployeeName") or "",
+        "former_employee_id": row.get("formerEmployeeId") or "",
         "justification": row.get("justification") or "",
         "budget_min": row.get("budgetMin"),
         "budget_max": row.get("budgetMax"),
@@ -91,6 +107,7 @@ IMPORTS: list[ImportSpec] = [
         natural_key=natural_key,
         exists=exists,
         commit_row=commit_row,
+        warn_row=warn_row,
         columns=[
             ImportColumn(
                 "departmentCode",
@@ -108,16 +125,27 @@ IMPORTS: list[ImportSpec] = [
                 "reason",
                 "Reason",
                 "enum",
-                help="New role (default) or Replacement. A replacement also needs grade, "
-                "replacing whom and justification.",
+                help="New role (default), Replacement or Rehire. A replacement also needs grade, "
+                "replacing whom and justification. A rehire needs the former employee's name "
+                "and ID and a justification.",
                 example="New role",
-                choices=[("new_role", "New role"), ("replacement", "Replacement")],
+                choices=Requisition.REASON_CHOICES,
             ),
             ImportColumn(
                 "openings", "Openings", "number", required=True, help="1 or more", example="2"
             ),
             ImportColumn("grade", "Grade or level", "text", example="L2"),
             ImportColumn("replacingWhom", "Replacing whom", "text", help="Only for a replacement"),
+            ImportColumn(
+                "formerEmployeeName", "Former employee name", "text", help="Only for a rehire"
+            ),
+            ImportColumn(
+                "formerEmployeeId",
+                "Former employee ID",
+                "text",
+                help="Only for a rehire. Keep this column formatted as text so leading zeros stay.",
+                as_text=True,
+            ),
             ImportColumn(
                 "justification",
                 "Justification",

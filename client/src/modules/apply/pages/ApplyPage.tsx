@@ -18,17 +18,24 @@ import { OtpStep, useCompanyBranding, type OtpVerified } from "@/shared/public";
 import { clearDraft, loadDraft, saveDraft } from "../autosave";
 import { EmailStep } from "../components/EmailStep";
 
-type Phase = "email" | "otp" | "form" | "review" | "done" | "stopped";
+type Phase = "email" | "otp" | "resume" | "form" | "review" | "done" | "stopped";
 
 interface Stopped {
   title: string;
   message: string;
 }
 
-const STEP_NUMBER: Partial<Record<Phase, number>> = { email: 1, otp: 2, form: 3, review: 4 };
+const STEP_NUMBER: Partial<Record<Phase, number>> = {
+  email: 1,
+  otp: 2,
+  resume: 3,
+  form: 3,
+  review: 4,
+};
 const STEP_NAME: Partial<Record<Phase, string>> = {
   email: "Your email",
   otp: "Check your email",
+  resume: "Your application",
   form: "Your application",
   review: "Review and submit",
 };
@@ -47,6 +54,14 @@ function stepCount(schema: FormSchema, answers: AnswerMap): number {
   return schema.sections.filter(
     (s) => vis.sections.has(s.id) && s.items.some((q) => vis.questions.has(q.id)),
   ).length;
+}
+
+/** True when the candidate has filled in anything besides the locked email. */
+function hasTypedAnswers(answers: AnswerMap, emailId: string | undefined): boolean {
+  return Object.entries(answers).some(([id, value]) => {
+    if (id === emailId || value === undefined || value === null || value === "") return false;
+    return !(Array.isArray(value) && value.length === 0);
+  });
 }
 
 /** The honeypot (G07): present in the page for bots, hidden from people and from assistive tech. */
@@ -90,19 +105,25 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState("");
   const [emailNotice, setEmailNotice] = useState("");
-  const [restored, setRestored] = useState(false);
+  // Answers saved earlier on this device for the verified email, held back until the candidate chooses.
+  const [savedDraft, setSavedDraft] = useState<AnswerMap | null>(null);
   const [whatsapp, setWhatsapp] = useState(false);
   const [website, setWebsite] = useState("");
   const [stopped, setStopped] = useState<Stopped | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
+  // The address verified earlier in this visit (lower-cased), to tell a re-verification of the same
+  // person (expired token) from a first verification or a different address.
+  const verifiedFor = useRef<string | null>(null);
   const handleRef = useRef<FormRendererHandle>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const choiceHeadingRef = useRef<HTMLHeadingElement>(null);
   const emailQuestion = useMemo(() => systemQuestion(schema, "email"), [schema]);
   const submit = useSubmitApplication(job.id, applyToken);
 
   // Every step starts at the page heading, so a screen reader reads where it is.
+  // The choice card moves focus to its own heading instead, so the question is read first.
   useEffect(() => {
-    headingRef.current?.focus();
+    (phase === "resume" ? choiceHeadingRef : headingRef).current?.focus();
   }, [phase]);
 
   const changeAnswers = useCallback(
@@ -113,6 +134,8 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
     [job.id, schema, email],
   );
 
+  const freshAnswers = (): AnswerMap => (emailQuestion ? { [emailQuestion.id]: email } : {});
+
   const onVerified = (verified: OtpVerified) => {
     if (!verified.applyToken) {
       setEmailNotice("We could not confirm your email. Please try again.");
@@ -120,20 +143,41 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
       return;
     }
     setApplyToken(verified.applyToken);
-    const draft = loadDraft(job.id, email);
-    const base: AnswerMap = { ...(draft ?? {}) };
-    if (emailQuestion) base[emailQuestion.id] = email;
-    setAnswers(base);
-    setRestored(draft !== null && Object.keys(draft).length > 0);
     setServerErrors({});
     setFormError("");
+    const again = verifiedFor.current === email.trim().toLowerCase();
+    verifiedFor.current = email.trim().toLowerCase();
+    // Verifying the same address again in this visit (the token expired on submit): keep what was
+    // typed and go straight back to the form; the choice card is for coming back later.
+    if (again && hasTypedAnswers(answers, emailQuestion?.id)) {
+      setSavedDraft(null);
+      setPhase("form");
+      return;
+    }
+    // Nothing is shown or restored until the email is verified: the draft is bound to it.
+    const draft = loadDraft(job.id, email);
+    if (draft !== null && Object.keys(draft).length > 0) {
+      setSavedDraft(draft);
+      setAnswers(freshAnswers());
+      setPhase("resume");
+      return;
+    }
+    setSavedDraft(null);
+    setAnswers(freshAnswers());
     setPhase("form");
   };
 
-  const startOver = () => {
+  const continueDraft = () => {
+    setAnswers({ ...(savedDraft ?? {}), ...freshAnswers() });
+    setSavedDraft(null);
+    setPhase("form");
+  };
+
+  const startNew = () => {
     clearDraft(job.id);
-    setAnswers(emailQuestion ? { [emailQuestion.id]: email } : {});
-    setRestored(false);
+    setSavedDraft(null);
+    setAnswers(freshAnswers());
+    setPhase("form");
   };
 
   const uploader = useCallback(
@@ -288,22 +332,50 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
         </div>
       ) : null}
 
+      {phase === "resume" ? (
+        <section
+          aria-labelledby="apply-resume-h"
+          className="flex flex-col gap-3 rounded-ui border border-line p-4"
+        >
+          <h2
+            id="apply-resume-h"
+            ref={choiceHeadingRef}
+            tabIndex={-1}
+            className="m-0 text-xl outline-none"
+          >
+            Welcome back
+          </h2>
+          <p className="m-0 text-ink-2">
+            You started this application earlier on this device. Do you want to continue where you
+            left off? Your name, phone number, email and files are never saved, so you will enter
+            those again.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="contained" size="large" sx={{ minHeight: 48 }} onClick={continueDraft}>
+              Continue where you left off
+            </Button>
+            <Button variant="outlined" size="large" sx={{ minHeight: 48 }} onClick={startNew}>
+              Start new
+            </Button>
+          </div>
+          <div>
+            <Button
+              variant="text"
+              size="medium"
+              onClick={() => {
+                // Leaves the stored draft alone: it belongs to the address that was verified.
+                setSavedDraft(null);
+                setPhase("email");
+              }}
+            >
+              Use a different email address
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       {phase === "form" ? (
         <div className="flex flex-col gap-4">
-          {restored ? (
-            <Alert
-              severity="info"
-              role="status"
-              action={
-                <Button color="inherit" size="small" onClick={startOver}>
-                  Start over
-                </Button>
-              }
-            >
-              We restored the answers you typed earlier on this device. Check them before you
-              continue.
-            </Alert>
-          ) : null}
           {formError ? (
             <Alert severity="error" role="alert">
               {formError}

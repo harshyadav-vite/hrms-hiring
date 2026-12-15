@@ -1,19 +1,38 @@
 import { z } from "zod";
-import type { Requisition, RequisitionInput, RequisitionReason } from "@/api/hooks/requisitions";
+import {
+  REASON_VALUES,
+  type Requisition,
+  type RequisitionInput,
+  type RequisitionReason,
+} from "@/api/hooks/requisitions";
 
 // Same limits and rules as the server (apps.requisitions.services._common); the server stays the authority.
 export const LIMITS = {
   roleTitle: 200,
   grade: 60,
   replacingWhom: 200,
+  formerEmployeeName: 200,
+  formerEmployeeId: 40,
   justification: 5000,
 } as const;
+
+/** Same pattern as the server: a code, starting with a letter or digit. */
+const FORMER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ./_-]*$/;
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
+const FORMER_NAME_FORBIDDEN = /[<>\u0000-\u001f\u007f]/;
 export const MAX_OPENINGS = 1000;
 
-export const REASON_OPTIONS: { value: RequisitionReason; label: string }[] = [
-  { value: "new_role", label: "New role" },
-  { value: "replacement", label: "Replacement" },
-];
+// A Record over the type, so a reason added to RequisitionReason without a label is a type error.
+const REASON_LABELS: Record<RequisitionReason, string> = {
+  new_role: "New role",
+  replacement: "Replacement",
+  rehire: "Rehire",
+};
+
+/** The one list of reasons: the form, the list filter, the chips and the detail page all read it. */
+export const REASON_OPTIONS: { value: RequisitionReason; label: string }[] = REASON_VALUES.map(
+  (value) => ({ value, label: REASON_LABELS[value] }),
+);
 
 /** Values as the form holds them: openings is typed text, money is an integer or null, the date is ISO or "". */
 export interface RequisitionFormValues {
@@ -23,6 +42,8 @@ export interface RequisitionFormValues {
   openings: string;
   grade: string;
   replacingWhom: string;
+  formerEmployeeName: string;
+  formerEmployeeId: string;
   justification: string;
   budgetMin: number | null;
   budgetMax: number | null;
@@ -37,7 +58,7 @@ export const requisitionSchema = z
       .trim()
       .min(1, "Enter the role title")
       .max(LIMITS.roleTitle, `Use ${LIMITS.roleTitle} characters or fewer`),
-    reason: z.enum(["new_role", "replacement"]),
+    reason: z.enum(REASON_VALUES),
     openings: z
       .string()
       .trim()
@@ -50,6 +71,14 @@ export const requisitionSchema = z
       .string()
       .trim()
       .max(LIMITS.replacingWhom, `Use ${LIMITS.replacingWhom} characters or fewer`),
+    formerEmployeeName: z
+      .string()
+      .trim()
+      .max(LIMITS.formerEmployeeName, `Use ${LIMITS.formerEmployeeName} characters or fewer`),
+    formerEmployeeId: z
+      .string()
+      .trim()
+      .max(LIMITS.formerEmployeeId, `Use ${LIMITS.formerEmployeeId} characters or fewer`),
     justification: z
       .string()
       .trim()
@@ -77,6 +106,42 @@ export const requisitionSchema = z
         if (v[field] === "") ctx.addIssue({ code: "custom", path: [field], message });
       }
     }
+    if (v.reason === "rehire") {
+      // A rehire names the former employee and says why.
+      if (v.justification === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["justification"],
+          message: "Explain why this person is being rehired",
+        });
+      }
+      if (v.formerEmployeeName === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["formerEmployeeName"],
+          message: "Enter the former employee's name",
+        });
+      } else if (FORMER_NAME_FORBIDDEN.test(v.formerEmployeeName)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["formerEmployeeName"],
+          message: "Use letters, spaces and ordinary punctuation only",
+        });
+      }
+      if (v.formerEmployeeId === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["formerEmployeeId"],
+          message: "Enter the former employee ID",
+        });
+      } else if (!FORMER_ID_PATTERN.test(v.formerEmployeeId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["formerEmployeeId"],
+          message: "Use letters, digits, spaces and - / _ . only, starting with a letter or digit",
+        });
+      }
+    }
   });
 
 export const emptyValues: RequisitionFormValues = {
@@ -86,6 +151,8 @@ export const emptyValues: RequisitionFormValues = {
   openings: "1",
   grade: "",
   replacingWhom: "",
+  formerEmployeeName: "",
+  formerEmployeeId: "",
   justification: "",
   budgetMin: null,
   budgetMax: null,
@@ -100,6 +167,8 @@ export function toFormValues(r: Requisition): RequisitionFormValues {
     openings: String(r.openings),
     grade: r.grade,
     replacingWhom: r.replacingWhom,
+    formerEmployeeName: r.formerEmployeeName,
+    formerEmployeeId: r.formerEmployeeId,
     justification: r.justification,
     budgetMin: r.budgetMin,
     budgetMax: r.budgetMax,
@@ -107,7 +176,7 @@ export function toFormValues(r: Requisition): RequisitionFormValues {
   };
 }
 
-/** Request body: trimmed text, a number for openings, null for an empty date. A new role sends no "replacing whom". */
+/** Request body: trimmed text, a number for openings, null for an empty date. Only the fields of the chosen reason are sent; the others go as empty text. */
 export function toInput(v: RequisitionFormValues): RequisitionInput {
   return {
     department: v.department,
@@ -116,6 +185,8 @@ export function toInput(v: RequisitionFormValues): RequisitionInput {
     openings: Number(v.openings),
     reason: v.reason,
     replacingWhom: v.reason === "replacement" ? v.replacingWhom.trim() : "",
+    formerEmployeeName: v.reason === "rehire" ? v.formerEmployeeName.trim() : "",
+    formerEmployeeId: v.reason === "rehire" ? v.formerEmployeeId.trim() : "",
     justification: v.justification.trim(),
     budgetMin: v.budgetMin,
     budgetMax: v.budgetMax,

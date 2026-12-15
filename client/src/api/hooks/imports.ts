@@ -24,6 +24,8 @@ export interface ImportColumn {
   choices?: Array<string | { value: string; label?: string }>;
   help: string;
   example: string;
+  /** A code that must stay text (leading zeros): a number in it was a lost zero. */
+  asText?: boolean;
 }
 
 export interface ImportSchema {
@@ -34,7 +36,8 @@ export interface ImportSchema {
 
 export interface ParsedFile {
   headers: string[];
-  rows: Array<Record<string, string>>;
+  /** Cells are text, or real numbers when the sheet holds numeric cells. */
+  rows: Array<Record<string, string | number>>;
 }
 
 export type ImportRowStatus = "valid" | "invalid" | "duplicate";
@@ -43,6 +46,8 @@ export interface ValidatedRow {
   index: number;
   status: ImportRowStatus;
   errors: Record<string, string[]>;
+  /** Accepted rows that the import will still change (for example, ignored values). */
+  warnings?: Record<string, string[]>;
 }
 
 export interface ValidateResponse {

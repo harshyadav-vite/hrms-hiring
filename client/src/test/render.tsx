@@ -57,6 +57,28 @@ export function renderWithProviders(ui: ReactElement, options: RenderOptions = {
 }
 
 /**
+ * Like `renderWithProviders`, but inside a data router (`createMemoryRouter`), as in the app: for
+ * screens that use `useBlocker` or other data-router hooks. `router` lets a test navigate and read
+ * the location.
+ */
+export function renderWithDataRouter(
+  ui: ReactElement,
+  options: RenderOptions = {},
+): RenderResult & { router: ReturnType<typeof createMemoryRouter> } {
+  if (options.me) signInAs(options.me === true ? undefined : options.me);
+  else resetAuthStore(options.booting ? "booting" : "anonymous");
+  const router = createMemoryRouter([{ path: options.path ?? "*", element: ui }], {
+    initialEntries: [options.route ?? "/"],
+  });
+  const result = render(
+    <Providers>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  return Object.assign(result, { router });
+}
+
+/**
  * Render the real route tree for a registry (use a small fake one) in a memory router, with the
  * layouts, guards and redirects exactly as in the app, minus session bootstrap.
  */

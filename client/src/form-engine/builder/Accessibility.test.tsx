@@ -116,25 +116,31 @@ describe("axe", () => {
 });
 
 describe("layout and read-only", () => {
-  it("has outline, editor and the preview slot; the preview is behind a toggle on narrow screens", async () => {
+  it("has outline, editor and a preview slot that is hidden until the person shows it", async () => {
+    window.localStorage.clear();
     const h = mountBuilder({ initial: allTypesSchema(), renderPreview: (s) => <p>Preview of {s.sections.length} sections</p> });
     expect(screen.getByRole("navigation", { name: "Form outline" })).toBeInTheDocument();
-    expect(screen.getByRole("complementary", { name: "Live preview" })).toHaveTextContent("Preview of 2 sections");
-    const toggle = screen.getByRole("button", { name: "Preview" });
+    expect(screen.queryByText(/Preview of 2 sections/)).toBeNull();
+    const toggle = screen.getByRole("button", { name: "Show form preview" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await h.user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Hide form preview" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("complementary", { name: "Live preview" })).toHaveTextContent("Preview of 2 sections");
     // without renderPreview there is no preview pane or toggle
     h.result.unmount();
     mountBuilder();
-    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /preview/i })).toBeNull();
+    window.localStorage.clear();
   });
 
   it("the preview follows edits", async () => {
+    window.localStorage.clear();
     const h = mountBuilder({ renderPreview: (s) => <p>Sections: {s.sections.length}</p> });
+    await h.user.click(screen.getByRole("button", { name: "Show form preview" }));
     expect(screen.getByText("Sections: 1")).toBeInTheDocument();
     await h.user.click(screen.getByRole("button", { name: "Add section" }));
     await waitFor(() => expect(screen.getByText("Sections: 2")).toBeInTheDocument());
+    window.localStorage.clear();
   });
 
   it("readOnly disables every editing control and emits nothing", async () => {

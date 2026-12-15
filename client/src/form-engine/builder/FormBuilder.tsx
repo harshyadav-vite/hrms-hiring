@@ -4,6 +4,7 @@
 import { Button } from "@mui/material";
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/shared/components/feedback/Icon";
+import { useStoredBoolean } from "@/shared/hooks/useStoredBoolean";
 import type { FormSchema } from "../schema";
 import { useBuilderActions } from "./actions";
 import { checkSchemaFull, FORM_KEY } from "./check";
@@ -27,7 +28,10 @@ export interface FormBuilderProps {
     save?: (name: string, s: FormSchema) => Promise<void>;
   };
   importQuestions?: (file: File) => Promise<FormSchema["sections"]>;
-  /** Right-hand live preview (U13 passes `FormRenderer mode="preview"`). Hidden on narrow screens behind a toggle. */
+  /**
+   * Live preview of the form (U13 passes `FormRenderer mode="preview"`). Hidden until the person turns it
+   * on with the "Show ... preview" toggle (any width); the choice is remembered per kind.
+   */
   renderPreview?: (schema: FormSchema) => ReactNode;
 }
 
@@ -96,7 +100,7 @@ function Shell(props: FormBuilderProps & { kind: FormKind; readOnly: boolean }) 
   const schema = useBuilderStore((s) => s.schema);
   const notice = useBuilderStore((s) => s.notice);
   const [message, setMessage] = useState<{ text: string; n: number }>({ text: "", n: 0 });
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useStoredBoolean(`hrms.formBuilder.${kind}.showPreview`, false);
 
   const announce = useCallback((text: string) => setMessage((m) => ({ text, n: m.n + 1 })), []);
   useEffect(() => {
@@ -130,6 +134,7 @@ function ShellBody(
   const [dialog, setDialog] = useState<"template" | "save" | "import" | null>(null);
   const actions = useBuilderActions();
   const previewId = useId();
+  const previewWhat = kind === "application" ? "form" : "checklist";
   const canUndo = useBuilderStore((s) => s.past.length > 0);
   const canRedo = useBuilderStore((s) => s.future.length > 0);
   const layout = useBuilderStore((s) => s.schema.settings.layout);
@@ -206,13 +211,12 @@ function ShellBody(
           <Button
             size="small"
             variant="outlined"
-            className="lg:hidden"
             aria-expanded={showPreview}
             aria-controls={previewId}
             onClick={() => setShowPreview(!showPreview)}
             startIcon={<Icon name="Eye" decorative size={14} />}
           >
-            Preview
+            {showPreview ? `Hide ${previewWhat} preview` : `Show ${previewWhat} preview`}
           </Button>
         ) : null}
       </div>
@@ -228,7 +232,7 @@ function ShellBody(
         </ul>
       ) : null}
 
-      <div className={`grid grid-cols-1 gap-3 ${renderPreview ? "lg:grid-cols-[15rem_minmax(0,1fr)_22rem]" : "lg:grid-cols-[15rem_minmax(0,1fr)]"}`}>
+      <div className={`grid grid-cols-1 gap-3 ${renderPreview && showPreview ? "lg:grid-cols-[15rem_minmax(0,1fr)_22rem]" : "lg:grid-cols-[15rem_minmax(0,1fr)]"}`}>
         <aside className="hidden max-h-[75vh] overflow-auto rounded-ui border border-line bg-surface p-2 lg:block" aria-label="Outline">
           <Outline check={check} />
         </aside>
@@ -239,9 +243,9 @@ function ShellBody(
           <aside
             id={previewId}
             aria-label="Live preview"
-            className={`${showPreview ? "block" : "hidden"} max-h-[75vh] overflow-auto rounded-ui border border-line bg-surface p-3 lg:block`}
+            className={`${showPreview ? "block" : "hidden"} max-h-[75vh] overflow-auto rounded-ui border border-line bg-surface p-3`}
           >
-            {renderPreview(schema)}
+            {showPreview ? renderPreview(schema) : null}
           </aside>
         ) : null}
       </div>

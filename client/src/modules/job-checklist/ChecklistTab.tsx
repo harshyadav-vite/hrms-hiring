@@ -22,6 +22,7 @@ import { Icon } from "@/shared/components/feedback/Icon";
 import { FormPreview } from "@/modules/job-form/FormPreview";
 import { liveKey, useLiveSchemas } from "@/modules/job-form/liveSchema";
 import { SaveIndicator } from "@/modules/job-form/SaveIndicator";
+import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { useAutosave } from "@/modules/job-form/useAutosave";
 
 /** Tab 5, "Documents" (team only): the document checklist sent to candidates at the Documents stage. */
@@ -56,6 +57,7 @@ function ChecklistEditor({
   jobId,
   readOnly,
   onDirtyChange,
+  onBlockingChange,
   initial,
 }: JobBuilderSectionProps & { initial: JobChecklist }) {
   const qc = useQueryClient();
@@ -92,6 +94,13 @@ function ChecklistEditor({
   useEffect(() => {
     onDirtyChange(autosave.dirty);
   }, [autosave.dirty, onDirtyChange]);
+  // A stale write is never retried on unmount, so leaving now would lose the recent edits.
+  useReportBlocking(
+    onBlockingChange,
+    autosave.status === "stale"
+      ? "Someone else changed this checklist, so your recent edits were not saved."
+      : null,
+  );
 
   const reload = async () => {
     const fresh = await qc.fetchQuery({

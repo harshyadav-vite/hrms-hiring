@@ -17,6 +17,7 @@ EXPECTED_ROLE_GRANTS = {
         "applications.reject",
         "applications.restore",
         "applications.tags",
+        "applications.tags.manage",
     },
     "recruiter": {
         "applications.export",
@@ -47,6 +48,7 @@ EXPECTED_KEYS = {
     "applications.reject",
     "applications.restore",
     "applications.tags",
+    "applications.tags.manage",
 }
 EXPECTED_PANEL = {"applications.notes", "applications.print", "applications.read_panel"}
 EXPECTED_PANEL_ALSO = {"applications.notes", "applications.print"}

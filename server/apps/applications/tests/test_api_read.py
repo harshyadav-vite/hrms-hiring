@@ -217,7 +217,7 @@ def test_applied_date_range_and_tag_filter(w, api):
     assert ids(client.get(f"{BASE}/applications?applied_from=2999-01-01")) == set()
     assert len(ids(client.get(f"{BASE}/applications?applied_from=2000-01-01"))) == 6
     row = client.get(f"{BASE}/applications?tags={tag_id}").json()["results"][0]
-    assert row["tags"] == [{"id": str(tag_id), "name": "strong"}]
+    assert row["tags"] == [{"id": str(tag_id), "name": "strong", "active": True}]
 
 
 def test_sort_and_page_size_and_bad_sort(w, api):

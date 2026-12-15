@@ -59,6 +59,8 @@ class RequisitionInputSerializer(serializers.Serializer):
     openings = _Loose()
     reason = _Text()
     replacing_whom = _Text()
+    former_employee_name = _Text()
+    former_employee_id = _Text()
     justification = _Text()
     budget_min = _Loose()
     budget_max = _Loose()
@@ -258,6 +260,8 @@ class RequisitionsExport(ListExportView):
         ExportColumn("openings", "Openings", "number"),
         ExportColumn("reason", "Reason"),
         ExportColumn("replacingWhom", "Replacing"),
+        ExportColumn("formerEmployeeName", "Former employee"),
+        ExportColumn("formerEmployeeId", "Former employee ID"),
         ExportColumn("budgetMin", "Budget from (₹ p.a.)", "money"),
         ExportColumn("budgetMax", "Budget to (₹ p.a.)", "money"),
         ExportColumn("targetJoining", "Target joining", "date"),
@@ -280,6 +284,8 @@ class RequisitionsExport(ListExportView):
             "openings": obj.openings,
             "reason": obj.get_reason_display(),
             "replacingWhom": obj.replacing_whom,
+            "formerEmployeeName": obj.former_employee_name,
+            "formerEmployeeId": obj.former_employee_id,
             "budgetMin": obj.budget_min,
             "budgetMax": obj.budget_max,
             "targetJoining": obj.target_joining,

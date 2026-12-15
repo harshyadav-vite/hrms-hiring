@@ -182,6 +182,15 @@ export function reReviewKeysIn(patch: object): string[] {
   return [...new Set(labels)];
 }
 
+/**
+ * Labels of the review-gated fields (title, description, salary...) that differ from `base`: what a
+ * non-draft post will not autosave. Empty when nothing gated changed. This is the one place that
+ * decides "gated edit"; the builder's leave-tab prompt and the details section both use it.
+ */
+export function gatedChanges(values: DetailsFormValues, base: DetailsFormValues): string[] {
+  return reReviewKeysIn(detailsPatch(values, base));
+}
+
 // --- panel -------------------------------------------------------------------------------
 
 export interface PanelFormValues {

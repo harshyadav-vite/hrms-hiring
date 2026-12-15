@@ -115,10 +115,31 @@ class FileRulesRegistry(_Registry):
         return self._items[best] if best is not None else None
 
 
+class CompanyInitialiserRegistry(_Registry):
+    """``register(name, fn(company, *, options, ctx, request=None) -> dict | None, order=100)``.
+
+    One initialiser per app that has per-company defaults (masters, stages, email templates, offer
+    templates ...). ``apps.companies.services.initialise.initialise_company`` runs them in ``order``
+    inside one transaction, handing each its own slice of the wizard options (``options[name]``,
+    ``{}`` when the caller said nothing: then the app's fresh defaults apply). Every initialiser
+    must be idempotent: running it twice on the same company creates nothing new.
+    """
+
+    def register(self, name: str, fn: Callable, order: int = 100) -> None:  # type: ignore[override]
+        self._items[name] = (order, fn)
+
+    def ordered(self) -> list[tuple[str, Callable]]:
+        return [(n, v[1]) for n, v in sorted(self._items.items(), key=lambda kv: (kv[1][0], kv[0]))]
+
+    def names(self) -> list[str]:
+        return [n for n, _ in self.ordered()]
+
+
 document_access = DocumentAccessRegistry()
 file_rules = FileRulesRegistry()
 job_readiness = _Registry()  # name -> fn(job) -> list[str]
 job_clone_hooks = _Registry()  # name -> fn(*, source_job, new_job, ctx)
+company_initialisers = CompanyInitialiserRegistry()  # name -> fn(company, *, options, ctx, request)
 status_sections = StatusSectionRegistry()
 applicant_summary_fields = _Registry()  # name -> fn(application, ctx) -> dict
 history_subjects = _Registry()  # subject_type -> fn(ctx, subject_id) -> bool

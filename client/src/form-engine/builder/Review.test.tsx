@@ -246,6 +246,7 @@ describe("L1-L3", () => {
   });
 
   it("L3: two builders on one page do not share a preview id", () => {
+    window.localStorage.clear();
     mountBuilder({ initial: base(), renderPreview: () => <p>A</p> });
     mountBuilder({ initial: base(), renderPreview: () => <p>B</p> });
     const ids = screen.getAllByRole("complementary", { name: "Live preview" }).map((a) => a.id);

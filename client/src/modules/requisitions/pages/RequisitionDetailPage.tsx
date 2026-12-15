@@ -202,6 +202,12 @@ function RequisitionBody({ requisition, company }: { requisition: Requisition; c
           {r.reason === "replacement" ? (
             <Field label="Replacing whom">{r.replacingWhom || "—"}</Field>
           ) : null}
+          {r.reason === "rehire" ? (
+            <>
+              <Field label="Former employee">{r.formerEmployeeName || "—"}</Field>
+              <Field label="Former employee ID">{r.formerEmployeeId || "—"}</Field>
+            </>
+          ) : null}
           <Field label="Grade or level">{r.grade || "—"}</Field>
           <Field label="Openings">{r.openings}</Field>
           <Field label="Budget">{budget(r)}</Field>

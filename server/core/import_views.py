@@ -136,6 +136,8 @@ def _make_views(base, scope: str):
                             "index": r["index"],
                             "status": r["status"],
                             "errors": r.get("errors") or {},
+                            # only when an import spec flags something it will change
+                            **({"warnings": r["warnings"]} if r.get("warnings") else {}),
                         }
                         for r in batch.rows
                     ],
