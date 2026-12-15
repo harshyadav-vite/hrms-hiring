@@ -80,6 +80,31 @@ def rename(ctx, tag_id, name: str, *, request=None) -> Tag:
     return tag
 
 
+def _lock_set(company_id, tag_id, target_id) -> dict[str, Tag]:
+    """One statement, rows in id order: the source, the target and every tag merged into the source
+    (they are repointed by the merge). Adders hold a single tag row (``FOR SHARE``)."""
+    return {
+        str(t.pk): t
+        for t in Tag.objects.select_for_update()
+        .filter(company_id=company_id)
+        .filter(Q(pk__in=[tag_id, target_id]) | Q(merged_into_id=tag_id))
+        .order_by("pk")
+    }
+
+
+def _lock_merge_set(company_id, tag_id, target_id) -> dict[str, Tag]:
+    """Lock the set, then look again: a statement works from its own snapshot, so a tag merged
+    into the source while we waited for a lock is missed by the first pass. Repeat until the set
+    stops growing (the locks are kept, so a later pass only adds rows)."""
+    rows = _lock_set(company_id, tag_id, target_id)
+    for _ in range(5):
+        again = _lock_set(company_id, tag_id, target_id)
+        if set(again) == set(rows):
+            return again
+        rows = again
+    raise StateNotAllowed("Tags are being changed. Try again in a moment.")
+
+
 def merge(ctx, tag_id, target_id, *, request=None) -> Tag:
     """Merge A (``tag_id``) into B (``target_id``): A's links move to B (a link that would double
     one B already has is dropped), A becomes inactive with ``merged_into=B``. The target must be an
@@ -92,15 +117,7 @@ def merge(ctx, tag_id, target_id, *, request=None) -> Tag:
             code="TAG_MERGE_SAME",
         )
     with transaction.atomic():
-        # One statement, rows in id order: the source, the target and every tag already merged
-        # into the source (they are repointed below). Adders hold a single tag row (FOR SHARE).
-        rows = {
-            str(t.pk): t
-            for t in Tag.objects.select_for_update()
-            .filter(company_id=ctx.company.pk)
-            .filter(Q(pk__in=[tag_id, target_id]) | Q(merged_into_id=tag_id))
-            .order_by("pk")
-        }
+        rows = _lock_merge_set(ctx.company.pk, tag_id, target_id)
         source = rows.get(str(tag_id))
         if source is None:
             raise NotFound("We could not find that tag.")

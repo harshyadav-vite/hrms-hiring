@@ -200,6 +200,10 @@ describe("list query keys", () => {
     ).toEqual([["applications", "vdtc", "list", "/applications", { pageSize: "50" }]]);
     expect(listDomain("/applications/export")).toBe("applications");
     expect(listDomain("masters/departments")).toBe("masters");
+    // A query string on the endpoint (the Applicants tag filter) stays in the "tags" domain, so a
+    // write that invalidates ["tags", company] refreshes those options too.
+    expect(listDomain("/tags?include=switched-off")).toBe("tags");
+    expect(listKeyPrefix("/tags?include=switched-off", "vdtc")).toEqual(["tags", "vdtc"]);
     expect(listKeyPrefix("/jobs", "vdtc")).toEqual(["jobs", "vdtc"]);
   });
 });

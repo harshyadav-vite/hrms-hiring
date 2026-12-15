@@ -16,6 +16,7 @@ import django.db.models.deletion
 import django.db.models.functions.text
 from django.conf import settings
 from django.db import migrations, models
+from django.db.models import Value
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -24,11 +25,19 @@ from core.ids import uuid7
 MAX_NAME = 60
 
 
-def _merged_name(name: str, number: int, taken: set[str]) -> str:
+def _merged_name(Tag, db, company_id, name: str, number: int) -> str:
+    """The first "name (merged N)" no tag of the company holds, judged by PostgreSQL's lower() like
+    the constraint (Python's lower() can disagree for some non-ASCII letters)."""
     while True:
         suffix = f" (merged {number})"
         candidate = name[: MAX_NAME - len(suffix)].rstrip() + suffix
-        if candidate.lower() not in taken:
+        clash = (
+            Tag.objects.using(db)
+            .annotate(lowered=Lower("name"))
+            .filter(company_id=company_id, lowered=Lower(Value(candidate)))
+            .exists()
+        )
+        if not clash:
             return candidate
         number += 1
 
@@ -64,14 +73,10 @@ def merge_case_duplicates(apps, schema_editor):
         .order_by("company_id", "lowered", "created_at", "id")
     ):
         groups.setdefault((tag.company_id, tag.lowered), []).append(tag)
-    taken_by_company: dict = {}
-    for (company_id, lowered), _rows in groups.items():
-        taken_by_company.setdefault(company_id, set()).add(lowered)
 
     for (company_id, _lowered), rows in groups.items():
         if len(rows) < 2:
             continue
-        taken = taken_by_company[company_id]
         keeper, duplicates = rows[0], rows[1:]
         for number, dup in enumerate(duplicates, start=2):
             have = set(
@@ -90,8 +95,7 @@ def merge_case_duplicates(apps, schema_editor):
                     have.add(link.application_id)
                     moved += 1
             original = dup.name
-            new_name = _merged_name(original, number, taken)
-            taken.add(new_name.lower())
+            new_name = _merged_name(Tag, db, company_id, original, number)
             Tag.objects.using(db).filter(pk=dup.pk).update(
                 name=new_name,
                 status="inactive",

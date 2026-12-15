@@ -583,55 +583,145 @@ def test_sharp_s_pair_never_ends_in_a_server_error(w, api):
         assert second.json()["code"] == "TAG_NAME_TAKEN"
 
 
+class _PausingLinks:
+    """Stands in for ``notes.ApplicationTag``: pauses the adder just before it inserts the link,
+    while it still holds whatever tag lock it took."""
+
+    def __init__(self, pause):
+        from apps.applications.models import ApplicationTag as real_model
+
+        real = real_model.objects
+
+        class _Objects:
+            def get_or_create(_self, **kwargs):
+                pause()
+                return real.get_or_create(**kwargs)
+
+            def __getattr__(_self, name):
+                return getattr(real, name)
+
+        self.objects = _Objects()
+
+    def __getattr__(self, name):
+        return getattr(ApplicationTag, name)
+
+
+def _in_thread(fn):
+    from django.db import connection
+
+    try:
+        return fn()
+    finally:
+        connection.close()
+
+
 @pytest.mark.django_db(transaction=True)
-def test_add_tag_and_a_merge_of_its_target_do_not_deadlock(w, api, monkeypatch):
-    """A is merged into B. An adder types "A" (resolves to B) while B is merged into C. Locking A
-    then B (adder) against B and C then A (merge) used to be a lock cycle; now the adder holds only
-    B (FOR SHARE) and the merge takes its rows together in id order."""
+def test_add_tag_never_deadlocks_with_two_merges_in_a_row(w, api, monkeypatch):
+    """The real interleaving. (1) The adder reads tag A while A is active. (2) A is merged into B
+    and that commits. (3) The adder locks A and is about to link B. (4) B is merged into C: that
+    merge locks B and C and then needs A, which the adder holds. (5) The adder's foreign-key check
+    needs B at commit. Locking A and then B against a merge that holds B and waits for A is a
+    cycle ("deadlock detected", a 500). Now the adder sees A merged after it locks, gives up that
+    attempt (releasing the lock), resolves B, and the merge simply waits for it."""
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from django.db import connection
-
     from apps.applications.services import notes
 
-    a = TagFactory(company=w.company, name="A")  # ids are time ordered: A < B < C
+    a = TagFactory(company=w.company, name="A")
     b = TagFactory(company=w.company, name="B")
     c = TagFactory(company=w.company, name="C")
-    Tag.objects.filter(pk=a.pk).update(status="inactive", merged_into=b)
+    at_link, release = threading.Event(), threading.Event()
+    real_usable = notes._usable
+    first_read = {"pending": True}
+    hr, rec = api(w.hr), api(w.rec)
 
-    locked, release = threading.Event(), threading.Event()
-    real = notes._share_lock
+    def usable(tag):
+        if first_read["pending"] and str(tag.pk) == str(a.pk):
+            first_read["pending"] = False  # between the read and the lock: A -> B commits
+            with ThreadPoolExecutor(max_workers=1) as one:
+                merged_first = one.submit(
+                    _in_thread, lambda: post(hr, a, "merge", {"targetId": str(b.pk)})
+                )
+                assert merged_first.result(timeout=30).status_code == 200
+        return real_usable(tag)
 
-    def slow_share_lock(tag_id):
-        real(tag_id)
-        if str(tag_id) == str(b.pk):
-            locked.set()
-            release.wait(20)
+    def pause():
+        at_link.set()
+        release.wait(20)
 
-    monkeypatch.setattr(notes, "_share_lock", slow_share_lock)
-    adder, merger = api(w.rec), api(w.hr)
-
-    def run(fn):
-        try:
-            return fn()
-        finally:
-            connection.close()
-
+    monkeypatch.setattr(notes, "_usable", usable)
+    monkeypatch.setattr(notes, "ApplicationTag", _PausingLinks(pause))
     with ThreadPoolExecutor(max_workers=2) as pool:
-        added = pool.submit(run, lambda: add(adder, w.a1, "A"))
-        assert locked.wait(20), "the adder never reached its lock"
-        merged = pool.submit(run, lambda: post(merger, b, "merge", {"targetId": str(c.pk)}))
-        threading.Event().wait(1.5)  # long enough for the merge to be waiting on B
+        added = pool.submit(_in_thread, lambda: add(rec, w.a1, "A"))
+        assert at_link.wait(30), "the adder never reached the link insert"
+        merged = pool.submit(_in_thread, lambda: post(hr, b, "merge", {"targetId": str(c.pk)}))
+        threading.Event().wait(1.5)  # long enough for the second merge to be waiting
         release.set()
         added_resp, merged_resp = added.result(timeout=60), merged.result(timeout=60)
     assert added_resp.status_code == 201, added_resp.content
     assert merged_resp.status_code == 200, merged_resp.content
-    assert list(
-        ApplicationTag.objects.filter(application=w.a1).values_list("tag_id", flat=True)
-    ) == [c.pk]
-    a.refresh_from_db()
-    assert a.merged_into_id == c.pk
+    linked = ApplicationTag.objects.filter(application=w.a1).values_list("tag_id", flat=True)
+    assert list(linked) == [c.pk]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_add_tag_while_the_merge_of_its_target_waits_still_links_once(w, api, monkeypatch):
+    """A is already merged into B; the adder holds B (FOR SHARE) while B is merged into C."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    a = TagFactory(company=w.company, name="A")
+    b = TagFactory(company=w.company, name="B")
+    c = TagFactory(company=w.company, name="C")
+    Tag.objects.filter(pk=a.pk).update(status="inactive", merged_into=b)
+    at_link, release = threading.Event(), threading.Event()
+
+    def pause():
+        at_link.set()
+        release.wait(20)
+
+    from apps.applications.services import notes
+
+    monkeypatch.setattr(notes, "ApplicationTag", _PausingLinks(pause))
+    hr, rec = api(w.hr), api(w.rec)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        added = pool.submit(_in_thread, lambda: add(rec, w.a1, "A"))
+        assert at_link.wait(30)
+        merged = pool.submit(_in_thread, lambda: post(hr, b, "merge", {"targetId": str(c.pk)}))
+        threading.Event().wait(1.5)
+        release.set()
+        added_resp, merged_resp = added.result(timeout=60), merged.result(timeout=60)
+    assert (added_resp.status_code, merged_resp.status_code) == (201, 200)
+    linked = ApplicationTag.objects.filter(application=w.a1).values_list("tag_id", flat=True)
+    assert list(linked) == [c.pk]
+
+
+def test_merge_locks_again_when_a_tag_was_merged_into_the_source_while_it_waited(
+    company, hr_admin, api, monkeypatch
+):
+    """The lock statement works from its own snapshot, so a tag merged into the source in the
+    meantime is missed by the first pass; the merge looks again and repoints it too."""
+    from apps.applications.services import tags as tag_service
+
+    source = TagFactory(company=company, name="S")
+    target = TagFactory(company=company, name="C")
+    late = TagFactory(company=company, name="X")
+    real = tag_service._lock_set
+    calls = {"n": 0}
+
+    def first_pass_misses_the_late_merge(*args):
+        result = real(*args)
+        calls["n"] += 1
+        if calls["n"] == 1:  # X -> S commits after the first statement took its snapshot
+            Tag.objects.filter(pk=late.pk).update(status="inactive", merged_into=source)
+        return result
+
+    monkeypatch.setattr(tag_service, "_lock_set", first_pass_misses_the_late_merge)
+    assert post(api(hr_admin), source, "merge", {"targetId": str(target.pk)}).status_code == 200
+    late.refresh_from_db()
+    assert late.merged_into_id == target.pk  # no chain left behind
+    assert calls["n"] >= 3
 
 
 def test_adding_the_name_of_a_tag_merged_while_we_waited_follows_it_to_the_new_target(w, api):
