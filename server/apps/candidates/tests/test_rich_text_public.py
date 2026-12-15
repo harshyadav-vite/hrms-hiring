@@ -57,9 +57,7 @@ STORABLE = [v for v in VECTORS["vectors"] if "\x00" not in v["input"]]
 
 
 @pytest.mark.parametrize("vector", STORABLE, ids=lambda v: v["name"])
-def test_public_payload_is_clean_even_if_the_column_holds_an_xss_vector(
-    company, anon_api, vector
-):
+def test_public_payload_is_clean_even_if_the_column_holds_an_xss_vector(company, anon_api, vector):
     """Defence in depth: a value that reached the column by any route (shell, import, old row)
     still leaves the server as sanitised markup."""
     job = live_job(company, slug="v")
@@ -81,7 +79,9 @@ def test_public_payload_is_clean_even_if_the_column_holds_an_xss_vector(
 
 
 def test_search_matches_visible_text_not_tag_names(company, anon_api):
-    live_job(company, title="Alpha", slug="a", description="<p>Statutory <strong>audit</strong></p>")
+    live_job(
+        company, title="Alpha", slug="a", description="<p>Statutory <strong>audit</strong></p>"
+    )
     live_job(company, title="Beta", slug="b", requirements="<ul><li>Tally experience</li></ul>")
     live_job(company, title="Gamma", slug="c", description="<p>Plain.</p>")
     assert titles(anon_api.get(list_url(company, search="statutory"))) == ["Alpha"]
@@ -95,9 +95,11 @@ def test_search_matches_visible_text_not_tag_names(company, anon_api):
 
 def test_search_finds_ampersands_and_ignores_entity_names(company, anon_api):
     live_job(company, title="Alpha", slug="a", description="<p>Work in R&amp;D and tax</p>")
-    live_job(company, title="Beta", slug="b", requirements="<p>1 &lt; 2 and a&nbsp;b</p>")
+    live_job(company, title="Beta", slug="b", requirements="<p>1 &lt; 2 and quux&nbsp;zebra</p>")
     assert titles(anon_api.get(list_url(company, search="R%26D"))) == ["Alpha"]
     for entity in ("amp", "lt", "nbsp", "&amp"):
         assert titles(anon_api.get(list_url(company, search=entity.replace("&", "%26")))) == []
-    assert titles(anon_api.get(list_url(company, search="2 and a"))) == ["Beta"]
+    # words are ANDed and also match department/location names (factory counters), so use words
+    # no other field can hold
+    assert titles(anon_api.get(list_url(company, search="2 quux zebra"))) == ["Beta"]
     assert titles(anon_api.get(list_url(company, search="%3C"))) == ["Beta"]  # a literal "<"

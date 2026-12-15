@@ -23,7 +23,8 @@ pypdf==7.2.0
 segno==1.6.6
 phonenumbers==9.0.44
 regex==2026.11.30
-nh3==0.3.8  # HTML sanitiser (Rust ammonia, MIT): core/html_sanitizer.py; linear time, unlike html.parser
+# HTML sanitiser (Rust ammonia, MIT): core/html_sanitizer.py; linear time, unlike html.parser.
+nh3==0.3.8
 python-dotenv==1.2.4
 tzdata==2026.6
 drf-spectacular==0.30.0
