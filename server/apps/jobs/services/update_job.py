@@ -28,6 +28,7 @@ from core.base_models import diff_changed, snapshot
 from core.errors import StateNotAllowed, ValidationFailed
 from core.events import record_event
 from core.filters import IST
+from core.html_sanitizer import MarkupTooComplex, html_to_text, sanitize_job_text
 
 SNAPSHOT_FIELDS = [
     "title", "slug", "requisition", "locations", "employment_type", "exp_min_years",
@@ -36,7 +37,8 @@ SNAPSHOT_FIELDS = [
     "recruiters", "closing_at",
 ]  # fmt: skip
 
-MAX_TEXT = 20_000
+MAX_TEXT = 20_000  # visible characters of a description / responsibilities / requirements
+MAX_HTML = 60_000  # stored HTML of the same (markup counts here)
 MAX_SKILLS = 30
 MAX_SKILL_LEN = 60
 MAX_YEARS = 60
@@ -76,6 +78,23 @@ def active_people(ctx, ids: list, field: str) -> list:
     if len(found) != len(wanted):
         raise _fail(field, "Choose active people of this company.")
     return wanted
+
+
+def clean_rich_text(field: str, raw: str | None) -> str:
+    """A description, responsibilities or requirements text as it is stored: sanitised HTML (only
+    the job-text allow-list survives, see ``core.html_sanitizer``), ``""`` when nothing visible is
+    left. Raises ``VALIDATION_ERROR`` when the visible text or the HTML is too long, or when the
+    text is refused before parsing (over 60 000 characters, too many nesting-prone tags, or
+    unreadable: ``core.html_sanitizer.MarkupTooComplex``)."""
+    try:
+        clean = sanitize_job_text(raw, strict=True)
+    except MarkupTooComplex as exc:
+        raise _fail(field, str(exc)) from exc
+    if len(html_to_text(clean)) > MAX_TEXT:
+        raise _fail(field, f"Keep this under {MAX_TEXT:,} characters.")
+    if len(clean) > MAX_HTML:
+        raise _fail(field, "This text has too much formatting; simplify it.")
+    return clean
 
 
 def _clean_skills(raw: list[str]) -> list[str]:
@@ -209,10 +228,7 @@ def update_job(ctx, job_id, changes: dict, *, expected_updated_at=None, request=
 
         for field in ("description", "responsibilities", "requirements"):
             if field in changes:
-                text = (changes[field] or "").strip()
-                if len(text) > MAX_TEXT:
-                    raise _fail(field, f"Keep this under {MAX_TEXT:,} characters.")
-                setattr(job, field, text)
+                setattr(job, field, clean_rich_text(field, changes[field]))
         if "skills" in changes:
             job.skills = _clean_skills(changes["skills"])
 

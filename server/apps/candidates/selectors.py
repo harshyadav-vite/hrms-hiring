@@ -13,7 +13,8 @@ import re
 import uuid
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, Func, OuterRef, Q, TextField, Value
+from django.db.models.functions import Replace
 from django.http import QueryDict
 from django.utils import timezone
 
@@ -32,6 +33,7 @@ from core.filters import (
     RelationFilter,
     apply_filters,
 )
+from core.html_sanitizer import html_to_text, sanitize_job_text
 from core.pagination import paginate
 
 NOT_ACCEPTING_MESSAGE = "This job is not accepting applications."
@@ -130,15 +132,41 @@ def _location_filter(qs, params: QueryDict):
     return qs.filter(Exists(through.objects.filter(jobpost_id=OuterRef("pk"), location_id__in=ids)))
 
 
+# The entities the sanitiser writes for text (``&amp;`` ``&lt;`` ``&gt;``) and the few an editor or
+# a pasted text may carry. ``&amp;`` goes last so ``&amp;lt;`` stays the text "&lt;".
+_ENTITIES = (
+    ("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"),
+    ("&#x27;", "'"), ("&amp;", "&"),
+)  # fmt: skip
+
+
+def _plain_text(column: str):
+    """What a visitor reads of an HTML column: tags removed and the common entities decoded, so
+    "R&D" finds ``R&amp;D`` and "amp" does not find every ampersand. PostgreSQL ``regexp_replace``
+    and ``replace`` through the ORM; every pattern is a bound parameter, none is built into SQL."""
+    expr = Func(
+        F(column), Value("<[^>]*>"), Value(" "), Value("g"),
+        function="regexp_replace", output_field=TextField(),
+    )  # fmt: skip
+    for entity, text in _ENTITIES:
+        expr = Replace(expr, Value(entity), Value(text), output_field=TextField())
+    return expr
+
+
 def _search(qs, params: QueryDict):
     words = (params.get("search") or "").strip()[:MAX_SEARCH_LENGTH].split()[:MAX_SEARCH_WORDS]
     through = JobPost.locations.through
+    if words:  # the texts are HTML: search what a visitor reads, not tag names like "strong"
+        qs = qs.annotate(
+            description_text=_plain_text("description"),
+            requirements_text=_plain_text("requirements"),
+        )
     for word in words:
         qs = qs.filter(
             Q(title__icontains=word)
             | Q(department__name__icontains=word)
-            | Q(description__icontains=word)
-            | Q(requirements__icontains=word)
+            | Q(description_text__icontains=word)
+            | Q(requirements_text__icontains=word)
             | Exists(
                 through.objects.filter(jobpost_id=OuterRef("pk"), location__name__icontains=word)
             )
@@ -239,7 +267,8 @@ def _skills(job: JobPost) -> list[str]:
 
 
 def _summary(text: str) -> str:
-    flat = " ".join((text or "").split())
+    """Plain text for a card: the description's visible text on one line, cut to a length."""
+    flat = " ".join(html_to_text(text).split())
     return flat if len(flat) <= SUMMARY_CHARS else flat[: SUMMARY_CHARS - 1].rstrip() + "…"
 
 
@@ -275,9 +304,11 @@ def public_job_payload(job: JobPost) -> dict:
     payload = public_job_summary_payload(job, company)
     payload.update(
         {
-            "description": job.description,
-            "responsibilities": job.responsibilities,
-            "requirements": job.requirements,
+            # Stored HTML is already sanitised; it is cleaned again on the way out so nothing that
+            # reached the column by another route can ever reach a visitor as markup.
+            "description": sanitize_job_text(job.description),
+            "responsibilities": sanitize_job_text(job.responsibilities),
+            "requirements": sanitize_job_text(job.requirements),
             "skills": _skills(job),
             "company": public_company_payload(company),
             "apply_url": _job_url(company, job, "/apply"),

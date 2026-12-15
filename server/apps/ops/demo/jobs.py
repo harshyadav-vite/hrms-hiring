@@ -6,6 +6,7 @@ run (or one after a crash) creates nothing twice."""
 from __future__ import annotations
 
 import datetime as dt
+import html
 
 from apps.assessments import services as assessment_services
 from apps.assessments.selectors import current_assessment
@@ -41,10 +42,15 @@ def _details(c: CompanyBundle, job: JobPost, key: str, summary: str) -> dict:
     full_time = EmploymentType.objects.filter(company=c.company, name="Full-time").first()
     return {
         "slug": _slug(c, job.title),
-        "description": summary,
-        "responsibilities": "Work with the team on assignments, keep clear working papers, "
-        "and meet agreed deadlines.",
-        "requirements": "Strong fundamentals, clear communication, and a willingness to learn.",
+        # Rich text (sanitised HTML), as the editor writes it: a paragraph, a heading, lists.
+        "description": f"<p>{html.escape(summary, quote=False)}</p>"
+        "<h3>About the team</h3>"
+        "<p>You will join a <strong>friendly, hands-on</strong> team and learn on real "
+        "assignments from day one.</p>",
+        "responsibilities": "<ul><li>Work with the team on assignments</li>"
+        "<li>Keep clear working papers</li><li>Meet agreed deadlines</li></ul>",
+        "requirements": "<ul><li>Strong fundamentals</li><li>Clear communication</li>"
+        "<li>A willingness to learn</li></ul>",
         "skills": ["Communication", "Attention to detail", "MS Excel"],
         "location_ids": [loc.pk for loc in c.locations],
         "employment_type_id": full_time.pk if full_time else None,

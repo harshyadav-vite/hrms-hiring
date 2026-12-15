@@ -10,12 +10,11 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
-from django.utils.html import strip_tags
-
 from apps.messaging import placeholders
 from apps.messaging.merge_fields import allowed_keys
 from apps.messaging.sanitizer import sanitize_html
 from core.errors import ValidationFailed
+from core.html_sanitizer import MarkupTooComplex, check_markup, html_to_text, is_blank_html
 
 SUBJECT_MAX = 200
 BODY_MAX = 50_000
@@ -38,7 +37,13 @@ def _refuse(field: str, message: str) -> ValidationFailed:
 def check_source(email_type: str, subject: str, body_html: str) -> Checked:
     errors: dict[str, list[str]] = {}
     raw_subject = subject or ""
-    subject = " ".join(strip_tags(raw_subject).split())
+    # Over the size limits, or not readable: refused outright (SEC-V16-05).
+    for field, text in (("subject", raw_subject), ("bodyHtml", body_html or "")):
+        try:
+            check_markup(text)
+        except MarkupTooComplex as exc:
+            raise _refuse(field, str(exc)) from exc
+    subject = " ".join(html_to_text(raw_subject).split())
     if not subject:
         errors["subject"] = ["This is required."]
     elif len(subject) > SUBJECT_MAX:
@@ -46,7 +51,7 @@ def check_source(email_type: str, subject: str, body_html: str) -> Checked:
     body = body_html or ""
     if len(body) > BODY_MAX:
         errors["bodyHtml"] = [f"Use {BODY_MAX:,} characters or fewer."]
-    elif not strip_tags(body).strip():
+    elif is_blank_html(body):
         errors["bodyHtml"] = ["This is required."]
     if errors:
         raise ValidationFailed("Please correct the highlighted fields.", field_errors=errors)
@@ -64,7 +69,10 @@ def check_source(email_type: str, subject: str, body_html: str) -> Checked:
         placeholders.placeholders_in(raw_subject)
     ):
         raise _refuse("subject", "Merge fields must not be split by formatting. Rewrite that part.")
-    clean_body = sanitize_html(body, placeholders=True)
+    try:
+        clean_body = sanitize_html(body, placeholders=True, strict=True)
+    except MarkupTooComplex as exc:
+        raise _refuse("bodyHtml", str(exc)) from exc
     problem = placeholders.find_problem(clean_body, email_type)
     if problem:
         raise _refuse("bodyHtml", problem)
@@ -78,7 +86,7 @@ def check_source(email_type: str, subject: str, body_html: str) -> Checked:
         raise _refuse(
             "bodyHtml", "Merge fields must not be split by formatting. Rewrite that part."
         )
-    if not strip_tags(clean_body).strip():
+    if is_blank_html(clean_body):
         raise _refuse("bodyHtml", "The text is empty once unsafe parts are removed.")
     return Checked(subject=subject, body_html=clean_body, unknown_variables=[])
 

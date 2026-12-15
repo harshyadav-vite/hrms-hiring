@@ -165,7 +165,9 @@ def test_a_candidate_name_that_looks_like_a_link_arrives_escaped(company, on_com
                 "status_link": "https://hrms.example/status/abc",
             },
         )
-    assert "&lt;a href=" in row.body_html and 'href="https://evil.test' not in row.body_html
+    # the name is text: its "<" is escaped and no link is made (quotes in text are written as they
+    # are; the sanitiser no longer turns them into &quot;)
+    assert "&lt;a href=" in row.body_html and '<a href="https://evil.test' not in row.body_html
 
 
 def test_a_huge_value_is_cut_and_a_huge_output_is_refused(company):
