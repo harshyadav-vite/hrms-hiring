@@ -21,6 +21,7 @@ import structlog
 from django.db.models import Count, Q, QuerySet
 
 from apps.applications.models import (
+    CLOSED_STAGES,
     CUSTOM_PREFIX,
     Answer,
     Application,
@@ -33,6 +34,7 @@ from apps.jobs.scoping import job_permissions
 from core import registries
 from core.errors import Forbidden, NotFound
 from core.filters import (
+    BoolFilter,
     DateRangeFilter,
     EnumFilter,
     Filter,
@@ -197,6 +199,7 @@ def filter_spec_for(ctx) -> FilterSpec:
             "applied": DateRangeFilter("submitted_at"),
             "knockout": KnockoutFilter("knockout_flags"),
             "tags": TagsFilter("pk"),
+            "open": BoolFilter("is_open"),
         },
         search=search,
         sort=SORT,
@@ -423,6 +426,43 @@ def stage_options(ctx) -> list[dict]:
 BOARD_CARD_LIMIT = 100
 
 
+def stage_counts(base: QuerySet[Application]) -> dict[str, int]:
+    """Applications per stage key in one grouped query. ``base`` must already be scoped through
+    ``readable_applications`` (and filtered to one job): the board, the pipeline columns and the
+    job page's stage tabs all count through here, so the numbers cannot drift apart."""
+    return dict(base.order_by().values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
+
+
+def stage_counts_payload(ctx, job) -> dict:
+    """``GET applications/stage-counts/<jobId>``: what the job page's tabs and funnel show.
+
+    ``stages`` are the pipeline columns in order: Applied, Screening, Shortlisted, the custom stages
+    of the job's template, Interview, Documents, Offer, Hired. ``closed`` is Rejected, Withdrawn and
+    Offer declined. ``open`` equals what ``applications?open=true`` lists (``is_open``: everything
+    except Hired and the three closed stages) and ``total`` is every application the viewer may see
+    on the job. Counts are scoped like the grid, so a panel member sees only the applications with
+    a live interview. Numbers and labels only: nothing about a candidate."""
+    from apps.stages.selectors import column_spec
+
+    counts = stage_counts(readable_applications(ctx).filter(job_post=job))
+    occupied = {k for k, n in counts.items() if k.startswith(CUSTOM_PREFIX) and n}
+    stages = [
+        {"key": spec["stage"], "label": spec["label"], "count": counts.get(spec["stage"], 0)}
+        for spec in column_spec(job, extra_custom_keys=occupied)
+    ]
+    closed = [
+        {"key": key, "label": STAGE_LABELS[key], "count": counts.get(key, 0)}
+        for key in CLOSED_BOARD_STAGES
+    ]
+    return {
+        "job_id": str(job.pk),
+        "stages": stages,
+        "closed": closed,
+        "open": sum(n for key, n in counts.items() if key not in CLOSED_STAGES),
+        "total": sum(counts.values()),
+    }
+
+
 def board_payload(ctx, job, viewer: Viewer) -> dict:
     """Columns for one job: the movable group from the job's stage template (Applied, Screening,
     Shortlisted and the custom sub-stages in the template's order, H01), then read-only
@@ -430,7 +470,7 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
     from apps.stages.selectors import column_spec
 
     base = readable_applications(ctx).filter(job_post=job)
-    counts = dict(base.values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
+    counts = stage_counts(base)
     occupied = {k for k, n in counts.items() if k.startswith(CUSTOM_PREFIX) and n}
     columns = []
     for spec in column_spec(job, extra_custom_keys=occupied):
