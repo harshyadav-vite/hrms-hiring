@@ -194,6 +194,20 @@ def test_small_seed_covers_every_stage_and_follows_the_number_rules(world):
     assert PASSWORD not in output
 
 
+def test_demo_job_texts_are_clean_rich_text(world, anon_api):
+    from core.html_sanitizer import sanitize_job_text
+
+    world.seed("--size=small")
+    jobs = list(JobPost.objects.filter(state="published")) or list(JobPost.objects.all())
+    assert jobs
+    for job in jobs:
+        for text in (job.description, job.responsibilities, job.requirements):
+            if text:
+                assert text.startswith("<") and sanitize_job_text(text) == text
+        if job.description:
+            assert "<ul>" in job.responsibilities and "<strong>" in job.description
+
+
 def test_the_normal_size_makes_about_twenty_five_applications_with_every_state(world):
     world.seed("--size=normal", "--company=vdtc")
     apps = Application.objects.filter(company__slug="vdtc")
