@@ -8,7 +8,7 @@ import { axeViolations } from "@/test/axe";
 import { problem } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
-import { AUTOSAVE_MAX_AGE_MS, draftKey, loadDraft, saveDraft } from "./autosave";
+import { AUTOSAVE_MAX_AGE_MS, draftKey, loadDraft, ownerOf, saveDraft } from "./autosave";
 
 vi.setConfig({ testTimeout: 90000 });
 
@@ -381,6 +381,76 @@ describe("autosave (G06)", () => {
     expect(screen.getByLabelText(/^Email address/)).toHaveValue("ravi.kumar@example.test");
     expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
     expect(screen.queryByText(/We restored/)).toBeNull();
+  });
+
+  it("goes back to the email step from the card without deleting the draft", async () => {
+    serve();
+    const u = user();
+    saveDraft("job-1", schema, { qnote: "Earlier thoughts" }, "ravi.kumar@example.test");
+    renderApp(registry, { route: ROUTE });
+    await toChoice(u);
+    await u.click(screen.getByRole("button", { name: "Use a different email address" }));
+    expect(await screen.findByLabelText(/Email address/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Welcome back" })).toBeNull();
+    expect(window.localStorage.getItem(draftKey("job-1"))).toContain("Earlier thoughts");
+    // verifying the same address again still offers the draft
+    await u.click(screen.getByRole("button", { name: "Send me a code" }));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Welcome back" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps what was typed when the same email is verified again in the same visit", async () => {
+    let calls = 0;
+    serve({
+      apply: () => {
+        calls += 1;
+        return calls === 1
+          ? problem(401, "APPLY_TOKEN_INVALID", "Verify your email again.")
+          : HttpResponse.json(
+              { number: "VDTC-AUD-2026-0008", confirmationMessage: "Thank you for applying." },
+              { status: 201 },
+            );
+      },
+    });
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await toForm(u);
+    await fillForm(u);
+    await u.type(screen.getByLabelText(/^Why this role/), "I like audit work");
+    await toReview(u);
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    await screen.findByText(/verification has expired/);
+    await u.click(screen.getByRole("button", { name: "Send me a code" }));
+    // straight back to the form with everything still there, no choice card
+    const name = (await screen.findByLabelText(/^Full name/)) as HTMLInputElement;
+    expect(screen.queryByRole("heading", { level: 2, name: "Welcome back" })).toBeNull();
+    expect(name.value).toContain("Ravi Kumar");
+    expect(screen.getByLabelText(/^Why this role/)).toHaveValue("I like audit work");
+    await toReview(u);
+    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByTestId("application-number")).toHaveTextContent("0008");
+  });
+
+  it("Continue then edit saves under the same owner", async () => {
+    serve();
+    const u = user();
+    saveDraft("job-1", schema, { qnote: "Earlier thoughts" }, "ravi.kumar@example.test");
+    renderApp(registry, { route: ROUTE });
+    await toChoice(u);
+    await u.click(screen.getByRole("button", { name: "Continue where you left off" }));
+    const note = await screen.findByLabelText(/^Why this role/);
+    await u.type(note, " and more");
+    const stored = JSON.parse(window.localStorage.getItem(draftKey("job-1")) ?? "null") as {
+      owner: string;
+      answers: Record<string, string>;
+    };
+    expect(stored.owner).toBe(ownerOf("ravi.kumar@example.test"));
+    expect(stored.answers.qnote).toBe("Earlier thoughts and more");
+    expect(JSON.stringify(stored)).not.toContain("ravi.kumar");
+    expect(loadDraft("job-1", "ravi.kumar@example.test")).toEqual({
+      qnote: "Earlier thoughts and more",
+    });
   });
 
   it("moves focus to the choice heading and has no accessibility violations", async () => {

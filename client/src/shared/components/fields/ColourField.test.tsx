@@ -7,7 +7,7 @@ import { axeViolations } from "@/test/axe";
 import { ColourField } from ".";
 
 const schema = z.object({
-  primary: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a colour like #1B2A4A"),
+  primary: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use six digits, for example #1B2A4A"),
 });
 type Values = z.infer<typeof schema>;
 
@@ -48,6 +48,24 @@ describe("ColourField", () => {
     expect(swatch()).toHaveValue("#e8692e");
   });
 
+  it("stores a typed hex upper-case and drops pasted spaces", async () => {
+    const u = userEvent.setup({ delay: null });
+    render(<Harness />);
+    await u.clear(text());
+    await u.type(text(), "#00ff0a");
+    expect(text()).toHaveValue("#00FF0A");
+    await u.clear(text());
+    await u.click(text());
+    await u.paste("  #1b2a4a ");
+    expect(text()).toHaveValue("#1B2A4A");
+    expect(swatch()).toHaveValue("#1b2a4a");
+  });
+
+  it("announces the contrast line politely", () => {
+    render(<Harness />);
+    expect(screen.getByText(/Text on this colour/)).toHaveAttribute("aria-live", "polite");
+  });
+
   it("moves the swatch when a valid hex is typed", async () => {
     const u = userEvent.setup({ delay: null });
     render(<Harness />);
@@ -62,7 +80,7 @@ describe("ColourField", () => {
     await u.clear(text());
     await u.type(text(), "#12");
     expect(swatch()).toHaveValue("#1b2a4a");
-    expect(await screen.findByText("Use a colour like #1B2A4A")).toBeInTheDocument();
+    expect(await screen.findByText("Use six digits, for example #1B2A4A")).toBeInTheDocument();
     expect(text()).toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByText(/Text on this colour/)).toBeNull();
   });
@@ -75,9 +93,7 @@ describe("ColourField", () => {
     expect(text().getAttribute("aria-describedby")).toContain("contrast");
     unmount();
     render(<Harness initial="#FFFF00" />);
-    expect(
-      screen.getByText(/Text on this colour: black, contrast \d+\.\d:1\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Text on this colour: dark, contrast \d+\.\d:1\./)).toBeInTheDocument();
   });
 
   it("warns when no text colour reaches 4.5:1", () => {
@@ -102,7 +118,7 @@ describe("ColourField", () => {
     expect(await axeViolations(container)).toEqual([]);
     await u.clear(text());
     await u.type(text(), "zz");
-    await screen.findByText("Use a colour like #1B2A4A");
+    await screen.findByText("Use six digits, for example #1B2A4A");
     expect(await axeViolations(container)).toEqual([]);
   });
 });

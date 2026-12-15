@@ -16,7 +16,7 @@ export const FONT_OPTIONS = [
 const hex = z
   .string()
   .trim()
-  .regex(/^#[0-9A-Fa-f]{6}$/, "Use a colour like #1B2A4A");
+  .regex(/^#[0-9A-Fa-f]{6}$/, "Use six digits, for example #1B2A4A");
 
 export const profileSchema = z.object({
   name: z.string().trim().min(2, "Enter the company name").max(200, "Use at most 200 characters"),

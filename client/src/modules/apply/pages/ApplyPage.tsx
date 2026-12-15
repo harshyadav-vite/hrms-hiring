@@ -56,6 +56,14 @@ function stepCount(schema: FormSchema, answers: AnswerMap): number {
   ).length;
 }
 
+/** True when the candidate has filled in anything besides the locked email. */
+function hasTypedAnswers(answers: AnswerMap, emailId: string | undefined): boolean {
+  return Object.entries(answers).some(([id, value]) => {
+    if (id === emailId || value === undefined || value === null || value === "") return false;
+    return !(Array.isArray(value) && value.length === 0);
+  });
+}
+
 /** The honeypot (G07): present in the page for bots, hidden from people and from assistive tech. */
 function Honeypot(props: { value: string; onChange(v: string): void }) {
   return (
@@ -103,6 +111,9 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
   const [website, setWebsite] = useState("");
   const [stopped, setStopped] = useState<Stopped | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
+  // The address verified earlier in this visit (lower-cased), to tell a re-verification of the same
+  // person (expired token) from a first verification or a different address.
+  const verifiedFor = useRef<string | null>(null);
   const handleRef = useRef<FormRendererHandle>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const choiceHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -134,6 +145,15 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
     setApplyToken(verified.applyToken);
     setServerErrors({});
     setFormError("");
+    const again = verifiedFor.current === email.trim().toLowerCase();
+    verifiedFor.current = email.trim().toLowerCase();
+    // Verifying the same address again in this visit (the token expired on submit): keep what was
+    // typed and go straight back to the form; the choice card is for coming back later.
+    if (again && hasTypedAnswers(answers, emailQuestion?.id)) {
+      setSavedDraft(null);
+      setPhase("form");
+      return;
+    }
     // Nothing is shown or restored until the email is verified: the draft is bound to it.
     const draft = loadDraft(job.id, email);
     if (draft !== null && Object.keys(draft).length > 0) {
@@ -336,6 +356,19 @@ function ApplyFlow({ job, schema, formToken, company, refreshToken }: FlowProps)
             </Button>
             <Button variant="outlined" size="large" sx={{ minHeight: 48 }} onClick={startNew}>
               Start new
+            </Button>
+          </div>
+          <div>
+            <Button
+              variant="text"
+              size="medium"
+              onClick={() => {
+                // Leaves the stored draft alone: it belongs to the address that was verified.
+                setSavedDraft(null);
+                setPhase("email");
+              }}
+            >
+              Use a different email address
             </Button>
           </div>
         </section>

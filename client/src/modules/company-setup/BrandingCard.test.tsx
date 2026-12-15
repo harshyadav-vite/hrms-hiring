@@ -1,4 +1,4 @@
-﻿import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { CompanySettings } from "@/api/hooks/companies";
@@ -88,7 +88,7 @@ describe("BrandingCard colour fields", () => {
     await u.clear(primary);
     await u.type(primary, "blue");
     await u.click(screen.getByRole("button", { name: "Save branding" }));
-    expect(await screen.findByText("Use a colour like #1B2A4A")).toBeInTheDocument();
+    expect(await screen.findByText("Use six digits, for example #1B2A4A")).toBeInTheDocument();
     expect(saved).toBe(0);
     expect(screen.getByLabelText("Pick primary colour")).toHaveValue("#1b2a4a");
   });

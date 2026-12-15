@@ -18,12 +18,12 @@ export type ColourFieldProps<T extends FieldValues> = BaseFieldProps<T>;
  * start, both bound to the same react-hook-form value.
  *
  * - Picking in the swatch writes an upper-case hex into the text box.
- * - Typing a valid hex moves the swatch; while the text is not a valid hex the swatch stays on the
+ * - Typing a valid hex (stored upper-case, spaces dropped) moves the swatch; while the text is not a valid hex the swatch stays on the
  *   last valid colour and the form's own validation message shows (put the hex regex in the zod
  *   schema: this component does not validate).
  * - The swatch is a real `<input type="color">`: in the tab order, named "Pick <label>", opened
  *   with Enter or Space by the browser.
- * - Under the field it says which text colour (white or black) reads better on the colour and the
+ * - Under the field it says which text colour (white or dark) reads better on the colour and the
  *   contrast ratio, and warns when even the better one is under 4.5:1.
  *
  * Used by Company branding; the new-company wizard reuses it as is:
@@ -61,7 +61,8 @@ export function ColourField<T extends FieldValues>(props: ColourFieldProps<T>) {
             id={a11y.id}
             name={field.name}
             value={(field.value as string | null | undefined) ?? ""}
-            onChange={field.onChange}
+            // Pasted spaces are dropped and the hex is stored upper-case, like a picked colour.
+            onChange={(e) => field.onChange(e.target.value.trim().toUpperCase().slice(0, 7))}
             onBlur={field.onBlur}
             inputRef={field.ref}
             disabled={props.disabled}
@@ -70,7 +71,6 @@ export function ColourField<T extends FieldValues>(props: ColourFieldProps<T>) {
             autoComplete="off"
             spellCheck={false}
             inputProps={{
-              maxLength: 7,
               "aria-describedby":
                 [a11y["aria-describedby"], valid ? contrastId : null].filter(Boolean).join(" ") ||
                 undefined,
@@ -90,14 +90,17 @@ export function ColourField<T extends FieldValues>(props: ColourFieldProps<T>) {
           />
         )}
       </FieldShell>
-      {valid && better ? (
-        <p id={contrastId} className="m-0 text-xs text-ink-2">
-          Text on this colour: {better === WHITE ? "white" : "black"}, contrast {ratio.toFixed(1)}:1
-          {ratio < MIN_CONTRAST
-            ? ". Too low to read comfortably (aim for 4.5:1 or more): choose a darker or lighter colour."
-            : "."}
-        </p>
-      ) : null}
+      <p id={contrastId} aria-live="polite" className="m-0 text-xs text-ink-2">
+        {valid && better ? (
+          <>
+            Text on this colour: {better === WHITE ? "white" : "dark"}, contrast {ratio.toFixed(1)}
+            :1
+            {ratio < MIN_CONTRAST
+              ? ". Too low to read comfortably (aim for 4.5:1 or more): choose a darker or lighter colour."
+              : "."}
+          </>
+        ) : null}
+      </p>
     </div>
   );
 }
