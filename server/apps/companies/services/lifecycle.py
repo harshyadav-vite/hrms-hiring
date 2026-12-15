@@ -20,7 +20,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.companies.models import Company
-from core.errors import NotFound, StateNotAllowed
+from core.errors import Forbidden, NotFound, StateNotAllowed
 from core.events import record_event
 from core.middleware import clear_public_origins_cache
 
@@ -47,7 +47,14 @@ def published_jobs(company: Company) -> list:
     )
 
 
+def _require_technical_admin(actor) -> None:
+    # The view already refuses; the service does not trust it (same as create_company).
+    if not getattr(actor, "is_technical_admin", False):
+        raise Forbidden("Only a technical administrator can change a company's status.")
+
+
 def deactivate_company(*, company_id, actor, reason: str, request=None) -> Company:
+    _require_technical_admin(actor)
     reason = (reason or "").strip()[:500]
     with transaction.atomic():
         company = _locked(company_id)
@@ -85,6 +92,7 @@ def deactivate_company(*, company_id, actor, reason: str, request=None) -> Compa
 
 
 def reactivate_company(*, company_id, actor, request=None) -> Company:
+    _require_technical_admin(actor)
     with transaction.atomic():
         company = _locked(company_id)
         if company.status == Company.STATUS_ACTIVE:

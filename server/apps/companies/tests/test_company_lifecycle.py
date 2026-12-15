@@ -52,6 +52,19 @@ def test_an_hr_admin_cannot_deactivate_their_own_company(api, hr_admin, company)
     assert not Event.objects.filter(event_type="companies.company.deactivated").exists()
 
 
+def test_the_services_refuse_a_non_technical_admin_even_without_the_view(hr_admin, company):
+    from apps.companies.services.lifecycle import deactivate_company, reactivate_company
+    from core.errors import Forbidden
+
+    with pytest.raises(Forbidden):
+        deactivate_company(company_id=company.pk, actor=hr_admin, reason="no")
+    Company.objects.filter(pk=company.pk).update(status=Company.STATUS_INACTIVE)
+    with pytest.raises(Forbidden):
+        reactivate_company(company_id=company.pk, actor=hr_admin)
+    assert Company.objects.get(pk=company.pk).status == Company.STATUS_INACTIVE
+    assert not Event.objects.filter(event_type__startswith="companies.company.").exists()
+
+
 def test_an_unknown_company_id_is_404(api, tech_admin):
     resp = api(tech_admin).post(f"{BASE}/{uuid.uuid4()}/deactivate", REASON)
     assert_problem(resp, 404, "NOT_FOUND")
