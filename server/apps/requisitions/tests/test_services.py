@@ -143,6 +143,71 @@ def test_a_new_role_drops_replacing_whom(hm_ctx, department):
     assert req.replacing_whom == ""
 
 
+REHIRE = {"former_employee_name": "Asha Verma", "former_employee_id": "VT-0412"}
+
+
+def test_rehire_needs_name_id_and_justification(hm_ctx, department):
+    with pytest.raises(ValidationFailed) as caught:
+        services.create_requisition(hm_ctx, data(department, reason="rehire", justification=""))
+    assert set(caught.value.field_errors) == {
+        "former_employee_name",
+        "former_employee_id",
+        "justification",
+    }
+    req = services.create_requisition(hm_ctx, data(department, reason="rehire", **REHIRE))
+    assert (req.former_employee_name, req.former_employee_id) == ("Asha Verma", "VT-0412")
+    assert req.replacing_whom == ""
+    event = Event.objects.get(event_type="requisitions.requisition.created", subject_id=req.pk)
+    assert event.payload["after"]["former_employee_id"] == "VT-0412"  # internal audit trail
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("former_employee_id", "VT 0412; DROP"),
+        ("former_employee_id", "<b>1</b>"),
+        ("former_employee_id", "-12"),
+        ("former_employee_id", "A" * 41),
+        ("former_employee_name", "<script>alert(1)</script>"),
+        ("former_employee_name", "N" * 201),
+        ("former_employee_name", "Line\nBreak"),
+    ],
+)
+def test_rehire_fields_reject_bad_values(hm_ctx, department, field, value):
+    with pytest.raises(ValidationFailed) as caught:
+        services.create_requisition(
+            hm_ctx, data(department, reason="rehire", **{**REHIRE, field: value})
+        )
+    assert field in caught.value.field_errors
+
+
+def test_former_employee_fields_are_dropped_for_other_reasons(hm_ctx, department):
+    req = services.create_requisition(hm_ctx, data(department, **REHIRE))
+    assert (req.former_employee_name, req.former_employee_id) == ("", "")
+    other = services.create_requisition(
+        hm_ctx, data(department, reason="replacement", replacing_whom="B", **REHIRE)
+    )
+    assert other.former_employee_name == "" and other.replacing_whom == "B"
+
+
+def test_switching_to_rehire_and_back_clears_the_fields_and_runs_twice_quietly(hm_ctx, draft):
+    first = services.update_requisition(hm_ctx, draft.pk, {"reason": "rehire", **REHIRE})
+    assert first.former_employee_id == "VT-0412"
+    services.update_requisition(hm_ctx, draft.pk, {"reason": "rehire", **REHIRE})  # runs twice
+    assert_event("requisitions.requisition.updated", count=1)
+    back = services.update_requisition(hm_ctx, draft.pk, {"reason": "new_role"})
+    assert back.former_employee_name == "" and back.former_employee_id == ""
+    with pytest.raises(ValidationFailed) as caught:
+        services.update_requisition(hm_ctx, draft.pk, {"reason": "rehire"})
+    assert {"former_employee_name", "former_employee_id"} <= set(caught.value.field_errors)
+
+
+def test_unknown_reason_message_lists_the_choices(hm_ctx, department):
+    with pytest.raises(ValidationFailed) as caught:
+        services.create_requisition(hm_ctx, data(department, reason="boomerang"))
+    assert "Rehire" in caught.value.field_errors["reason"][0]
+
+
 def test_drafts_may_leave_budget_and_joining_empty(hm_ctx, department):
     req = services.create_requisition(
         hm_ctx, data(department, budget_min=None, budget_max=None, target_joining=None)

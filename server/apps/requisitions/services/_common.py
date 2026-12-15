@@ -25,6 +25,8 @@ SNAPSHOT_FIELDS = (
     "openings",
     "reason",
     "replacing_whom",
+    "former_employee_name",
+    "former_employee_id",
     "justification",
     "budget_min",
     "budget_max",
@@ -36,12 +38,19 @@ LIMITS = {
     "role_title": 200,
     "grade": 60,
     "replacing_whom": 200,
+    "former_employee_name": 200,
+    "former_employee_id": 40,
     "justification": 5000,
     "comment": 1000,
 }
 MAX_OPENINGS = 1000
 MAX_BUDGET = 10_000_000_000  # INR per annum; far above any real salary, below bigint
 SOD_OVERRIDE_KEY = "approvals.override_sod"
+# A former employee ID is a code (letters, digits, space and - / _ .). A name is free text, but
+# not markup or control characters (it reaches screens and exports).
+FORMER_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ./_-]*$")
+FORMER_NAME_FORBIDDEN = re.compile(r"[<>\x00-\x1f\x7f]")
+REASON_LABELS = [label for _value, label in Requisition.REASON_CHOICES]
 
 
 def tidy(value: Any) -> str:
@@ -187,8 +196,9 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
     """Validated values for every editable field, from ``data`` over ``current`` (for an edit).
 
     Rules: role title required; openings 1 or more; budget a whole number of rupees per annum with
-    min <= max; a replacement needs justification, grade and replacing_whom (F01); a new role
-    carries no replacing_whom. Raises ``VALIDATION_ERROR`` with ``fieldErrors`` keyed by field.
+    min <= max; a replacement needs justification, grade and replacing_whom (F01); a rehire needs
+    justification, former_employee_name and former_employee_id; other reasons carry none of the
+    reason-specific fields. Raises ``VALIDATION_ERROR`` with ``fieldErrors`` keyed by field.
     """
     errors: dict[str, list[str]] = {}
 
@@ -204,7 +214,13 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
         errors,
         current_id=current.department_id if current is not None else None,
     )
-    for name in ("role_title", "grade", "replacing_whom"):
+    for name in (
+        "role_title",
+        "grade",
+        "replacing_whom",
+        "former_employee_name",
+        "former_employee_id",
+    ):
         text = tidy(pick(name))
         if len(text) > LIMITS[name]:
             errors[name] = [f"Use {LIMITS[name]:,} characters or fewer."]
@@ -225,7 +241,7 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
 
     reason = tidy(pick("reason")) or "new_role"
     if reason not in REQ_REASONS:
-        errors["reason"] = ["Choose New role or Replacement."]
+        errors["reason"] = [f"Choose one of: {', '.join(REASON_LABELS)}."]
     out["reason"] = reason
 
     low = _int(
@@ -239,6 +255,20 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
     out["budget_min"], out["budget_max"] = low, high
     out["target_joining"] = _date(pick("target_joining"), errors)
 
+    if reason == Requisition.REASON_REHIRE:
+        if not out["justification"] and "justification" not in errors:
+            errors["justification"] = ["Explain why this person is being rehired."]
+        name, code = out["former_employee_name"], out["former_employee_id"]
+        if not name and "former_employee_name" not in errors:
+            errors["former_employee_name"] = ["Enter the former employee's name."]
+        elif name and FORMER_NAME_FORBIDDEN.search(name):
+            errors["former_employee_name"] = ["Use letters, spaces and ordinary punctuation only."]
+        if not code and "former_employee_id" not in errors:
+            errors["former_employee_id"] = ["Enter the former employee ID."]
+        elif code and "former_employee_id" not in errors and not FORMER_ID_PATTERN.match(code):
+            errors["former_employee_id"] = [
+                "Use letters, digits, spaces and - / _ . only, starting with a letter or digit."
+            ]
     if reason == "replacement":  # F01
         for name, message in (
             ("justification", "Explain why this replacement is needed."),
@@ -247,8 +277,10 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
         ):
             if not out[name] and name not in errors:
                 errors[name] = [message]
-    elif reason == "new_role":
+    else:
         out["replacing_whom"] = ""
+    if reason != Requisition.REASON_REHIRE:  # the former employee belongs to a rehire only
+        out["former_employee_name"] = out["former_employee_id"] = ""
 
     if errors:
         raise ValidationFailed("Please correct the highlighted fields.", field_errors=errors)

@@ -34,6 +34,27 @@ def test_replacement_needs_replacing_whom():
     assert req.replacing_whom == "A. Sharma"
 
 
+def test_rehire_needs_both_former_employee_fields():
+    refused(reason="rehire", former_employee_name="", former_employee_id="E-104")
+    refused(reason="rehire", former_employee_name="A. Sharma", former_employee_id="")
+    req = RequisitionFactory(
+        reason="rehire", former_employee_name="A. Sharma", former_employee_id="E-104"
+    )
+    assert req.former_employee_id == "E-104"
+
+
+def test_other_reasons_may_leave_the_former_employee_blank():
+    for reason in ("new_role", "replacement"):
+        RequisitionFactory(reason=reason, replacing_whom="X", former_employee_name="")
+
+
+def test_the_reason_choices_are_the_one_source_of_truth():
+    from apps.requisitions.models import REQ_REASONS
+
+    assert [value for value, _label in Requisition.REASON_CHOICES] == REQ_REASONS
+    assert ("rehire", "Rehire") in Requisition.REASON_CHOICES
+
+
 def test_openings_must_be_positive():
     refused(openings=0)
 
