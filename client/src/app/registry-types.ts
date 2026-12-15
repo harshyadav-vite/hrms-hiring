@@ -109,6 +109,13 @@ export interface JobBuilderSectionProps {
   job: JobDetail;
   readOnly: boolean;
   onDirtyChange(dirty: boolean): void;
+  /**
+   * Optional. Report a short reason (non-null) while the section holds edits that leaving the tab
+   * would LOSE, because they are not autosaved (for example review-gated edits on an approved post);
+   * report null once there are none. The host then asks before Next, the tab strip or leaving the
+   * builder. Edits that autosave on unmount are not "blocking".
+   */
+  onBlockingChange?(reason: string | null): void;
 }
 export interface JobBuilderSection {
   id: string;

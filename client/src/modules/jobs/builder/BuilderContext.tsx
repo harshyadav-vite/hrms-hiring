@@ -31,12 +31,18 @@ export interface BuilderContextValue {
   reportStatus(sectionId: string, status: SectionStatus | null): void;
   /** Ask the builder to re-read the post (after a stale write, say). */
   reloadJob(): void;
+  /**
+   * A section that can store its blocking edits registers how (null to withdraw). The leave-tab prompt
+   * then offers "Save" and runs this; it resolves true only when everything was saved.
+   */
+  registerBlockingSave(sectionId: string, save: (() => Promise<boolean>) | null): void;
 }
 
 const noop: BuilderContextValue = {
   setDraft: () => undefined,
   reportStatus: () => undefined,
   reloadJob: () => undefined,
+  registerBlockingSave: () => undefined,
 };
 
 const Ctx = createContext<BuilderContextValue>(noop);

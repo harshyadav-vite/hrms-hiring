@@ -1,12 +1,13 @@
 import { Alert, Button, Tab, Tabs } from "@mui/material";
-import { useCallback, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBlocker, useNavigate, useSearchParams } from "react-router";
 import type { JobBuilderSection, JobBuilderTab } from "@/app/registry-types";
 import { useJob } from "@/api/hooks/jobs";
 import { holdsPermission, useMe } from "@/shared/auth";
 import { ForbiddenPage, Icon, LoadingScreen, NotFoundPage } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { normalizeError } from "@/api/errors";
+import { useStoredBoolean } from "@/shared/hooks/useStoredBoolean";
 import { formatTime } from "@/shared/utils/format";
 import { CopyLinkButton } from "../components/CopyLinkButton";
 import { QrMenu } from "../components/QrMenu";
@@ -16,9 +17,11 @@ import {
   type PreviewDraft,
   type SectionStatus,
 } from "./BuilderContext";
+import { LeaveTabDialog, type LeaveChoice } from "./LeaveTabDialog";
 import { PreviewPane } from "./PreviewPane";
 import { ReviewBar } from "./ReviewBar";
 import { BUILDER_TABS, sectionRegistry, sectionsForTab } from "./sectionRegistry";
+import { TabNavBar } from "./TabNavBar";
 
 export interface JobBuilderProps {
   company: string;
@@ -61,20 +64,34 @@ function SaveIndicator({
 /** Remembered show/hide choice for the candidate preview (a UI preference only, no data). */
 const PREVIEW_KEY = "hrms.jobBuilder.showPreview";
 
-function readPreviewChoice(): boolean {
-  try {
-    return window.localStorage.getItem(PREVIEW_KEY) === "1";
-  } catch {
-    return false;
-  }
+interface LeaveAsk {
+  resolve(choice: LeaveChoice): void;
+  /** What was unsaved, and whether the sections can store it, when the question was asked. */
+  reasons: string[];
+  canSave: boolean;
 }
 
-function savePreviewChoice(show: boolean): void {
-  try {
-    window.localStorage.setItem(PREVIEW_KEY, show ? "1" : "0");
-  } catch {
-    // storage blocked (private mode): the choice simply isn't remembered
-  }
+/**
+ * Asks before the person leaves the builder for another page while edits would be lost. Needs a data
+ * router (`useBlocker`), which the app and the tests provide. Tab changes inside the builder only
+ * change the query string, so they are not blocked here (they are asked about by `requestTab`).
+ */
+function RouteLeaveGuard({ active, ask }: { active: boolean; ask: () => Promise<LeaveChoice> }) {
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      active && currentLocation.pathname !== nextLocation.pathname,
+  );
+  const asking = useRef(false);
+  useEffect(() => {
+    if (blocker.state !== "blocked" || asking.current) return;
+    asking.current = true;
+    void ask().then((choice) => {
+      asking.current = false;
+      if (choice === "stay") blocker.reset();
+      else blocker.proceed();
+    });
+  }, [blocker, ask]);
+  return null;
 }
 
 /**
@@ -90,14 +107,21 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
   const [statuses, setStatuses] = useState<Record<string, SectionStatus>>({});
   const [dirtyBy, setDirtyBy] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState<PreviewDraft | null>(null);
-  const [showPreview, setShowPreview] = useState(readPreviewChoice);
-  const togglePreview = () =>
-    setShowPreview((v) => {
-      savePreviewChoice(!v);
-      return !v;
-    });
+  const [showPreview, setShowPreview] = useStoredBoolean(PREVIEW_KEY, false);
+  const togglePreview = () => setShowPreview((v) => !v);
   const [reloadKey, setReloadKey] = useState(0);
   const dirtyHandlers = useRef(new Map<string, (dirty: boolean) => void>());
+  // Edits on the open tab that leaving would lose (not autosaved), by section id: the reason shown.
+  const [blockingBy, setBlockingBy] = useState<Record<string, string>>({});
+  const blockingHandlers = useRef(new Map<string, (reason: string | null) => void>());
+  const blockingRef = useRef(blockingBy);
+  blockingRef.current = blockingBy;
+  const saveHandlers = useRef(new Map<string, () => Promise<boolean>>());
+  const [leaveAsk, setLeaveAsk] = useState<LeaveAsk | null>(null);
+  const leaveAskRef = useRef<LeaveAsk | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const focusPanelFor = useRef<string | null>(null);
 
   const held = useMemo(
     () => new Set(me.companies.find((c) => c.slug === company)?.permissions ?? []),
@@ -138,6 +162,10 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
       reloadJob: () => {
         void refetch().then(() => setReloadKey((k) => k + 1));
       },
+      registerBlockingSave: (id, save) => {
+        if (save) saveHandlers.current.set(id, save);
+        else saveHandlers.current.delete(id);
+      },
     }),
     [refetch],
   );
@@ -151,6 +179,74 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
     }
     return handler;
   };
+
+  const blockingFor = (sectionId: string) => {
+    let handler = blockingHandlers.current.get(sectionId);
+    if (!handler) {
+      handler = (reason: string | null) =>
+        setBlockingBy((prev) => {
+          if (reason === null) {
+            if (!(sectionId in prev)) return prev;
+            const rest = { ...prev };
+            delete rest[sectionId];
+            return rest;
+          }
+          return prev[sectionId] === reason ? prev : { ...prev, [sectionId]: reason };
+        });
+      blockingHandlers.current.set(sectionId, handler);
+    }
+    return handler;
+  };
+
+  // One "unsaved changes on this tab" question at a time; a second ask answers the first with "stay".
+  const askLeave = useCallback(
+    () =>
+      new Promise<LeaveChoice>((resolve) => {
+        leaveAskRef.current?.resolve("stay");
+        const ids = Object.keys(blockingRef.current);
+        const next: LeaveAsk = {
+          resolve,
+          reasons: ids.map((id) => blockingRef.current[id] ?? ""),
+          canSave: ids.length > 0 && ids.every((id) => saveHandlers.current.has(id)),
+        };
+        leaveAskRef.current = next;
+        setLeaveAsk(next);
+      }),
+    [],
+  );
+  const chooseLeave = (choice: LeaveChoice) => {
+    const current = leaveAskRef.current;
+    leaveAskRef.current = null;
+    setLeaveAsk(null);
+    current?.resolve(choice);
+  };
+  const hasBlocking = Object.keys(blockingBy).length > 0;
+  const saveBlocking = async () => {
+    for (const id of Object.keys(blockingRef.current)) {
+      const save = saveHandlers.current.get(id);
+      if (!save || !(await save())) return false;
+    }
+    return true;
+  };
+  /** True when the person may leave this tab: nothing to lose, or they chose Discard or Save. */
+  const confirmLeaveTab = useCallback(async () => {
+    if (Object.keys(blockingRef.current).length === 0) return true;
+    return (await askLeave()) !== "stay";
+  }, [askLeave]);
+
+  const requested = params.get("tab");
+  const tab: JobBuilderTab =
+    (BUILDER_TABS.find((t) => t.id === requested)?.id as JobBuilderTab | undefined) ?? "details";
+
+  // After Back / Next: scroll to the top of the tab and move focus into the new panel.
+  useEffect(() => {
+    if (focusPanelFor.current !== tab) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    focusPanelFor.current = null;
+    panel.focus({ preventScroll: true });
+    columnRef.current?.scrollIntoView?.({ block: "start" });
+  }, [tab]);
 
   if (query.isPending) return <LoadingScreen label="Loading the job post…" />;
   if (query.isError || !query.data) {
@@ -173,9 +269,6 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
   }
 
   const job = query.data;
-  const requested = params.get("tab");
-  const tab: JobBuilderTab =
-    (BUILDER_TABS.find((t) => t.id === requested)?.id as JobBuilderTab | undefined) ?? "details";
   const goToTab = (id: string) =>
     setParams(
       (prev) => {
@@ -185,6 +278,13 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
       },
       { replace: true },
     );
+  /** Move to another tab, asking first when edits on this one would be lost. */
+  const requestTab = async (id: string, fromNav = false) => {
+    if (id === tab) return;
+    if (!(await confirmLeaveTab())) return;
+    if (fromNav) focusPanelFor.current = id;
+    goToTab(id);
+  };
   const readOnly = !job.editable;
   const baseProps = { company, jobId, job, readOnly };
   const tabSections = sectionsForTab(sections, tab, allowed);
@@ -220,7 +320,7 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
       <ReviewBar
         company={company}
         job={job}
-        onGoToTab={goToTab}
+        onGoToTab={(id) => void requestTab(id)}
         onCloned={(id) => navigate(`/c/${company}/jobs/${id}/build`)}
       />
       {readOnly && job.readOnlyReason ? (
@@ -229,10 +329,10 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
         </Alert>
       ) : null}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div className="min-w-0 flex-1">
+        <div ref={columnRef} className="min-w-0 flex-1">
           <Tabs
             value={tab}
-            onChange={(_e, value: string) => goToTab(value)}
+            onChange={(_e, value: string) => void requestTab(value)}
             variant="scrollable"
             scrollButtons="auto"
             aria-label="Job post sections"
@@ -258,6 +358,8 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
             role="tabpanel"
             id={`builder-panel-${tab}`}
             aria-labelledby={`builder-tab-${tab}`}
+            ref={panelRef}
+            tabIndex={-1}
             className="mt-3 flex flex-col gap-4"
           >
             {tabSections.length === 0 ? (
@@ -277,11 +379,21 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
                     >
                       {section.title}
                     </h2>
-                    <Component {...baseProps} onDirtyChange={dirtyFor(section.id)} />
+                    <Component
+                      {...baseProps}
+                      onDirtyChange={dirtyFor(section.id)}
+                      onBlockingChange={blockingFor(section.id)}
+                    />
                   </section>
                 );
               })
             )}
+            <TabNavBar
+              tabs={BUILDER_TABS}
+              current={tab}
+              onGo={(id) => void requestTab(id, true)}
+              onDone={() => navigate(`/c/${company}/jobs`)}
+            />
           </div>
         </div>
         <aside
@@ -297,6 +409,15 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
           />
         </aside>
       </div>
+      <RouteLeaveGuard active={hasBlocking} ask={askLeave} />
+      {leaveAsk ? (
+        <LeaveTabDialog
+          reasons={leaveAsk.reasons}
+          canSave={leaveAsk.canSave}
+          onSave={saveBlocking}
+          onChoose={chooseLeave}
+        />
+      ) : null}
     </BuilderProvider>
   );
 }

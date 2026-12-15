@@ -25,7 +25,12 @@ import type { JobBuilderSection, JobBuilderTab } from "@/app/registry-types";
  *  - `Component` receives `{ company, jobId, job, readOnly, onDirtyChange }`. `readOnly` is true when
  *    the post is in a state that forbids edits (in review, closed, archived) or the viewer cannot edit.
  *    Call `onDirtyChange(true)` while there are unsaved edits, `false` once saved; the host shows the
- *    autosave indicator and warns before leaving. Save through your own API hook; after a save call
+ *    autosave indicator. The host asks "You have unsaved changes on this tab" (Stay / Discard / Save)
+ *    before Next, Back, the tab strip or leaving the builder ONLY for sections that call the optional
+ *    `onBlockingChange(reason)` with a non-null reason: use it for edits that are not saved when the
+ *    section unmounts (review-gated edits, a stale write). A section that can store those edits on
+ *    request also calls `useBuilder().registerBlockingSave(id, saveFn)` to get the "Save" button.
+ *    Edits that autosave on unmount are not blocking. Save through your own API hook; after a save call
  *    `queryClient.invalidateQueries({ queryKey: ["jobs", company, "detail", jobId] })` (or set the data)
  *    so the header, readiness and preview refresh.
  *  - `Preview` (optional) receives the same props and renders in the right-hand "Candidate preview"

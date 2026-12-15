@@ -26,6 +26,7 @@ import { usePermission } from "@/shared/auth";
 import { FormPreview } from "./FormPreview";
 import { liveKey, useLiveSchemas } from "./liveSchema";
 import { SaveIndicator } from "./SaveIndicator";
+import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { useAutosave } from "./useAutosave";
 
 /** Tab 2, "Application form" (public): the builder on the job's draft, autosave, publish. */
@@ -80,6 +81,7 @@ function FormEditor({
   jobId,
   readOnly,
   onDirtyChange,
+  onBlockingChange,
   initial,
 }: JobBuilderSectionProps & { initial: FormDraft }) {
   const qc = useQueryClient();
@@ -133,6 +135,13 @@ function FormEditor({
   useEffect(() => {
     onDirtyChange(autosave.dirty);
   }, [autosave.dirty, onDirtyChange]);
+  // A stale write is never retried on unmount, so leaving now would lose the recent edits.
+  useReportBlocking(
+    onBlockingChange,
+    autosave.status === "stale"
+      ? "Someone else changed this form, so your recent edits were not saved."
+      : null,
+  );
 
   const reload = async () => {
     const fresh = await qc.fetchQuery({
