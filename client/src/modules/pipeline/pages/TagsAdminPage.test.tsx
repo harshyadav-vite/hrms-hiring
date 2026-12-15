@@ -86,13 +86,30 @@ describe("TagsAdminPage", () => {
     expect(await screen.findByText("Strong fit")).toBeInTheDocument();
     expect(screen.getByText("merged into Keen")).toBeInTheDocument();
     expect(screen.getAllByText("Switched off").length).toBeGreaterThan(0);
-    // Merge is offered for active tags only; a switched-off tag offers "Switch on", a merged one not.
+    // Merge is offered for every tag that is not already merged (the API allows a switched-off
+    // source too); a switched-off tag also offers "Switch on", a merged one neither.
     expect(screen.getByRole("button", { name: "Merge tag Strong fit" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Merge tag Seasonal" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Merge tag Seasonal" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Merge tag Old keen" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Switch on tag Seasonal" })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Switch on tag Old keen" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("links the Uses count to the applicants list filtered by that tag", async () => {
+    mockList();
+    window.sessionStorage.clear();
+    setup();
+    const user = userEvent.setup();
+    const link = await screen.findByRole("link", { name: /3 uses of Strong fit/ });
+    expect(link).toHaveAttribute("href", "/c/vdtc/applicants?tags=t1");
+    expect(screen.queryByRole("link", { name: /of Seasonal/ })).not.toBeInTheDocument();
+    link.addEventListener("click", (e) => e.preventDefault());
+    await user.click(link);
+    expect(JSON.parse(window.sessionStorage.getItem("dt:applicants:labels") ?? "{}")).toEqual({
+      "tags:t1": "Strong fit",
+    });
   });
 
   it("is not available without the manage key", async () => {

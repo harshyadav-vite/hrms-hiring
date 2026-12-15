@@ -528,3 +528,118 @@ def test_tag_filter_still_finds_applications_after_a_merge(w, api):
     assert post(api(w.hr), source, "merge", {"targetId": str(target.pk)}).status_code == 200
     rows = api(w.hr).get(f"{BASE}/applications?tags={target.pk}").json()["results"]
     assert [r["id"] for r in rows] == [str(w.a1.pk)]
+
+
+# --- review fixes (U56 C4) ---------------------------------------------------------------------
+
+
+def test_merge_writes_a_history_line_on_every_affected_application(w, api):
+    source = TagFactory(company=w.company, name="Keen")
+    target = TagFactory(company=w.company, name="Sharp")
+    ApplicationTagFactory(application=w.a1, tag=source)
+    ApplicationTagFactory(application=w.a2, tag=source)
+    ApplicationTagFactory(application=w.a2, tag=target)  # doubles: dropped, still explained
+    assert post(api(w.hr), source, "merge", {"targetId": str(target.pk)}).status_code == 200
+    for application in (w.a1, w.a2):
+        items = api(w.hr).get(f"{BASE}/history/application/{application.pk}").json()["results"]
+        assert "The tag Keen was merged into Sharp" in [i["summary"] for i in items]
+
+
+def test_tag_list_for_the_filter_includes_switched_off_tags_but_not_merged_ones(w, api):
+    keep = TagFactory(company=w.company, name="Keep")
+    TagFactory(company=w.company, name="Off", status="inactive")
+    TagFactory(company=w.company, name="Merged", status="inactive", merged_into=keep)
+    client = api(w.rec)
+    default = client.get(f"{BASE}/tags").json()["results"]
+    assert [t["name"] for t in default] == ["Keep"]
+    everything = client.get(f"{BASE}/tags?include=switched-off").json()["results"]
+    assert [(t["label"], t["active"]) for t in everything] == [
+        ("Keep", True),
+        ("Off (switched off)", False),
+    ]
+    assert client.get(f"{BASE}/tags?include=switched-off&search=off").json()["results"]
+    assert api(w.panel_user).get(f"{BASE}/tags?include=switched-off").status_code == 200
+
+
+def test_a_name_the_constraint_sees_as_equal_but_iexact_misses_is_a_400_not_a_500(
+    w, api, monkeypatch
+):
+    from apps.applications.services import notes
+
+    TagFactory(company=w.company, name="Keen")
+    # The lookup finds nothing (as ``iexact`` can for a letter pair like sharp s), the insert hits
+    # the lower(name) constraint, and the fallback finds nothing either.
+    monkeypatch.setattr(notes, "find_tags_named", lambda *_a, **_k: Tag.objects.none())
+    body = assert_problem(add(api(w.rec), w.a1, "keen"), 400, "TAG_NAME_TAKEN")
+    assert body["fieldErrors"]["name"]
+
+
+def test_sharp_s_pair_never_ends_in_a_server_error(w, api):
+    client = api(w.rec)
+    assert add(client, w.a1, "stra\u00dfe").status_code == 201
+    second = add(client, w.a2, "STRA\u1e9eE")
+    assert second.status_code in (201, 400), second.content
+    if second.status_code == 400:
+        assert second.json()["code"] == "TAG_NAME_TAKEN"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_add_tag_and_a_merge_of_its_target_do_not_deadlock(w, api, monkeypatch):
+    """A is merged into B. An adder types "A" (resolves to B) while B is merged into C. Locking A
+    then B (adder) against B and C then A (merge) used to be a lock cycle; now the adder holds only
+    B (FOR SHARE) and the merge takes its rows together in id order."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connection
+
+    from apps.applications.services import notes
+
+    a = TagFactory(company=w.company, name="A")  # ids are time ordered: A < B < C
+    b = TagFactory(company=w.company, name="B")
+    c = TagFactory(company=w.company, name="C")
+    Tag.objects.filter(pk=a.pk).update(status="inactive", merged_into=b)
+
+    locked, release = threading.Event(), threading.Event()
+    real = notes._share_lock
+
+    def slow_share_lock(tag_id):
+        real(tag_id)
+        if str(tag_id) == str(b.pk):
+            locked.set()
+            release.wait(20)
+
+    monkeypatch.setattr(notes, "_share_lock", slow_share_lock)
+    adder, merger = api(w.rec), api(w.hr)
+
+    def run(fn):
+        try:
+            return fn()
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        added = pool.submit(run, lambda: add(adder, w.a1, "A"))
+        assert locked.wait(20), "the adder never reached its lock"
+        merged = pool.submit(run, lambda: post(merger, b, "merge", {"targetId": str(c.pk)}))
+        threading.Event().wait(1.5)  # long enough for the merge to be waiting on B
+        release.set()
+        added_resp, merged_resp = added.result(timeout=60), merged.result(timeout=60)
+    assert added_resp.status_code == 201, added_resp.content
+    assert merged_resp.status_code == 200, merged_resp.content
+    assert list(
+        ApplicationTag.objects.filter(application=w.a1).values_list("tag_id", flat=True)
+    ) == [c.pk]
+    a.refresh_from_db()
+    assert a.merged_into_id == c.pk
+
+
+def test_adding_the_name_of_a_tag_merged_while_we_waited_follows_it_to_the_new_target(w, api):
+    a = TagFactory(company=w.company, name="A")
+    b = TagFactory(company=w.company, name="B")
+    c = TagFactory(company=w.company, name="C")
+    client = api(w.hr)
+    post(client, a, "merge", {"targetId": str(b.pk)})
+    post(client, b, "merge", {"targetId": str(c.pk)})
+    resp = add(api(w.rec), w.a1, "a")
+    assert resp.status_code == 201 and [t["name"] for t in resp.json()["tags"]] == ["C"]

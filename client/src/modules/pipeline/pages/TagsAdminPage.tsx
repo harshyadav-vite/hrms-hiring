@@ -1,5 +1,6 @@
 import { Button } from "@mui/material";
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { toastApiError } from "@/api/errors";
 import { TAGS_ADMIN_ENDPOINT, useActivateTag, type TagAdminRow } from "@/api/hooks/tagsAdmin";
@@ -19,6 +20,19 @@ const StatusChip = createChoiceChip("status", {
   active: { label: "Active", tone: "success" },
   inactive: { label: "Switched off", tone: "neutral" },
 });
+
+/** The Applicants grid keeps filter chip names in session storage (`dt:<table id>:labels`); seed it
+ * so the chip reads "Tags: Strong fit" instead of "selected item" after the jump. */
+function rememberFilterLabel(tag: TagAdminRow) {
+  try {
+    const key = "dt:applicants:labels";
+    const known = JSON.parse(window.sessionStorage.getItem(key) ?? "{}") as Record<string, string>;
+    const label = tag.status === "inactive" ? `${tag.name} (switched off)` : tag.name;
+    window.sessionStorage.setItem(key, JSON.stringify({ ...known, [`tags:${tag.id}`]: label }));
+  } catch {
+    /* the chip then falls back to its generic text */
+  }
+}
 
 type Dialogs = { kind: "rename" | "merge" | "deactivate"; tag: TagAdminRow } | null;
 
@@ -48,7 +62,18 @@ function TagsGrid({ company }: { company: string }) {
         sortable: true,
         align: "right",
         width: 90,
-        render: (r) => r.uses,
+        render: (r) =>
+          r.uses > 0 ? (
+            <Link
+              to={`/c/${company}/applicants?tags=${r.id}`}
+              aria-label={`${r.uses} ${r.uses === 1 ? "use" : "uses"} of ${r.name}: show these applicants`}
+              onClick={() => rememberFilterLabel(r)}
+            >
+              {r.uses}
+            </Link>
+          ) : (
+            r.uses
+          ),
       },
       {
         key: "status",
@@ -93,7 +118,7 @@ function TagsGrid({ company }: { company: string }) {
             >
               Rename
             </Button>
-            {r.mergedInto === null && r.status === "active" ? (
+            {r.mergedInto === null ? (
               <Button
                 size="small"
                 variant="text"
@@ -136,7 +161,7 @@ function TagsGrid({ company }: { company: string }) {
         ),
       },
     ],
-    [activate],
+    [activate, company],
   );
 
   const close = () => setDialog(null);

@@ -10,10 +10,11 @@ its name stays reserved, so typing it again resolves to the target.
 from __future__ import annotations
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.applications.models import ApplicationTag, Tag
-from apps.applications.services.notes import clean_tag_name
+from apps.applications.services.notes import clean_tag_name, find_tags_named
 from core.errors import Forbidden, NotFound, StateNotAllowed, ValidationFailed
 from core.events import record_event
 
@@ -56,11 +57,7 @@ def rename(ctx, tag_id, name: str, *, request=None) -> Tag:
         tag = _locked(ctx, tag_id)
         if tag.name == clean:
             return tag
-        clash = (
-            Tag.objects.filter(company_id=ctx.company.pk, name__iexact=clean)
-            .exclude(pk=tag.pk)
-            .exists()
-        )
+        clash = find_tags_named(ctx.company.pk, clean).exclude(pk=tag.pk).exists()
         if clash:
             raise _taken()
         before = _snapshot(tag)
@@ -95,10 +92,13 @@ def merge(ctx, tag_id, target_id, *, request=None) -> Tag:
             code="TAG_MERGE_SAME",
         )
     with transaction.atomic():
+        # One statement, rows in id order: the source, the target and every tag already merged
+        # into the source (they are repointed below). Adders hold a single tag row (FOR SHARE).
         rows = {
             str(t.pk): t
             for t in Tag.objects.select_for_update()
-            .filter(company_id=ctx.company.pk, pk__in=[tag_id, target_id])
+            .filter(company_id=ctx.company.pk)
+            .filter(Q(pk__in=[tag_id, target_id]) | Q(merged_into_id=tag_id))
             .order_by("pk")
         }
         source = rows.get(str(tag_id))
@@ -134,6 +134,17 @@ def merge(ctx, tag_id, target_id, *, request=None) -> Tag:
                 link.save(update_fields=["tag", "updated_by", "updated_at"])
                 have.add(link.application_id)
                 moved += 1
+            # So the applicant's own history explains why "Added <source>" now shows <target>.
+            record_event(
+                event_type="applications.tag.merged_into",
+                actor=ctx.actor,
+                company=ctx.company,
+                subject_type="applications.application",
+                subject_id=link.application_id,
+                request=request,
+                source=ctx.source,
+                payload={"source": source.name, "target": target.name, "tagId": str(target.pk)},
+            )
         # Tags merged into the source earlier now point at the new target, so a chain never forms.
         Tag.objects.filter(company_id=ctx.company.pk, merged_into_id=source.pk).update(
             merged_into_id=target.pk

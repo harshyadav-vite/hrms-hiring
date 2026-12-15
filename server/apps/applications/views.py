@@ -10,7 +10,7 @@ POST   applications/<id>/reject             {rejectionReasonId, ...}            
 POST   applications/<id>/restore            {reason}                             restore
 GET    applications/<id>/notes · POST       internal notes (append-only)         notes
 POST   applications/<id>/tags {name} · DELETE applications/<id>/tags/<tagId>     tags
-GET    tags                                 active tags (suggestions)            read | read_panel
+GET    tags[?include=switched-off]          active tags (+ switched-off: filter)  read | read_panel
 GET    tags/admin                           every tag with uses, status          tags.manage
 PATCH  tags/<id> {name}                     rename                               tags.manage
 POST   tags/<id>/merge {targetId}           merge into another active tag        tags.manage
@@ -208,7 +208,11 @@ class TagListView(CompanyAPIView):
     permission_classes = [*CompanyAPIView.permission_classes, CanRead]
 
     def get(self, request, company):
-        rows = selectors.tag_options(request.ctx, search=request.query_params.get("search", ""))
+        rows = selectors.tag_options(
+            request.ctx,
+            search=request.query_params.get("search", ""),
+            include_switched_off=request.query_params.get("include") == "switched-off",
+        )
         return Response({"results": rows})
 
 

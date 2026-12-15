@@ -167,7 +167,7 @@ export default function ApplicantsPage({
       {
         key: "tags",
         header: "Tags",
-        filter: { type: "relation", endpoint: "/tags", labelKey: "name" },
+        filter: { type: "relation", endpoint: "/tags?include=switched-off", labelKey: "label" },
         render: (r) => (
           <span className="flex flex-wrap gap-1">
             {r.tags.map((t) => (

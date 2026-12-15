@@ -15,6 +15,7 @@ from core.models import Event
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+
 BEFORE = [("applications", "0002_status_token_enc")]
 AFTER = [("applications", "0003_tag_admin")]
 
@@ -57,10 +58,8 @@ def test_case_duplicates_merge_into_the_oldest_with_one_event_each(at_0002):
 
     _migrate(AFTER)
 
-    names = list(
-        Tag.objects.filter(company=company).order_by("name").values_list("name", flat=True)
-    )
-    assert names == ["Keen", "Keen Plus"]
+    names = sorted(Tag.objects.filter(company=company).values_list("name", flat=True))
+    assert names == ["KEEN (merged 3)", "Keen", "Keen Plus", "keen (merged 2)"]
     keeper = Tag.objects.get(pk=oldest)
     assert set(keeper.application_tags.values_list("application_id", flat=True)) == {
         a1.pk,
@@ -68,7 +67,13 @@ def test_case_duplicates_merge_into_the_oldest_with_one_event_each(at_0002):
         a3.pk,
     }
     assert ApplicationTag.objects.filter(application_id=a1.pk).count() == 2  # Keen + Keen Plus
-    assert not Tag.objects.filter(pk__in=[second, third]).exists()
+    # Nothing is deleted: the duplicates stay as switched-off rows pointing at the oldest tag, so
+    # old events and saved ?tags=<id> filters still resolve.
+    for pk, new_name in ((second, "keen (merged 2)"), (third, "KEEN (merged 3)")):
+        old = Tag.objects.get(pk=pk)
+        assert old.name == new_name and old.status == "inactive"
+        assert old.merged_into_id == oldest and old.deactivated_at is not None
+        assert old.application_tags.count() == 0
     # Other company and the differently named tag are untouched; new fields have defaults.
     assert Tag.objects.get(pk=foreign).name == "keen"
     assert Tag.objects.get(pk=distinct).status == "active"
@@ -80,6 +85,8 @@ def test_case_duplicates_merge_into_the_oldest_with_one_event_each(at_0002):
     assert events.count() == 2
     by_source = {e.payload["sourceId"]: e for e in events}
     assert set(by_source) == {str(second), str(third)}
+    assert by_source[str(second)].payload["renamedTo"] == "keen (merged 2)"
+    assert by_source[str(second)].payload["source"] == "keen"
     assert by_source[str(second)].payload["moved"] == 1
     assert by_source[str(second)].payload["dropped"] == 1
     assert by_source[str(third)].payload["moved"] == 1
@@ -121,3 +128,21 @@ def test_a_tag_cannot_be_merged_into_itself_at_the_database():
     tag = TagFactory()
     with pytest.raises(IntegrityError), transaction.atomic():
         Tag.objects.filter(pk=tag.pk).update(merged_into=tag)
+
+
+def test_a_long_name_and_a_taken_suffix_still_get_a_unique_merged_name(at_0002):
+    company = CompanyFactory()
+    long_name = "L" * 60
+    keeper = _plant(at_0002, company, long_name, [])
+    dup = _plant(at_0002, company, long_name.lower(), [])
+    _plant(at_0002, company, "l" * 49 + " (merged 2)"[:11], [])  # collides with the first choice
+
+    _migrate(AFTER)
+
+    renamed = Tag.objects.get(pk=dup)
+    assert len(renamed.name) <= 60 and renamed.name.lower().endswith(")")
+    assert renamed.merged_into_id == keeper and renamed.status == "inactive"
+    lowered = [
+        n.lower() for n in Tag.objects.filter(company=company).values_list("name", flat=True)
+    ]
+    assert len(lowered) == len(set(lowered))

@@ -9,6 +9,7 @@ LABELS: dict[str, str] = {
     "applications.tag.removed": "Removed the tag {tag}",
     "applications.tag.renamed": "Renamed a tag",
     "applications.tag.merged": "Merged the tag {source} into {target}",
+    "applications.tag.merged_into": "The tag {source} was merged into {target}",
     "applications.tag.deactivated": "Switched off a tag",
     "applications.tag.activated": "Switched on a tag",
     "applications.application.bulk_moved": "Bulk move: {succeeded} done, {failed} failed",

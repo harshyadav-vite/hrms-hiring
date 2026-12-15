@@ -390,14 +390,28 @@ def answers_payload(application: Application, viewer: Viewer) -> dict:
     }
 
 
-def tag_options(ctx, *, search: str = "", limit: int = 25) -> list[dict]:
-    """Suggestions for the tag input: active tags only (switched-off and merged ones are never
-    offered)."""
-    qs = Tag.objects.filter(company_id=ctx.company.pk, status=Tag.STATUS_ACTIVE)
+def tag_options(
+    ctx, *, search: str = "", limit: int = 25, include_switched_off: bool = False
+) -> list[dict]:
+    """Tags for pickers. Suggestions (the tag input, the merge target) are active tags only. The
+    Applicants filter also lists switched-off tags (labelled) so applicants who still carry one can
+    be found; merged tags are never listed (their applicants moved to the target)."""
+    qs = Tag.objects.filter(company_id=ctx.company.pk, merged_into__isnull=True)
+    if not include_switched_off:
+        qs = qs.filter(status=Tag.STATUS_ACTIVE)
     if search.strip():
         qs = qs.filter(name__icontains=search.strip()[:60])
     rows = qs.annotate(uses=Count("application_tags")).order_by("name")[:limit]
-    return [{"id": str(t.pk), "name": t.name, "uses": t.uses} for t in rows]
+    return [
+        {
+            "id": str(t.pk),
+            "name": t.name,
+            "label": t.name if t.status == Tag.STATUS_ACTIVE else f"{t.name} (switched off)",
+            "uses": t.uses,
+            "active": t.status == Tag.STATUS_ACTIVE,
+        }
+        for t in rows
+    ]
 
 
 TAG_ADMIN_SPEC = FilterSpec(

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.models import QuerySet, Value
+from django.db.models.functions import Lower
 
 from apps.applications.models import ApplicationTag, Note, Tag
 from apps.applications.scoping import get_application_for
-from core.errors import ValidationFailed
+from core.errors import StateNotAllowed, ValidationFailed
 from core.events import record_event
 
 MAX_NOTE = 5000
@@ -58,6 +60,20 @@ def _switched_off() -> ValidationFailed:
     return ValidationFailed(message, field_errors={"name": [message]}, code="TAG_SWITCHED_OFF")
 
 
+def _name_taken() -> ValidationFailed:
+    message = "A tag with this name already exists."
+    return ValidationFailed(message, field_errors={"name": [message]}, code="TAG_NAME_TAKEN")
+
+
+def find_tags_named(company_id, name: str) -> QuerySet[Tag]:
+    """Tags of the company whose lower-cased name equals ``name`` lower-cased: the same test the
+    database constraint ``tag_unique_name_ci`` applies (``iexact`` upper-cases and can disagree for
+    a few letters such as the German sharp s)."""
+    return Tag.objects.annotate(_lowered=Lower("name")).filter(
+        company_id=company_id, _lowered=Lower(Value(name))
+    )
+
+
 def _usable(tag: Tag) -> Tag:
     """The tag to link: a merged tag stands for its target; a switched-off one is refused."""
     if tag.merged_into_id is not None:
@@ -70,26 +86,56 @@ def _usable(tag: Tag) -> Tag:
 def check_tag_addable(ctx, name: str) -> None:
     """Raise the same 400 ``add_tag`` would, without creating anything (used before a bulk run)."""
     existing = (
-        Tag.objects.filter(company_id=ctx.company.pk, name__iexact=clean_tag_name(name))
-        .select_related("merged_into")
-        .first()
+        find_tags_named(ctx.company.pk, clean_tag_name(name)).select_related("merged_into").first()
     )
     if existing is not None:
         _usable(existing)
 
 
 def _get_or_create_tag(ctx, name: str) -> Tag:
-    lookup = Tag.objects.filter(company_id=ctx.company.pk, name__iexact=name).select_related(
-        "merged_into"
-    )
+    lookup = find_tags_named(ctx.company.pk, name).select_related("merged_into")
     existing = lookup.first()
     if existing is not None:
         return _usable(existing)
     try:
         with transaction.atomic():
             return Tag.objects.create(company=ctx.company, name=name, created_by=ctx.actor)
-    except IntegrityError:  # lost a race with the same name
-        return _usable(lookup.get())
+    except IntegrityError:  # lost a race with the same name (or a letter pair iexact misses)
+        existing = lookup.first()
+        if existing is None:
+            raise _name_taken() from None
+        return _usable(existing)
+
+
+class _Retry(Exception):
+    """The tag we locked was merged away while we waited: resolve the name again."""
+
+
+def _share_lock(tag_id) -> None:
+    """``FOR SHARE`` on one tag row: adders do not queue behind each other, but wait for a merge or
+    switch-off (``FOR UPDATE``) in flight. An adder holds this one row only, and a merge takes its
+    rows together in id order, so the two cannot wait on each other in a cycle."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM applications_tag WHERE id = %s FOR SHARE", [tag_id])
+
+
+def _lock_usable_tag(ctx, name: str) -> Tag:
+    """The tag to link, share-locked and re-read after the lock. Each attempt is a savepoint, so
+    a retry releases the lock it took."""
+    for _ in range(3):
+        try:
+            with transaction.atomic():
+                tag = _get_or_create_tag(ctx, name)
+                _share_lock(tag.pk)
+                fresh = Tag.objects.get(pk=tag.pk)
+                if fresh.merged_into_id is not None:
+                    raise _Retry
+                if fresh.status != Tag.STATUS_ACTIVE:
+                    raise _switched_off()
+                return fresh
+        except _Retry:
+            continue
+    raise StateNotAllowed("Tags are being changed. Try again in a moment.")
 
 
 def add_tag(ctx, application_id, name: str, *, request=None) -> Tag:
@@ -98,12 +144,9 @@ def add_tag(ctx, application_id, name: str, *, request=None) -> Tag:
     clean = clean_tag_name(name)
     with transaction.atomic():
         application = get_application_for(ctx, application_id, need="applications.tags")
-        tag = _get_or_create_tag(ctx, clean)
-        # Lock the row we found: a merge or switch-off in flight finishes first, then we re-check,
-        # so nothing is linked to a tag that was just merged away or switched off.
-        tag = _usable(
-            Tag.objects.select_for_update(of=("self",)).select_related("merged_into").get(pk=tag.pk)
-        )
+        # Locked and re-checked: a merge or switch-off in flight finishes first, so nothing is
+        # linked to a tag that was just merged away or switched off.
+        tag = _lock_usable_tag(ctx, clean)
         _, created = ApplicationTag.objects.get_or_create(
             application=application, tag=tag, defaults={"created_by": ctx.actor}
         )

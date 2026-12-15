@@ -2,22 +2,57 @@
 
 The data step runs before the constraint swap. Tags that differ only by case inside one company are
 merged into the oldest one (by creation time, then id): the links of the others move over (a link
-that would double an existing one is dropped), then the duplicate row is removed, because the new
-constraint cannot hold two rows with the same lower-cased name. Each merge writes one
-``applications.tag.merged`` event (system actor) naming the removed tag, so nothing is silent.
-Reverse does not restore the removed rows; it only puts the old constraint back.
+that would double an existing one is dropped). Nothing else is deleted: each duplicate stays as an
+inactive row with ``merged_into`` set to the oldest tag and a suffix on its name ("keen (merged 2)"),
+so old events and saved ``?tags=<id>`` filters still resolve and the new constraint holds. Each
+merge writes one ``applications.tag.merged`` event (system actor). The event is inserted with
+plain SQL (id from the time-ordered ``uuid7``) because the append-only ``core_event`` table is not part of the migration state.
+Reverse does not undo the merge; it only puts the old constraint back.
 """
+
+import json
 
 import django.db.models.deletion
 import django.db.models.functions.text
 from django.conf import settings
 from django.db import migrations, models
 from django.db.models.functions import Lower
+from django.utils import timezone
+
+from core.ids import uuid7
+
+MAX_NAME = 60
+
+
+def _merged_name(name: str, number: int, taken: set[str]) -> str:
+    while True:
+        suffix = f" (merged {number})"
+        candidate = name[: MAX_NAME - len(suffix)].rstrip() + suffix
+        if candidate.lower() not in taken:
+            return candidate
+        number += 1
+
+
+def _write_event(schema_editor, keeper, dup, moved, dropped, renamed_to):
+    payload = {
+        "sourceId": str(dup.pk),
+        "source": dup.name,
+        "renamedTo": renamed_to,
+        "target": keeper.name,
+        "moved": moved,
+        "dropped": dropped,
+        "reason": "Names that differ only by case were merged",
+    }
+    schema_editor.execute(
+        "INSERT INTO core_event (id, occurred_at, company_id, actor_label, event_type,"
+        " subject_type, subject_id, payload, source)"
+        " VALUES (%s, now(), %s, 'System', 'applications.tag.merged',"
+        " 'applications.tag', %s, %s::jsonb, 'system')",
+        [str(uuid7()), str(keeper.company_id), str(keeper.pk), json.dumps(payload)],
+    )
 
 
 def merge_case_duplicates(apps, schema_editor):
-    from core.models import Event
-
     Tag = apps.get_model("applications", "Tag")
     ApplicationTag = apps.get_model("applications", "ApplicationTag")
     db = schema_editor.connection.alias
@@ -29,12 +64,16 @@ def merge_case_duplicates(apps, schema_editor):
         .order_by("company_id", "lowered", "created_at", "id")
     ):
         groups.setdefault((tag.company_id, tag.lowered), []).append(tag)
+    taken_by_company: dict = {}
+    for (company_id, lowered), _rows in groups.items():
+        taken_by_company.setdefault(company_id, set()).add(lowered)
 
-    for rows in groups.values():
+    for (company_id, _lowered), rows in groups.items():
         if len(rows) < 2:
             continue
+        taken = taken_by_company[company_id]
         keeper, duplicates = rows[0], rows[1:]
-        for dup in duplicates:
+        for number, dup in enumerate(duplicates, start=2):
             have = set(
                 ApplicationTag.objects.using(db)
                 .filter(tag_id=keeper.pk)
@@ -50,23 +89,17 @@ def merge_case_duplicates(apps, schema_editor):
                     link.save(update_fields=["tag"])
                     have.add(link.application_id)
                     moved += 1
-            Event.objects.using(db).create(
-                company_id=keeper.company_id,
-                actor_label="System",
-                event_type="applications.tag.merged",
-                subject_type="applications.tag",
-                subject_id=keeper.pk,
-                payload={
-                    "sourceId": str(dup.pk),
-                    "source": dup.name,
-                    "target": keeper.name,
-                    "moved": moved,
-                    "dropped": dropped,
-                    "reason": "Names that differ only by case were merged",
-                },
-                source="system",
+            original = dup.name
+            new_name = _merged_name(original, number, taken)
+            taken.add(new_name.lower())
+            Tag.objects.using(db).filter(pk=dup.pk).update(
+                name=new_name,
+                status="inactive",
+                merged_into_id=keeper.pk,
+                deactivated_at=timezone.now(),
+                deactivation_reason=f"Merged into {keeper.name}",
             )
-            dup.delete()
+            _write_event(schema_editor, keeper, dup, moved, dropped, new_name)
     # Flush the deferred foreign-key checks so the constraint swap below can alter the table.
     schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
     schema_editor.execute("SET CONSTRAINTS ALL DEFERRED")
