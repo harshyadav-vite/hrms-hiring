@@ -227,8 +227,8 @@ def test_parse_reads_an_uploaded_file(api, importer):
     headers = [c["header"] for c in api(importer).get(f"{BASE}/schema").json()["columns"]]
     sheet.append(headers)
     sheet.append(
-        ["AUD", "Senior Auditor", "New role", 3, "L3", "", "New engagement", 500000, 700000,
-         "01-02-2027"]
+        ["AUD", "Senior Auditor", "New role", 3, "L3", "", "", "", "New engagement", 500000,
+         700000, "01-02-2027"]
     )  # fmt: skip
     buffer = io.BytesIO()
     book.save(buffer)

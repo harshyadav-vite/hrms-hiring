@@ -9,7 +9,11 @@ from django.db.models import F, Q
 from core.base_models import BaseModel, CompanyOwned
 
 REQ_STATES = ["draft", "submitted", "approved", "returned", "closed"]
-REQ_REASONS = ["new_role", "replacement", "rehire"]
+# The one place the reasons are written down: the model, the constraint, the filter, the import,
+# the services and the wire all read these.
+_NEW_ROLE, _REPLACEMENT, _REHIRE = "new_role", "replacement", "rehire"
+_REASON_CHOICES = [(_NEW_ROLE, "New role"), (_REPLACEMENT, "Replacement"), (_REHIRE, "Rehire")]
+REQ_REASONS = [value for value, _label in _REASON_CHOICES]
 
 
 class Requisition(BaseModel, CompanyOwned):
@@ -27,15 +31,10 @@ class Requisition(BaseModel, CompanyOwned):
         (STATE_RETURNED, "Returned"),
         (STATE_CLOSED, "Closed"),
     ]
-    REASON_NEW_ROLE = "new_role"
-    REASON_REPLACEMENT = "replacement"
-    REASON_REHIRE = "rehire"
-    # The one source of truth for the reasons: imports, filters, services and the wire all read it.
-    REASON_CHOICES = [
-        (REASON_NEW_ROLE, "New role"),
-        (REASON_REPLACEMENT, "Replacement"),
-        (REASON_REHIRE, "Rehire"),
-    ]
+    REASON_NEW_ROLE = _NEW_ROLE
+    REASON_REPLACEMENT = _REPLACEMENT
+    REASON_REHIRE = _REHIRE
+    REASON_CHOICES = _REASON_CHOICES
 
     number = models.CharField(max_length=40, unique=True, null=True, blank=True)  # set at submit
     department = models.ForeignKey(
@@ -81,11 +80,11 @@ class Requisition(BaseModel, CompanyOwned):
                 name="requisition_budget_min_lte_max",
             ),
             models.CheckConstraint(  # F01
-                condition=~Q(reason="replacement") | ~Q(replacing_whom=""),
+                condition=~Q(reason=_REPLACEMENT) | ~Q(replacing_whom=""),
                 name="requisition_replacing_whom_required",
             ),
             models.CheckConstraint(  # v1.6: a rehire names the former employee
-                condition=~Q(reason="rehire")
+                condition=~Q(reason=_REHIRE)
                 | (~Q(former_employee_name="") & ~Q(former_employee_id="")),
                 name="requisition_rehire_has_former_employee",
             ),

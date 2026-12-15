@@ -1,6 +1,7 @@
 import type { ImportColumn, ImportSchema } from "@/api/hooks/imports";
 import {
   autoMap,
+  buildPreview,
   checkCell,
   mappingIsComplete,
   unmappedHeaders,
@@ -95,5 +96,27 @@ describe("validateRows", () => {
     expect(out.rows[0]).toEqual({ name: "A", remote: "Yes" });
     expect(out.errors[0]).toEqual({});
     expect(out.errors[1]).toEqual({ name: ["Name is required."] });
+  });
+});
+
+describe("buildPreview", () => {
+  it("keeps the server's warnings on a row that stays valid, and none otherwise", () => {
+    const rows = [{ a: "x" }, { a: "y" }];
+    const preview = buildPreview(
+      rows,
+      [{}, {}],
+      [
+        {
+          index: 0,
+          status: "valid",
+          errors: {},
+          warnings: { a: ["Ignored: only a rehire uses this."] },
+        },
+        { index: 1, status: "valid", errors: {} },
+      ],
+    );
+    expect(preview[0]?.status).toBe("valid");
+    expect(preview[0]?.warnings).toEqual({ a: ["Ignored: only a rehire uses this."] });
+    expect(preview[1]?.warnings).toEqual({});
   });
 });

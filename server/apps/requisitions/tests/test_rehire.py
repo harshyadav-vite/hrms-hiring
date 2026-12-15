@@ -291,3 +291,86 @@ def test_public_careers_payloads_never_carry_the_former_employee(anon_api, compa
         text = resp.content.decode()
         _assert_clean(text)
         assert "rehire" not in text.lower()
+
+
+# --- import: IDs keep their zeros; ignored columns are flagged ---
+
+
+def _xlsx(rows):
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    sheet = wb.active
+    for r in rows:
+        sheet.append(r)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+HEADERS = ["Department code", "Role title", "Reason", "Openings", "Former employee name",
+           "Former employee ID"]  # fmt: skip
+
+
+def test_the_template_formats_the_id_column_as_text(api, hm):
+    resp = api(hm).get(f"{IMPORT}/template")
+    sheet = load_workbook(io.BytesIO(resp.content))["Import"]
+    headers = [c.value for c in sheet[1]]
+    letter = chr(ord("A") + headers.index("Former employee ID"))
+    assert sheet.column_dimensions[letter].number_format == "@"
+    assert sheet[f"{letter}2"].number_format == "@"
+
+
+def test_a_number_in_the_id_column_is_refused_with_the_fix(api, hm):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    data = _xlsx([HEADERS, ["AUD", "Auditor", "Rehire", 1, "Asha Verma", 412]])  # 0412 lost its 0
+    resp = api(hm).post(
+        f"{IMPORT}/parse", {"file": SimpleUploadedFile("r.xlsx", data)}, format="multipart"
+    )
+    problem = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "Format the Former employee ID column as text" in problem["detail"]
+    assert "Row 2" in problem["detail"]
+
+
+def test_a_text_id_keeps_its_zero_through_the_upload(api, hm):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    data = _xlsx([HEADERS, ["AUD", "Auditor", "Rehire", 1, "Asha Verma", "0412"]])
+    resp = api(hm).post(
+        f"{IMPORT}/parse", {"file": SimpleUploadedFile("r.xlsx", data)}, format="multipart"
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["rows"][0]["Former employee ID"] == "0412"
+
+
+def test_an_id_that_looks_like_a_lost_zero_is_a_row_error(api, hm):
+    resp = api(hm).post(
+        f"{IMPORT}/validate",
+        {"filename": "r.csv", "rows": [import_row(formerEmployeeId="412.0")]},
+        format="json",
+    )
+    errors = resp.json()["rows"][0]["errors"]
+    assert errors["formerEmployeeId"] == ["Format the Former employee ID column as text."]
+
+
+def test_former_employee_columns_on_a_non_rehire_row_are_flagged_as_ignored(api, hm):
+    resp = api(hm).post(
+        f"{IMPORT}/validate",
+        {"filename": "r.xlsx", "rows": [import_row(reason="New role")]},
+        format="json",
+    )
+    row = resp.json()["rows"][0]
+    assert row["status"] == "valid"
+    assert set(row["warnings"]) == {"formerEmployeeName", "formerEmployeeId"}
+    done = api(hm).post(
+        f"{IMPORT}/commit",
+        {"batchId": resp.json()["batchId"], "rowIndexes": [0]},
+        format="json",
+    )
+    assert done.json()["created"] == 1
+    assert Requisition.objects.get().former_employee_id == ""
+    clean = api(hm).post(
+        f"{IMPORT}/validate", {"filename": "r2.xlsx", "rows": [import_row()]}, format="json"
+    )
+    assert "warnings" not in clean.json()["rows"][0]

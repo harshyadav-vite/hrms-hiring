@@ -165,6 +165,8 @@ export interface PreviewRow {
   values: Record<string, string>;
   /** Merged client + server messages, by column key. */
   errors: Record<string, string[]>;
+  /** Server notes on a row that will still be imported, by column key. */
+  warnings: Record<string, string[]>;
   status: "valid" | "invalid" | "duplicate";
 }
 
@@ -183,7 +185,7 @@ export function buildPreview(
       errors[k] = [...(errors[k] ?? []), ...v.filter((m) => !(errors[k] ?? []).includes(m))];
     const invalid = Object.keys(errors).length > 0 || srv?.status === "invalid";
     const status: PreviewRow["status"] = invalid ? "invalid" : (srv?.status ?? "valid");
-    return { index, values, errors, status };
+    return { index, values, errors, warnings: srv?.warnings ?? {}, status };
   });
 }
 

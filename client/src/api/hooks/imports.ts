@@ -43,6 +43,8 @@ export interface ValidatedRow {
   index: number;
   status: ImportRowStatus;
   errors: Record<string, string[]>;
+  /** Accepted rows that the import will still change (for example, ignored values). */
+  warnings?: Record<string, string[]>;
 }
 
 export interface ValidateResponse {

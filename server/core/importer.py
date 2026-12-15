@@ -44,6 +44,7 @@ READ_ROW_LIMIT = MAX_ROWS + 3  # header + example row + MAX_ROWS + one to prove 
 COLUMN_TYPES = ("text", "email", "phone", "date", "number", "enum", "boolean", "relation")
 _KEY = re.compile(r"^[a-z][A-Za-z0-9]*$")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_LOST_ZERO = re.compile(r"^\d+\.0+$")  # what a number cell becomes when the zeros were lost
 _YES, _NO = {"yes", "y", "true", "1"}, {"no", "n", "false", "0"}
 
 
@@ -69,6 +70,9 @@ class ImportColumn:
     example: str = ""
     # enum: list of values or (value, label); relation: callable(ctx) -> list of (value, label)
     choices: list | Callable[[Any], list] | None = None
+    # text only: a code that must stay text (leading zeros). The template formats the column as
+    # text, an upload with a number in it is refused, and "412.0" is refused as a lost zero.
+    as_text: bool = False
 
 
 @dataclass
@@ -85,6 +89,9 @@ class ImportSpec:
     # row is stored in ``ImportBatch.rows``, so ``commit_row`` receives the redacted values and the
     # batch never holds the plain ones. It must cope with missing (None) values. Default: as is.
     redact_row: Callable[[dict], dict] | None = None
+    # Optional: (cleaned values, ctx) -> {column key: [messages]} for a valid row that the import
+    # will still accept but changes (for example, values that are ignored). Shown, never blocking.
+    warn_row: Callable[[dict, Any], dict[str, list[str]]] | None = None
     extra: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -159,6 +166,8 @@ def clean_cell(column: ImportColumn, raw: Any, ctx) -> Any:
         value = str(text).strip()
         if len(value) > 500:
             raise ValueError("Use 500 characters or fewer.")
+        if getattr(column, "as_text", False) and _LOST_ZERO.match(value):
+            raise ValueError(f"Format the {column.header} column as text.")
         return value
     if kind == "email":
         value = str(text).strip().lower()
@@ -233,9 +242,13 @@ def validate_rows(spec: ImportSpec, rows: list[dict], ctx) -> list[dict]:
             if key in seen or (spec.exists is not None and spec.exists(key, ctx)):
                 status = "duplicate"
             seen.add(key)
+        warnings = spec.warn_row(values, ctx) if spec.warn_row and not errors else {}
         if spec.redact_row is not None:
             values = spec.redact_row(values)
-        results.append({"index": index, "status": status, "values": values, "errors": errors})
+        result = {"index": index, "status": status, "values": values, "errors": errors}
+        if warnings:
+            result["warnings"] = warnings
+        results.append(result)
     return results
 
 
@@ -252,6 +265,20 @@ def _cell_text(value: Any) -> Any:
     if isinstance(value, str):
         return value.strip()
     return "" if value is None else value
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _text_column_positions(headers: list[str], spec: ImportSpec | None) -> list[int]:
+    """Positions of the file columns that map to a ``as_text`` column (by header or key)."""
+    if spec is None:
+        return []
+    wanted = {
+        _norm(n) for c in spec.columns if getattr(c, "as_text", False) for n in (c.header, c.key)
+    }
+    return [i for i, h in enumerate(headers) if _norm(h) in wanted]
 
 
 def parse_upload(filename: str, data: bytes, spec: ImportSpec | None = None) -> dict:
@@ -280,7 +307,16 @@ def parse_upload(filename: str, data: bytes, spec: ImportSpec | None = None) -> 
     headers = [str(_cell_text(h)) for h in table[0]]
     rows = []
     example = [c.example for c in spec.columns] if spec else None
+    text_columns = _text_column_positions(headers, spec)
     for position, cells in enumerate(table[1:]):
+        for at in text_columns:
+            cell = cells[at] if at < len(cells) else None
+            if isinstance(cell, (int, float)) and not isinstance(cell, bool):
+                raise ValidationFailed(
+                    f"Row {position + 2}: Format the {headers[at]} column as text, so that "
+                    "leading zeros are kept, and enter the values again.",
+                    code="VALIDATION_ERROR",
+                )
         values = [_cell_text(c) for c in cells]
         values += [""] * (len(headers) - len(values))
         if all(v == "" for v in values):
@@ -404,6 +440,11 @@ def build_template(spec: ImportSpec, ctx) -> bytes:
         if col.type == "date":
             for row_no in range(2, 3):
                 sheet.cell(row=row_no, column=letter).number_format = "@"
+        if getattr(
+            col, "as_text", False
+        ):  # the whole column is text, so typed IDs keep their leading zeros
+            sheet.column_dimensions[get_column_letter(letter)].number_format = "@"
+            example.number_format = "@"
         info.append(
             [
                 col.key,

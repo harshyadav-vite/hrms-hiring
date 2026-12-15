@@ -687,6 +687,7 @@ function PreviewStep({
                 </td>
                 {columns.map((c) => {
                   const errs = r.errors[c.key];
+                  const notes = r.warnings[c.key];
                   return (
                     <td key={c.key} style={{ whiteSpace: "normal", verticalAlign: "top" }}>
                       <span
@@ -698,6 +699,11 @@ function PreviewStep({
                       </span>
                       {errs?.map((m) => (
                         <div key={m} style={{ color: "var(--danger)", fontSize: 12 }}>
+                          {m}
+                        </div>
+                      ))}
+                      {notes?.map((m) => (
+                        <div key={m} style={{ color: "var(--ink-2)", fontSize: 12 }}>
                           {m}
                         </div>
                       ))}

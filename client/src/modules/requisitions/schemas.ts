@@ -22,12 +22,17 @@ const FORMER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ./_-]*$/;
 const FORMER_NAME_FORBIDDEN = /[<>\u0000-\u001f\u007f]/;
 export const MAX_OPENINGS = 1000;
 
+// A Record over the type, so a reason added to RequisitionReason without a label is a type error.
+const REASON_LABELS: Record<RequisitionReason, string> = {
+  new_role: "New role",
+  replacement: "Replacement",
+  rehire: "Rehire",
+};
+
 /** The one list of reasons: the form, the list filter, the chips and the detail page all read it. */
-export const REASON_OPTIONS: { value: RequisitionReason; label: string }[] = [
-  { value: "new_role", label: "New role" },
-  { value: "replacement", label: "Replacement" },
-  { value: "rehire", label: "Rehire" },
-];
+export const REASON_OPTIONS: { value: RequisitionReason; label: string }[] = REASON_VALUES.map(
+  (value) => ({ value, label: REASON_LABELS[value] }),
+);
 
 /** Values as the form holds them: openings is typed text, money is an integer or null, the date is ISO or "". */
 export interface RequisitionFormValues {

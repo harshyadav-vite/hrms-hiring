@@ -239,7 +239,7 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
         errors["openings"] = ["Enter how many people you need (1 or more)."]
     out["openings"] = openings
 
-    reason = tidy(pick("reason")) or "new_role"
+    reason = tidy(pick("reason")) or Requisition.REASON_NEW_ROLE
     if reason not in REQ_REASONS:
         errors["reason"] = [f"Choose one of: {', '.join(REASON_LABELS)}."]
     out["reason"] = reason
@@ -261,7 +261,7 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
         name, code = out["former_employee_name"], out["former_employee_id"]
         if not name and "former_employee_name" not in errors:
             errors["former_employee_name"] = ["Enter the former employee's name."]
-        elif name and FORMER_NAME_FORBIDDEN.search(name):
+        elif name and "former_employee_name" not in errors and FORMER_NAME_FORBIDDEN.search(name):
             errors["former_employee_name"] = ["Use letters, spaces and ordinary punctuation only."]
         if not code and "former_employee_id" not in errors:
             errors["former_employee_id"] = ["Enter the former employee ID."]
@@ -269,7 +269,7 @@ def clean_fields(ctx, data: dict, *, current: Requisition | None = None) -> dict
             errors["former_employee_id"] = [
                 "Use letters, digits, spaces and - / _ . only, starting with a letter or digit."
             ]
-    if reason == "replacement":  # F01
+    if reason == Requisition.REASON_REPLACEMENT:  # F01
         for name, message in (
             ("justification", "Explain why this replacement is needed."),
             ("grade", "Enter the grade or level."),

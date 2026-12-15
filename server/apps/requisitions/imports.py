@@ -63,6 +63,18 @@ def exists(key: tuple, ctx) -> bool:
     )
 
 
+def warn_row(row: dict, ctx) -> dict[str, list[str]]:
+    """Former employee details on a row that is not a rehire are dropped on save: say so."""
+    if (row.get("reason") or Requisition.REASON_NEW_ROLE) == Requisition.REASON_REHIRE:
+        return {}
+    message = "Ignored: only a rehire uses this."
+    return {
+        column: [message]
+        for column in ("formerEmployeeName", "formerEmployeeId")
+        if row.get(column)
+    }
+
+
 def commit_row(row: dict, ctx, batch):
     data = {
         "department": row.get("departmentCode"),
@@ -95,6 +107,7 @@ IMPORTS: list[ImportSpec] = [
         natural_key=natural_key,
         exists=exists,
         commit_row=commit_row,
+        warn_row=warn_row,
         columns=[
             ImportColumn(
                 "departmentCode",
@@ -127,7 +140,11 @@ IMPORTS: list[ImportSpec] = [
                 "formerEmployeeName", "Former employee name", "text", help="Only for a rehire"
             ),
             ImportColumn(
-                "formerEmployeeId", "Former employee ID", "text", help="Only for a rehire"
+                "formerEmployeeId",
+                "Former employee ID",
+                "text",
+                help="Only for a rehire. Keep this column formatted as text so leading zeros stay.",
+                as_text=True,
             ),
             ImportColumn(
                 "justification",
