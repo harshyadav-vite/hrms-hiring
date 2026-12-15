@@ -19,6 +19,7 @@ import datetime as dt
 
 import structlog
 from django.db.models import Count, Q, QuerySet
+from django.db.models.functions import Lower
 
 from apps.applications.models import (
     CUSTOM_PREFIX,
@@ -245,7 +246,11 @@ def row_payload(application: Application, viewer: Viewer) -> dict:
         "knockout_flags": list(application.knockout_flags or []),
         "tags": sorted(
             (
-                {"id": str(at.tag_id), "name": at.tag.name}
+                {
+                    "id": str(at.tag_id),
+                    "name": at.tag.name,
+                    "active": at.tag.status == Tag.STATUS_ACTIVE,
+                }
                 for at in application.application_tags.all()
             ),
             key=lambda t: t["name"].lower(),
@@ -386,11 +391,45 @@ def answers_payload(application: Application, viewer: Viewer) -> dict:
 
 
 def tag_options(ctx, *, search: str = "", limit: int = 25) -> list[dict]:
-    qs = Tag.objects.filter(company_id=ctx.company.pk)
+    """Suggestions for the tag input: active tags only (switched-off and merged ones are never
+    offered)."""
+    qs = Tag.objects.filter(company_id=ctx.company.pk, status=Tag.STATUS_ACTIVE)
     if search.strip():
         qs = qs.filter(name__icontains=search.strip()[:60])
     rows = qs.annotate(uses=Count("application_tags")).order_by("name")[:limit]
     return [{"id": str(t.pk), "name": t.name, "uses": t.uses} for t in rows]
+
+
+TAG_ADMIN_SPEC = FilterSpec(
+    fields={"status": EnumFilter("status", choices=("active", "inactive"))},
+    search=["name"],
+    sort={"name": "name_lower", "uses": "uses", "status": "status", "createdAt": "created_at"},
+    default_sort="name",
+)
+
+
+def tag_admin_queryset(ctx):
+    """Every tag of the company with its number of uses (the admin grid)."""
+    return (
+        Tag.objects.filter(company_id=ctx.company.pk)
+        .select_related("merged_into")
+        .annotate(uses=Count("application_tags"), name_lower=Lower("name"))
+    )
+
+
+def tag_admin_payload(tag: Tag, uses: int | None = None) -> dict:
+    merged = tag.merged_into
+    return {
+        "id": str(tag.pk),
+        "name": tag.name,
+        "uses": uses if uses is not None else tag.application_tags.count(),
+        "status": tag.status,
+        "merged_into": {"id": str(merged.pk), "name": merged.name} if merged else None,
+        "deactivated_at": tag.deactivated_at,
+        "deactivation_reason": tag.deactivation_reason,
+        "created_at": tag.created_at,
+        "updated_at": tag.updated_at,
+    }
 
 
 def job_options(ctx, *, search: str = "", limit: int = 25) -> list[dict]:

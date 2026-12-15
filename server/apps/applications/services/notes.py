@@ -53,23 +53,57 @@ def clean_tag_name(raw: str) -> str:
     return name
 
 
-def _get_or_create_tag(ctx, name: str) -> Tag:
-    existing = Tag.objects.filter(company_id=ctx.company.pk, name__iexact=name).first()
+def _switched_off() -> ValidationFailed:
+    message = "This tag is switched off."
+    return ValidationFailed(message, field_errors={"name": [message]}, code="TAG_SWITCHED_OFF")
+
+
+def _usable(tag: Tag) -> Tag:
+    """The tag to link: a merged tag stands for its target; a switched-off one is refused."""
+    if tag.merged_into_id is not None:
+        tag = tag.merged_into
+    if tag.status != Tag.STATUS_ACTIVE:
+        raise _switched_off()
+    return tag
+
+
+def check_tag_addable(ctx, name: str) -> None:
+    """Raise the same 400 ``add_tag`` would, without creating anything (used before a bulk run)."""
+    existing = (
+        Tag.objects.filter(company_id=ctx.company.pk, name__iexact=clean_tag_name(name))
+        .select_related("merged_into")
+        .first()
+    )
     if existing is not None:
-        return existing
+        _usable(existing)
+
+
+def _get_or_create_tag(ctx, name: str) -> Tag:
+    lookup = Tag.objects.filter(company_id=ctx.company.pk, name__iexact=name).select_related(
+        "merged_into"
+    )
+    existing = lookup.first()
+    if existing is not None:
+        return _usable(existing)
     try:
         with transaction.atomic():
             return Tag.objects.create(company=ctx.company, name=name, created_by=ctx.actor)
     except IntegrityError:  # lost a race with the same name
-        return Tag.objects.get(company_id=ctx.company.pk, name=name)
+        return _usable(lookup.get())
 
 
 def add_tag(ctx, application_id, name: str, *, request=None) -> Tag:
-    """Tag an application. Repeating it is a no-op (no second row, no second event)."""
+    """Tag an application. Repeating it is a no-op (no second row, no second event). A name that
+    matches a switched-off tag is refused (400); one that matches a merged tag uses its target."""
     clean = clean_tag_name(name)
     with transaction.atomic():
         application = get_application_for(ctx, application_id, need="applications.tags")
         tag = _get_or_create_tag(ctx, clean)
+        # Lock the row we found: a merge or switch-off in flight finishes first, then we re-check,
+        # so nothing is linked to a tag that was just merged away or switched off.
+        tag = _usable(
+            Tag.objects.select_for_update(of=("self",)).select_related("merged_into").get(pk=tag.pk)
+        )
         _, created = ApplicationTag.objects.get_or_create(
             application=application, tag=tag, defaults={"created_by": ctx.actor}
         )
