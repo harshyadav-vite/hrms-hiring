@@ -20,6 +20,8 @@ GET    history/<subjectType>/<id>           history, gated by the registry      
 
 from __future__ import annotations
 
+import uuid
+
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
@@ -218,6 +220,29 @@ class BoardView(CompanyAPIView):
         cards = [card for column in payload["columns"] for card in column["cards"]]
         access.record_contact_page(ctx, cards, screen="Board", request=request)
         return Response(payload)
+
+
+class StageCountsView(CompanyAPIView):
+    """Stage counts of one job for the job page's tabs and funnel (U51)."""
+
+    permission_classes = [*CompanyAPIView.permission_classes, CanRead]
+
+    def get(self, request, company):
+        ctx = request.ctx
+        raw = request.query_params.get("job", "")
+        try:
+            job_id = uuid.UUID(raw)
+        except (ValueError, AttributeError, TypeError):
+            raise ValidationFailed(
+                "Pick a job.", field_errors={"job": ["Send the id of a job."]}
+            ) from None
+        # Staff read, else a panel seat on this very job; a job outside the user's scope (another
+        # company's included) is 404 before anything else is judged.
+        try:
+            job = get_job_for(ctx, job_id, need="applications.read")
+        except Forbidden:
+            job = get_job_for(ctx, job_id, need="applications.read_panel")
+        return Response(selectors.stage_counts_payload(ctx, job))
 
 
 # --- single actions ---------------------------------------------------------------------------

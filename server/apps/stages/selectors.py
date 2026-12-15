@@ -302,10 +302,9 @@ def pipeline_columns(ctx, job) -> dict:
     """``GET jobs/<id>/pipeline-columns``: the job's ordered columns with the counts the viewer
     may see (same visibility as the board: a panel member counts only applications with a live
     interview). No candidate data."""
-    from apps.applications.selectors import readable_applications
+    from apps.applications.selectors import readable_applications, stage_counts
 
-    base = readable_applications(ctx).filter(job_post=job)
-    counts = dict(base.values("stage").annotate(n=Count("pk")).values_list("stage", "n"))
+    counts = stage_counts(readable_applications(ctx).filter(job_post=job))
     occupied = {k for k, n in counts.items() if k.startswith(CUSTOM_PREFIX) and n}
     template = template_for_job(job)
     columns = [

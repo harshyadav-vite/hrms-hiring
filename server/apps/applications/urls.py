@@ -20,6 +20,11 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         name="applications:applications-stage-options",
     ),
     path(
+        "applications/stage-counts",
+        views.StageCountsView.as_view(),
+        name="applications:applications-stage-counts",
+    ),
+    path(
         "applications/board/<uuid:job_id>",
         views.BoardView.as_view(),
         name="applications:applications-board",
