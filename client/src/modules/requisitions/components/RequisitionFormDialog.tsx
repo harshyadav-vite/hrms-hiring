@@ -34,10 +34,18 @@ export interface RequisitionFormDialogProps {
   onSaved?(saved: Requisition): void;
 }
 
+const JUSTIFICATION_HINT: Record<string, string> = {
+  replacement: "Why this replacement is needed",
+  rehire: "Why this person is being rehired",
+};
+const justificationHint = (reason: string) =>
+  JUSTIFICATION_HINT[reason] ?? "Why this role is needed";
+
 /**
  * Raise or edit a requisition (draft or returned). Ctrl+Enter saves, server field errors land on the
  * fields, and closing with unsaved changes asks first. "Replacing whom", grade and justification are
- * required when the reason is a replacement (F01).
+ * required when the reason is a replacement (F01). A rehire needs the former employee and a
+ * justification.
  */
 export function RequisitionFormDialog({
   company,
@@ -59,6 +67,7 @@ export function RequisitionFormDialog({
   const reason = useWatch({ control: form.control, name: "reason" });
   const dirty = form.formState.isDirty;
   const replacement = reason === "replacement";
+  const rehire = reason === "rehire";
 
   useEffect(() => {
     if (open) {
@@ -201,6 +210,25 @@ export function RequisitionFormDialog({
                   maxLength={LIMITS.replacingWhom}
                 />
               ) : null}
+              {rehire ? (
+                <>
+                  <TextField<RequisitionFormValues>
+                    name="formerEmployeeName"
+                    label="Former employee name"
+                    required
+                    autoComplete="off"
+                    maxLength={LIMITS.formerEmployeeName}
+                  />
+                  <TextField<RequisitionFormValues>
+                    name="formerEmployeeId"
+                    label="Former employee ID"
+                    required
+                    autoComplete="off"
+                    maxLength={LIMITS.formerEmployeeId}
+                    hint="Their employee ID from when they worked here"
+                  />
+                </>
+              ) : null}
               <MoneyField<RequisitionFormValues>
                 name="budgetMin"
                 label="Budget from (per year)"
@@ -216,11 +244,11 @@ export function RequisitionFormDialog({
             <TextField<RequisitionFormValues>
               name="justification"
               label="Justification"
-              required={replacement}
+              required={replacement || rehire}
               multiline
               rows={3}
               maxLength={LIMITS.justification}
-              hint={replacement ? "Why this replacement is needed" : "Why this role is needed"}
+              hint={justificationHint(reason)}
             />
           </DialogContent>
           <DialogActions>

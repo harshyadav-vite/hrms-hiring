@@ -16,6 +16,7 @@ import { ImportButton, TemplateDownloadLink } from "@/shared/components/import";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDate, formatDateTime, formatINR, formatNumber } from "@/shared/utils/format";
 import { REASON_LABEL, STATE_OPTIONS, StateChip } from "../chips";
+import { REASON_OPTIONS } from "../schemas";
 import { RequisitionFormDialog } from "../components/RequisitionFormDialog";
 import { ReturnBulkDialog } from "../components/ReturnBulkDialog";
 
@@ -95,13 +96,7 @@ const columns: ColumnDef<Requisition>[] = [
     header: "Reason",
     width: 120,
     hiddenByDefault: true,
-    filter: {
-      type: "enum",
-      options: [
-        { value: "new_role", label: "New role" },
-        { value: "replacement", label: "Replacement" },
-      ],
-    },
+    filter: { type: "enum", options: REASON_OPTIONS },
     render: (r) => REASON_LABEL[r.reason] ?? r.reason,
   },
   { key: "raisedBy", header: "Raised by", sortable: true, render: (r) => r.raisedByName },

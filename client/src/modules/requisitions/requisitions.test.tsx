@@ -7,8 +7,11 @@ import { makeCompany, makeMe } from "@/test/fixtures";
 import { problem } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
+import { axeViolations } from "@/test/axe";
 import RequisitionDetailPage from "./pages/RequisitionDetailPage";
 import RequisitionsPage from "./pages/RequisitionsPage";
+import { REASON_LABEL } from "./chips";
+import { REASON_OPTIONS } from "./schemas";
 
 vi.setConfig({ testTimeout: 20_000 });
 beforeEach(() => window.localStorage.clear());
@@ -24,6 +27,8 @@ const req = (over: Partial<Requisition> = {}): Requisition => ({
   openings: 2,
   reason: "new_role",
   replacingWhom: "",
+  formerEmployeeName: "",
+  formerEmployeeId: "",
   justification: "New engagement",
   budgetMin: 400000,
   budgetMax: 600000,
@@ -118,6 +123,16 @@ async function settledDialog(name?: string) {
 }
 
 describe("Requisitions grid", () => {
+  it("keeps one reason list for the form, the list filter and the chips", async () => {
+    mockLists([
+      req({ reason: "rehire", formerEmployeeName: "Asha Verma", formerEmployeeId: "V1" }),
+    ]);
+    setupGrid(["requisitions.view"]);
+    expect(await screen.findByText("Audit Associate")).toBeInTheDocument();
+    expect(REASON_OPTIONS.map((o) => o.label)).toEqual(["New role", "Replacement", "Rehire"]);
+    expect(REASON_LABEL["rehire"]).toBe("Rehire");
+  });
+
   it("shows dates as DD-MM-YYYY, money with Indian grouping and a status chip", async () => {
     mockLists([req()]);
     setupGrid(["requisitions.view"]);
@@ -247,6 +262,70 @@ describe("New requisition form", () => {
     expect(within(dialog).getByText("Explain why this replacement is needed")).toBeInTheDocument();
   });
 
+  it("offers Rehire and then asks for the former employee name, ID and a justification", async () => {
+    const { user, dialog } = await openForm();
+    const reason = within(dialog).getByLabelText(/^Reason/);
+    expect(within(reason).getByRole("option", { name: "Rehire" })).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/^Former employee name/)).not.toBeInTheDocument();
+    await user.selectOptions(reason, "rehire");
+    expect(within(dialog).getByLabelText(/^Former employee name/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Former employee ID/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/^Replacing whom/)).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/^Role title/), "Audit Associate");
+    await user.selectOptions(within(dialog).getByLabelText(/^Department/), "d1");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Enter the former employee's name")).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the former employee ID")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Explain why this person is being rehired"),
+    ).toBeInTheDocument();
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("refuses a former employee ID with odd characters and markup in the name", async () => {
+    const { user, dialog } = await openForm();
+    await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "rehire");
+    await user.type(within(dialog).getByLabelText(/^Role title/), "Audit Associate");
+    await user.selectOptions(within(dialog).getByLabelText(/^Department/), "d1");
+    await user.type(within(dialog).getByLabelText(/^Former employee name/), "<b>Asha</b>");
+    await user.type(within(dialog).getByLabelText(/^Former employee ID/), "VT#12");
+    await user.type(within(dialog).getByLabelText(/^Justification/), "Returning");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText("Use letters, spaces and ordinary punctuation only"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Use letters, digits, spaces and/)).toBeInTheDocument();
+  });
+
+  it("sends the former employee for a rehire and blanks it when the reason changes", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post("*/api/v1/c/vdtc/requisitions", async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(req({ state: "draft", number: null }), { status: 201 });
+      }),
+      http.get("*/api/v1/c/vdtc/requisitions/r1", () =>
+        HttpResponse.json(req({ state: "draft", number: null })),
+      ),
+      http.get("*/api/v1/c/vdtc/requisitions/r1/history", () => HttpResponse.json({ results: [] })),
+    );
+    const { user, dialog } = await openForm();
+    await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "rehire");
+    await user.type(within(dialog).getByLabelText(/^Role title/), "Audit Associate");
+    await user.selectOptions(within(dialog).getByLabelText(/^Department/), "d1");
+    await user.type(within(dialog).getByLabelText(/^Former employee name/), " Asha Verma ");
+    await user.type(within(dialog).getByLabelText(/^Former employee ID/), "VT-0412");
+    await user.type(within(dialog).getByLabelText(/^Justification/), "Returning after a break");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(bodies).toHaveLength(1), { timeout: 8000 });
+    expect(bodies[0]).toMatchObject({
+      reason: "rehire",
+      formerEmployeeName: "Asha Verma",
+      formerEmployeeId: "VT-0412",
+      replacingWhom: "",
+    });
+  });
+
   it("sends whole rupees, an ISO date and the idempotency key", async () => {
     let body: Record<string, unknown> = {};
     let key: string | null = null;
@@ -280,6 +359,8 @@ describe("New requisition form", () => {
       openings: 3,
       reason: "new_role",
       replacingWhom: "",
+      formerEmployeeName: "",
+      formerEmployeeId: "",
       justification: "",
       budgetMin: 600000,
       budgetMax: 800000,
@@ -399,6 +480,28 @@ describe("Requisition detail", () => {
     expect(await screen.findByRole("button", { name: "Submit for approval" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(await screen.findByText(/Submitted requisition REQ-VDTC-2026-0007/)).toBeInTheDocument();
+  });
+
+  it("shows the former employee on a rehire requisition", async () => {
+    mockDetail(
+      req({
+        reason: "rehire",
+        formerEmployeeName: "Asha Verma",
+        formerEmployeeId: "VT-0412",
+      }),
+    );
+    setupDetail(["requisitions.view"]);
+    await screen.findByRole("heading", { name: "Requisition REQ-VDTC-2026-0007" });
+    expect(screen.getByText("Rehire")).toBeInTheDocument();
+    expect(screen.getByText("Asha Verma")).toBeInTheDocument();
+    expect(screen.getByText("VT-0412")).toBeInTheDocument();
+  });
+
+  it("does not show former employee fields for other reasons", async () => {
+    mockDetail(req());
+    setupDetail(["requisitions.view"]);
+    await screen.findByRole("heading", { name: "Requisition REQ-VDTC-2026-0007" });
+    expect(screen.queryByText("Former employee")).not.toBeInTheDocument();
   });
 
   it("shows the return comment to the raiser", async () => {

@@ -1,4 +1,5 @@
 import { createChoiceChip } from "@/shared/components/chips";
+import { REASON_OPTIONS } from "./schemas";
 
 export const StateChip = createChoiceChip("state", {
   draft: { label: "Draft", tone: "neutral" },
@@ -16,7 +17,6 @@ export const STATE_OPTIONS = [
   { value: "closed", label: "Closed" },
 ];
 
-export const REASON_LABEL: Record<string, string> = {
-  new_role: "New role",
-  replacement: "Replacement",
-};
+export const REASON_LABEL: Record<string, string> = Object.fromEntries(
+  REASON_OPTIONS.map((o) => [o.value, o.label]),
+);

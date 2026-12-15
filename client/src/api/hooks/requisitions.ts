@@ -8,7 +8,8 @@ import type { BulkResult } from "@/shared/components/bulk/types";
 // invalidates ["requisitions", company], which also refreshes the grid.
 
 export type RequisitionState = "draft" | "submitted" | "approved" | "returned" | "closed";
-export type RequisitionReason = "new_role" | "replacement";
+export const REASON_VALUES = ["new_role", "replacement", "rehire"] as const;
+export type RequisitionReason = (typeof REASON_VALUES)[number];
 
 export interface RequisitionActions {
   edit: boolean;
@@ -30,6 +31,9 @@ export interface Requisition {
   openings: number;
   reason: RequisitionReason;
   replacingWhom: string;
+  /** Rehire only; personal data, internal screens only (never a candidate or public view). */
+  formerEmployeeName: string;
+  formerEmployeeId: string;
   justification: string;
   budgetMin: number | null;
   budgetMax: number | null;
@@ -79,6 +83,8 @@ export interface RequisitionInput {
   openings: number;
   reason: RequisitionReason;
   replacingWhom: string;
+  formerEmployeeName: string;
+  formerEmployeeId: string;
   justification: string;
   budgetMin: number | null;
   budgetMax: number | null;
