@@ -2,7 +2,7 @@ import { ThemeProvider } from "@mui/material/styles";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { RouterProvider, createMemoryRouter, useLocation } from "react-router";
 import type { JobDetail } from "@/api/hooks/jobs";
 import type { JobBuilderSection } from "@/app/registry-types";
@@ -153,11 +153,13 @@ const publishedJob = () =>
     publishedAt: "2026-11-30T09:00:00Z",
   });
 
-function trackPatches() {
+/** Records every PATCH body; `slowMs` holds each answer back (to make requests overlap). */
+function trackPatches(slowMs = 0) {
   const patches: Array<Record<string, unknown>> = [];
   server.use(
     http.patch(`${BASE}/jobs/j1`, async ({ request }) => {
       patches.push((await request.json()) as Record<string, unknown>);
+      if (slowMs > 0) await delay(slowMs);
       return HttpResponse.json({
         ...makeJob({ state: "in_review", actions: ["clone"], editable: false }),
         sentBackToReview: true,
@@ -447,7 +449,9 @@ describe("unsaved changes on this tab", () => {
   it("sends one request, not two, when a gated save is made together with other edits", async () => {
     mockJob(publishedJob());
     mockLookups();
-    const patches = trackPatches();
+    // Slow answers keep the explicit save in flight past the 800 ms autosave delay: the autosave of
+    // the openings edit must wait for it and then find nothing left to send.
+    const patches = trackPatches(1200);
     renderBuilder(REAL);
     const user = userEvent.setup();
     await user.type(await screen.findByRole("textbox", { name: /Job title/ }), " II");
@@ -460,12 +464,12 @@ describe("unsaved changes on this tab", () => {
     );
     expect(await screen.findByText("component of form")).toBeInTheDocument();
     // leaving the tab must not send the non-gated part again with the old version stamp
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, 2500));
     // The opening count goes out exactly once (an earlier autosave or the explicit save, never both),
     // and the explicit save is the last request.
     expect(patches.filter((p) => "openings" in p)).toHaveLength(1);
     expect(patches.at(-1)).toMatchObject({ title: "Senior Auditor II" });
-  });
+  }, 40_000);
 
   it("asks on Done too, and stays or discards", async () => {
     mockJob(makeJob());

@@ -80,6 +80,7 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
     const basis = form.getValues();
     try {
       const result = await save.mutateAsync({ ...patch, expectedUpdatedAt: stamp.current });
+      stamp.current = result.updatedAt; // the next request must not wait for a re-render to know it
       const next = { ...baseline.current };
       for (const key of Object.keys(patch) as Array<keyof DetailsFormValues>) {
         (next as Record<string, unknown>)[key] = basis[key];
@@ -124,21 +125,23 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
   }, [dirty]);
 
   // Stores every pending change, gated ones included. True when it went through.
-  const persistGated = async (): Promise<boolean> => {
-    setExplicitSaving(true);
-    try {
-      await commit(fullPatch);
-      // Everything pending went out, so the debounced or on-unmount autosave must not send its part again.
-      autosave.markSaved();
-      toast.success("Saved. The post is back in review.");
-      return true;
-    } catch {
-      /* the field errors and the banner show what went wrong */
-      return false;
-    } finally {
-      setExplicitSaving(false);
-    }
-  };
+  // Autosave is held while it runs, so it can neither race this request nor re-send its part after it.
+  const persistGated = (): Promise<boolean> =>
+    autosave.runExclusive(async () => {
+      setExplicitSaving(true);
+      try {
+        // Read after any autosave already on its way has finished, so nothing sent twice.
+        const patchNow = detailsPatch(form.getValues(), baseline.current);
+        if (Object.keys(patchNow).length > 0) await commit(patchNow);
+        toast.success("Saved. The post is back in review.");
+        return true;
+      } catch {
+        /* the field errors and the banner show what went wrong */
+        return false;
+      } finally {
+        setExplicitSaving(false);
+      }
+    });
 
   const saveGated = async () => {
     const ok = await confirm({
