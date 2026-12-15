@@ -13,14 +13,13 @@ POST   applications/<id>/tags {name} · DELETE applications/<id>/tags/<tagId>   
 GET    tags                                 company tags                         read | read_panel
 GET    applications/job-options             jobs for the filters                 read | read_panel
 GET    applications/board/<jobId>           kanban columns                       read
+GET    applications/stage-counts/<jobId>    counts per stage for the job page    read | read_panel
 POST   applications/bulk/move|reject|tag    BulkResult                           move|reject|tags
 GET    applications/export                  xlsx / csv, masked per viewer        export
 GET    history/<subjectType>/<id>           history, gated by the registry       registry
 """
 
 from __future__ import annotations
-
-import uuid
 
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -227,15 +226,8 @@ class StageCountsView(CompanyAPIView):
 
     permission_classes = [*CompanyAPIView.permission_classes, CanRead]
 
-    def get(self, request, company):
+    def get(self, request, company, job_id):
         ctx = request.ctx
-        raw = request.query_params.get("job", "")
-        try:
-            job_id = uuid.UUID(raw)
-        except (ValueError, AttributeError, TypeError):
-            raise ValidationFailed(
-                "Pick a job.", field_errors={"job": ["Send the id of a job."]}
-            ) from None
         # Staff read, else a panel seat on this very job; a job outside the user's scope (another
         # company's included) is 404 before anything else is judged.
         try:

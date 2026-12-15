@@ -434,7 +434,7 @@ def stage_counts(base: QuerySet[Application]) -> dict[str, int]:
 
 
 def stage_counts_payload(ctx, job) -> dict:
-    """``GET applications/stage-counts?job=``: what the job page's tabs and funnel show.
+    """``GET applications/stage-counts/<jobId>``: what the job page's tabs and funnel show.
 
     ``stages`` are the pipeline columns in order: Applied, Screening, Shortlisted, the custom stages
     of the job's template, Interview, Documents, Offer, Hired. ``closed`` is Rejected, Withdrawn and

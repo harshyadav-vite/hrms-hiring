@@ -14,6 +14,7 @@ logged, not put in an event and not echoed back.
 from __future__ import annotations
 
 from apps.applications.selectors import Viewer, readable_applications
+from apps.jobs.models import JobPost
 from apps.jobs.scoping import job_permissions, visible_jobs
 from core.errors import ValidationFailed
 
@@ -59,6 +60,31 @@ def _application_rows(ctx, term: str) -> list[dict]:
     ]
 
 
+# Jobs people work on after publishing open the job page; the rest open the builder (U51).
+LIVE_STATES = frozenset(
+    {
+        JobPost.STATE_PUBLISHED,
+        JobPost.STATE_PAUSED,
+        JobPost.STATE_CLOSED,
+        JobPost.STATE_ARCHIVED,
+    }
+)
+
+
+def _job_route(ctx, job: JobPost) -> str:
+    """Where a job result leads. A live job opens its page for anyone with ``jobs.view`` or a seat
+    on its panel (``interviews.view`` is a panel key); the builder needs ``jobs.view`` on the job
+    and is where drafts, jobs in review and approved ones belong; anyone else goes to the
+    applicants."""
+    keys = job_permissions(ctx, job)
+    base = f"/c/{ctx.company.slug}"
+    if job.state in LIVE_STATES and ("jobs.view" in keys or "interviews.view" in keys):
+        return f"{base}/jobs/{job.pk}"
+    if "jobs.view" in keys:
+        return f"{base}/jobs/{job.pk}/build"
+    return f"{base}/applicants"
+
+
 def _job_rows(ctx, term: str) -> list[dict]:
     found = (
         visible_jobs(ctx)
@@ -68,17 +94,13 @@ def _job_rows(ctx, term: str) -> list[dict]:
     )
     rows = []
     for job in found:
-        # The builder needs jobs.view on the job; a panel-only member goes to the applicants grid.
-        builder = "jobs.view" in job_permissions(ctx, job)
         rows.append(
             {
                 "kind": "job",
                 "id": str(job.pk),
                 "title": job.title,
                 "subtitle": f"{job.department.name} · {job.get_state_display()}",
-                "to": f"/c/{ctx.company.slug}/jobs/{job.pk}/build"
-                if builder
-                else f"/c/{ctx.company.slug}/applicants",
+                "to": _job_route(ctx, job),
             }
         )
     return rows

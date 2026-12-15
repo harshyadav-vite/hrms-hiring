@@ -53,7 +53,7 @@ ROUTE_SPECS = [
     _spec("applications-export", ("GET",), "applications.export"),
     _spec("applications-job-options", ("GET",), READ),
     _spec("applications-stage-options", ("GET",), READ),
-    _spec("applications-stage-counts", ("GET",), READ),
+    _spec("applications-stage-counts", ("GET",), READ, url_kwargs=job_kwargs),
     _spec("applications-board", ("GET",), READ, url_kwargs=job_kwargs),
     _spec("applications-bulk-move", ("POST",), "applications.move"),
     _spec("applications-bulk-reject", ("POST",), "applications.reject"),

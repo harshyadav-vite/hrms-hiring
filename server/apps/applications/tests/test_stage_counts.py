@@ -1,4 +1,4 @@
-"""``GET applications/stage-counts?job=`` (U51): the numbers behind the job page's tabs.
+"""``GET applications/stage-counts/<jobId>`` (U51): the numbers behind the job page's tabs.
 
 API1 BOLA: every call is job-scoped on the server and counted through ``readable_applications``,
 so a job of another company or outside the caller's scope is 404, and a panel member's counts never
@@ -25,8 +25,12 @@ from core.testing.asserts import (
 pytestmark = pytest.mark.django_db
 
 
-def counts(client, job_id, **extra):
-    resp = client.get(f"{BASE}/applications/stage-counts", {"job": str(job_id), **extra})
+def stage_counts_url(job_id) -> str:
+    return f"{BASE}/applications/stage-counts/{job_id}"
+
+
+def counts(client, job_id):
+    resp = client.get(stage_counts_url(job_id))
     assert resp.status_code == 200, resp.content[:300]
     return resp.json()
 
@@ -190,7 +194,7 @@ def test_hiring_manager_counts_own_department_and_named_jobs_only(w, api):
     assert counts(client, w.j1.pk)["total"] == 1  # department 1
     assert counts(client, w.jn.pk)["total"] == 1  # named hiring manager
     assert_problem(
-        client.get(f"{BASE}/applications/stage-counts", {"job": str(w.j2.pk)}), 404, "NOT_FOUND"
+        client.get(stage_counts_url(w.j2.pk)), 404, "NOT_FOUND"
     )
 
 
@@ -210,7 +214,7 @@ def test_panel_only_member_gets_nothing_for_a_job_without_a_seat(w, api):
     client = api(w.panel_user)
     for job in (w.j1, w.j2, w.jn):
         assert_problem(
-            client.get(f"{BASE}/applications/stage-counts", {"job": str(job.pk)}), 404, "NOT_FOUND"
+            client.get(stage_counts_url(job.pk)), 404, "NOT_FOUND"
         )
 
 
@@ -231,47 +235,126 @@ def test_hr_admin_on_a_panel_still_counts_every_application(w, api):
 
 
 def test_a_user_with_no_key_and_no_seat_is_refused(w, api):
-    resp = api(w.nobody).get(f"{BASE}/applications/stage-counts", {"job": str(w.j1.pk)})
+    resp = api(w.nobody).get(stage_counts_url(w.j1.pk))
     assert_problem(resp, 403, "FORBIDDEN")
 
 
 def test_another_companys_job_is_404_and_leaks_nothing(w, api, foreign):
     client = api(w.hr)
-    resp = client.get(f"{BASE}/applications/stage-counts", {"job": str(foreign.job_post_id)})
+    resp = client.get(stage_counts_url(foreign.job_post_id))
     assert_problem(resp, 404, "NOT_FOUND")
     assert foreign.job_post.title not in resp.content.decode()
 
 
 def test_a_user_of_another_company_is_refused(w, api, outsider):
     assert_other_company_denied(
-        api(outsider), "get", f"{BASE}/applications/stage-counts?job={w.j1.pk}"
+        api(outsider), "get", stage_counts_url(w.j1.pk)
     )
 
 
 def test_permission_matrix(w, api, outsider):
     assert_permission_matrix(
-        f"{BASE}/applications/stage-counts?job={w.j1.pk}",
+        stage_counts_url(w.j1.pk),
         "get",
         allowed=[w.hr, w.rec, w.hm, w.panel_user],
         denied=[w.nobody, outsider],
     )
 
 
-@pytest.mark.parametrize("value", ["", "not-a-uuid", "1", "' OR 1=1 --"])
-def test_a_missing_or_malformed_job_is_400(w, api, value):
-    resp = api(w.hr).get(f"{BASE}/applications/stage-counts", {"job": value})
-    assert resp.status_code == 400
-    assert resp.json()["fieldErrors"]["job"]
+@pytest.mark.parametrize("value", ["not-a-uuid", "1", "00000000-0000-0000-0000-000000000000"])
+def test_a_malformed_or_unknown_job_id_is_404(w, api, value):
+    resp = api(w.hr).get(f"{BASE}/applications/stage-counts/{value}")
+    assert resp.status_code == 404
 
 
-def test_job_param_is_required(w, api):
-    assert api(w.hr).get(f"{BASE}/applications/stage-counts").status_code == 400
+def test_the_job_id_is_required(w, api):
+    assert api(w.hr).get(f"{BASE}/applications/stage-counts").status_code == 404
 
 
 def test_post_is_not_allowed(w, api):
-    resp = api(w.hr).post(f"{BASE}/applications/stage-counts", {}, format="json")
+    resp = api(w.hr).post(stage_counts_url(w.j1.pk), {}, format="json")
     assert resp.status_code == 405
 
 
 def test_anonymous_is_401(anon_api, w):
-    assert anon_api.get(f"{BASE}/applications/stage-counts?job={w.j1.pk}").status_code == 401
+    assert anon_api.get(stage_counts_url(w.j1.pk)).status_code == 401
+
+
+# --- the ``open`` filter of the list -----------------------------------------------------------
+
+
+def listed(client, **params):
+    resp = client.get(f"{BASE}/applications", params)
+    assert resp.status_code == 200, resp.content[:300]
+    return {row["id"] for row in resp.json()["results"]}
+
+
+def test_open_true_lists_only_open_applications(w, api):
+    fill(w.j1)
+    client = api(w.hr)
+    open_ids = listed(client, job=str(w.j1.pk), open="true")
+    assert len(open_ids) == counts(client, w.j1.pk)["open"] == 8  # a1 + 7 open stages
+    from apps.applications.models import Application
+
+    assert (
+        set(
+            map(
+                str,
+                Application.objects.filter(job_post=w.j1, is_open=True).values_list(
+                    "pk", flat=True
+                ),
+            )
+        )
+        == open_ids
+    )
+
+
+def test_open_false_lists_hired_and_the_closed_stages(w, api):
+    fill(w.j1)
+    client = api(w.hr)
+    closed_ids = listed(client, job=str(w.j1.pk), open="false")
+    body = counts(client, w.j1.pk)
+    assert len(closed_ids) == body["total"] - body["open"] == 4
+    assert listed(client, job=str(w.j1.pk), open="true").isdisjoint(closed_ids)
+
+
+def test_open_filter_composes_with_stage_and_job(w, api):
+    fill(w.j1)
+    fill(w.j2)
+    client = api(w.hr)
+    assert (
+        len(listed(client, job=str(w.j1.pk), stage="applied,screening", open="true")) == 4
+    )  # a1 + 2 + 1
+    assert listed(client, job=str(w.j1.pk), stage="rejected", open="true") == set()
+    assert len(listed(client, job=str(w.j1.pk), stage="rejected", open="false")) == 1
+
+
+def test_open_filter_is_scoped_for_a_panel_member(w, api):
+    ids_open = listed(api(w.panel_user), open="true")
+    assert ids_open == {str(w.ap_live.pk)}
+    assert listed(api(w.panel_user), open="false") == set()
+
+
+def test_open_filter_rejects_other_values(w, api):
+    resp = api(w.hr).get(f"{BASE}/applications", {"open": "maybe"})
+    assert resp.status_code == 400
+    assert resp.json()["fieldErrors"]["open"]
+
+
+def test_a_forged_open_filter_never_widens_scope(w, api, foreign):
+    ids_open = listed(api(w.hr), open="true")
+    assert str(foreign.pk) not in ids_open
+    assert str(foreign.pk) not in listed(api(w.hr), open="false")
+
+
+def test_export_honours_the_open_filter(w, api):
+    fill(w.j1)
+    client = api(w.hr)
+    for flag, rows in (("true", 8), ("false", 4)):
+        resp = client.get(
+            f"{BASE}/applications/export",
+            {"job": str(w.j1.pk), "open": flag, "format": "csv"},
+        )
+        assert resp.status_code == 200
+        lines = [line for line in resp.content.decode("utf-8-sig").splitlines() if line.strip()]
+        assert len(lines) == rows + 1, flag  # header + rows
