@@ -374,3 +374,10 @@ def test_former_employee_columns_on_a_non_rehire_row_are_flagged_as_ignored(api,
         f"{IMPORT}/validate", {"filename": "r2.xlsx", "rows": [import_row()]}, format="json"
     )
     assert "warnings" not in clean.json()["rows"][0]
+
+
+def test_the_schema_marks_the_id_column_as_text_only(api, hm):
+    schema = api(hm).get(f"{IMPORT}/schema").json()
+    by_key = {c["key"]: c for c in schema["columns"]}
+    assert by_key["formerEmployeeId"]["asText"] is True
+    assert "asText" not in by_key["formerEmployeeName"]

@@ -137,6 +137,8 @@ def schema_payload(spec: ImportSpec, ctx) -> dict:
             "help": col.help,
             "example": col.example,
         }
+        if getattr(col, "as_text", False):
+            item["as_text"] = True
         if col.type == "enum":
             item["choices"] = [label for _, label in column_choices(col, ctx)]
         elif col.type == "relation":

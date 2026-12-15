@@ -181,6 +181,16 @@ def test_rehire_fields_reject_bad_values(hm_ctx, department, field, value):
     assert field in caught.value.field_errors
 
 
+def test_a_long_name_with_a_bad_character_keeps_the_length_message(hm_ctx, department):
+    bad = "<" + "N" * 250
+    with pytest.raises(ValidationFailed) as caught:
+        services.create_requisition(
+            hm_ctx,
+            data(department, reason="rehire", **{**REHIRE, "former_employee_name": bad}),
+        )
+    assert caught.value.field_errors["former_employee_name"] == ["Use 200 characters or fewer."]
+
+
 def test_former_employee_fields_are_dropped_for_other_reasons(hm_ctx, department):
     req = services.create_requisition(hm_ctx, data(department, **REHIRE))
     assert (req.former_employee_name, req.former_employee_id) == ("", "")

@@ -28,6 +28,7 @@ import {
   checksumOf,
   errorReport,
   mappingIsComplete,
+  numberInTextColumnErrors,
   MAX_FILE_BYTES,
   missingRequired,
   unmappedHeaders,
@@ -166,7 +167,11 @@ export function ImportDialog({
     if (!schema || !f) return;
     setStep("checking");
     setProblem("");
-    const client = validateRows(schema, applyMapping(columns, m, p.rows));
+    const client = validateRows(
+      schema,
+      applyMapping(columns, m, p.rows),
+      numberInTextColumnErrors(columns, m, p.rows),
+    );
     try {
       const res = await validate.mutateAsync({
         filename: f.name,
