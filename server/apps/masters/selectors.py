@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 
 from apps.masters.kinds import Kind
 from apps.masters.models import Department, EmploymentType, Location, RejectionReason
@@ -15,16 +15,27 @@ def filter_spec_for(kind: Kind) -> FilterSpec:
     sort = {kind.label_field: kind.label_field, "createdAt": "created_at", "status": "status"}
     if kind.has_code:
         sort["code"] = "code"
+    fields = {"status": EnumFilter("status", choices=STATUSES)}
+    search = list(kind.search_paths)
+    for extra in kind.extra_fields:
+        sort[extra.name] = extra.name
+        if extra.type == "choice":  # e.g. ?category=offer_decline,offer_withdraw
+            fields[extra.name] = EnumFilter(extra.name, choices=extra.choice_values)
+        elif extra.type == "text":
+            search.append(extra.name)
     return FilterSpec(
-        fields={"status": EnumFilter("status", choices=STATUSES)},
-        search=kind.search_paths,
+        fields=fields,
+        search=search,
         sort=sort,
-        default_sort=kind.label_field,
+        default_sort=",".join(kind.default_ordering),
     )
 
 
 def scoped(kind: Kind, company) -> QuerySet:
-    return kind.model.objects.filter(company=company)
+    qs = kind.model.objects.filter(company=company)
+    if kind.children is not None:
+        qs = qs.annotate(item_count=Count("items"))
+    return qs
 
 
 def get_row(kind: Kind, company, row_id):
@@ -48,6 +59,13 @@ def to_payload(kind: Kind, obj) -> dict:
     }
     if kind.has_code:
         payload["code"] = obj.code
+    for extra in kind.extra_fields:
+        payload[extra.name] = getattr(obj, extra.name)
+    if kind.children is not None:
+        count = getattr(obj, "item_count", None)
+        if count is None:
+            count = kind.children.model.objects.filter(**{kind.children.fk: obj}).count()
+        payload["item_count"] = count
     return payload
 
 
@@ -68,3 +86,56 @@ def active_employment_types(company) -> QuerySet:
 
 def active_rejection_reasons(company) -> QuerySet:
     return RejectionReason.objects.filter(company=company, status="active").order_by("label")
+
+
+# --- skills used on jobs that are not in the list yet -----------------------------------------
+
+UNLISTED_SKILLS_MAX = 500
+
+
+def unlisted_skills(company) -> dict:
+    """Skill texts on this company's jobs (any state except archived) with no *active* skill of
+    that name (ignoring case and extra spaces). A skill that exists but is switched off counts
+    as unlisted. Newest-used first among equals; at most ``UNLISTED_SKILLS_MAX`` names.
+    """
+    from apps.jobs.models import JobPost
+    from apps.masters.models import Skill
+
+    listed = {
+        n.lower()
+        for n in Skill.objects.filter(company=company, status="active").values_list(
+            "name", flat=True
+        )
+    }
+    found: dict[str, dict] = {}
+    rows = (
+        JobPost.objects.filter(company=company)
+        .exclude(state=JobPost.STATE_ARCHIVED)
+        .values_list("skills", "updated_at")
+    )
+    for skills, updated_at in rows.iterator(chunk_size=500):
+        if not isinstance(skills, list):
+            continue
+        used_here: set[str] = set()
+        for raw in skills:
+            if not isinstance(raw, str):
+                continue
+            name = " ".join(raw.split())
+            key = name.lower()
+            if not name or key in listed or key in used_here:
+                continue
+            used_here.add(key)
+            entry = found.setdefault(key, {"name": name, "jobs": 0, "last_used_at": updated_at})
+            entry["jobs"] += 1
+            if updated_at > entry["last_used_at"]:  # show the spelling used most recently
+                entry["last_used_at"], entry["name"] = updated_at, name
+    ordered = sorted(found.values(), key=lambda e: (-e["jobs"], e["name"].lower()))
+    results = [
+        {"name": e["name"], "jobs": e["jobs"], "last_used_at": e["last_used_at"]}
+        for e in ordered[:UNLISTED_SKILLS_MAX]
+    ]
+    return {
+        "count": len(ordered),
+        "truncated": len(ordered) > UNLISTED_SKILLS_MAX,
+        "results": results,
+    }

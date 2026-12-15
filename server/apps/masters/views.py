@@ -9,6 +9,14 @@ POST  masters/<kind>/<id>/activate                                              
 POST  masters/<kind>/bulk/deactivate   {ids|filter, reason} -> BulkResult           masters.manage
 POST  masters/<kind>/bulk/activate     {ids|filter} -> BulkResult                   masters.manage
 GET   masters/<kind>/export            xlsx or csv of the filtered list             masters.view
+GET   masters/skills/unlisted          skills on jobs that are not in the list      masters.view
+POST  masters/skills/bulk-create       {names} add several skills                   masters.manage
+GET   masters/answer-lists/<id>/items  the ordered items                            masters.view
+PUT   masters/answer-lists/<id>/items  {items, expectedUpdatedAt?} replace them     masters.manage
+
+Kinds: departments, locations, employment-types, rejection-reasons, skills, qualifications,
+answer-lists, reasons (filter ?category=), signatories. Extra fields per kind come from
+``kinds.ExtraField``; the input serializer for each kind is generated from it.
 """
 
 from __future__ import annotations
@@ -36,14 +44,62 @@ class _Text(serializers.CharField):
         super().__init__(allow_blank=True, trim_whitespace=False, max_length=2000, **kwargs)
 
 
-class MasterInputSerializer(serializers.Serializer):
-    name = _Text(required=False)
-    label = _Text(required=False)
-    code = _Text(required=False)
+class _Scalar(serializers.Field):
+    """A string or a whole number as sent; the service checks it and gives the friendly error."""
+
+    def to_internal_value(self, data):
+        if data is None or isinstance(data, bool) or not isinstance(data, (str, int)):
+            if data is None:
+                return None
+            raise serializers.ValidationError("Enter text or a number.")
+        if isinstance(data, str) and len(data) > 2000:
+            raise serializers.ValidationError("That is too long.")
+        return data
+
+    def to_representation(self, value):  # pragma: no cover - input only
+        return value
 
 
-class UpdateInputSerializer(MasterInputSerializer):
+_INPUT_SERIALIZERS: dict[str, type[serializers.Serializer]] = {}
+
+
+def input_serializer(kind: Kind) -> type[serializers.Serializer]:
+    """Explicit fields only (no mass assignment): the label, the code and the kind's extras."""
+    cached = _INPUT_SERIALIZERS.get(kind.slug)
+    if cached is None:
+        fields: dict[str, serializers.Field] = {kind.label_field: _Text(required=False)}
+        if kind.has_code:
+            fields["code"] = _Text(required=False)
+        for extra in kind.extra_fields:
+            fields[extra.name] = (
+                _Scalar(required=False, allow_null=True)
+                if extra.type == "int"
+                else _Text(required=False)
+            )
+        cached = type(
+            f"{kind.entity.title().replace('_', '')}Input", (serializers.Serializer,), fields
+        )
+        _INPUT_SERIALIZERS[kind.slug] = cached
+    return cached
+
+
+class _UpdateMixin(serializers.Serializer):
     expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+_UPDATE_SERIALIZERS: dict[str, type[serializers.Serializer]] = {}
+
+
+def update_serializer(kind: Kind) -> type[serializers.Serializer]:
+    cached = _UPDATE_SERIALIZERS.get(kind.slug)
+    if cached is None:
+        cached = type(
+            f"{kind.entity.title().replace('_', '')}Update",
+            (input_serializer(kind), _UpdateMixin),
+            {},
+        )
+        _UPDATE_SERIALIZERS[kind.slug] = cached
+    return cached
 
 
 class ReasonInputSerializer(serializers.Serializer):
@@ -81,7 +137,7 @@ class MasterListCreateView(KindView):
 
     def post(self, request, company):
         kind = self.kind
-        data = MasterInputSerializer(data=request.data)
+        data = input_serializer(kind)(data=request.data)
         data.is_valid(raise_exception=True)
         obj = services.create(request.ctx, kind, data.validated_data, request=request)
         return Response(selectors.to_payload(kind, obj), status=201)
@@ -96,7 +152,7 @@ class MasterDetailView(KindView):
 
     def patch(self, request, company, id):
         kind = self.kind
-        data = UpdateInputSerializer(data=request.data)
+        data = update_serializer(kind)(data=request.data)
         data.is_valid(raise_exception=True)
         values = dict(data.validated_data)
         expected = values.pop("expected_updated_at", None)
@@ -188,7 +244,7 @@ class _MasterExport(ListExportView):
 
     def row(self, obj, ctx) -> dict:
         kind = get_kind(self.kind_slug)
-        return {
+        row = {
             "name": getattr(obj, kind.label_field),
             "code": getattr(obj, "code", ""),
             "status": obj.status.title(),
@@ -196,12 +252,23 @@ class _MasterExport(ListExportView):
             "deactivationReason": obj.deactivation_reason,
             "createdAt": obj.created_at,
         }
+        for extra in kind.extra_fields:
+            row[extra.name] = extra.display(getattr(obj, extra.name))
+        if kind.children is not None:
+            row["itemCount"] = getattr(obj, "item_count", 0)
+        return row
 
 
-def _columns(label: str, with_code: bool) -> list[ExportColumn]:
-    cols = [ExportColumn("name", label)]
-    if with_code:
+def _columns(kind: Kind) -> list[ExportColumn]:
+    cols = [ExportColumn("name", kind.label_title)]
+    if kind.has_code:
         cols.append(ExportColumn("code", "Code"))
+    for extra in kind.extra_fields:
+        cols.append(
+            ExportColumn(extra.name, extra.title, "number" if extra.type == "int" else "text")
+        )
+    if kind.children is not None:
+        cols.append(ExportColumn("itemCount", "Items", "number"))
     cols += [
         ExportColumn("status", "Status"),
         ExportColumn("deactivatedAt", "Deactivated at", "datetime"),
@@ -211,33 +278,91 @@ def _columns(label: str, with_code: bool) -> list[ExportColumn]:
     return cols
 
 
-class DepartmentsExport(_MasterExport):
-    kind_slug, screen = "departments", "Departments"
-    columns = _columns("Name", True)
-    filter_spec = selectors.filter_spec_for(KINDS["departments"])
+def _export_class(kind: Kind) -> type[_MasterExport]:
+    """``DepartmentsExport``, ``SkillsExport``, ... set on this module so a worker can import it."""
+    name = kind.slug.title().replace("-", "") + "Export"
+    cls = type(
+        name,
+        (_MasterExport,),
+        {
+            "__module__": __name__,
+            "kind_slug": kind.slug,
+            "screen": kind.plural_title,
+            "columns": _columns(kind),
+            "filter_spec": selectors.filter_spec_for(kind),
+        },
+    )
+    globals()[name] = cls
+    return cls
 
 
-class LocationsExport(_MasterExport):
-    kind_slug, screen = "locations", "Locations"
-    columns = _columns("Name", True)
-    filter_spec = selectors.filter_spec_for(KINDS["locations"])
+EXPORT_VIEWS = {slug: _export_class(kind) for slug, kind in KINDS.items()}
 
 
-class EmploymentTypesExport(_MasterExport):
-    kind_slug, screen = "employment-types", "Employment types"
-    columns = _columns("Name", False)
-    filter_spec = selectors.filter_spec_for(KINDS["employment-types"])
+# --- V1.6 extras: answer-list items, skills not yet in the list, add several skills ----------
 
 
-class RejectionReasonsExport(_MasterExport):
-    kind_slug, screen = "rejection-reasons", "Rejection reasons"
-    columns = _columns("Reason", False)
-    filter_spec = selectors.filter_spec_for(KINDS["rejection-reasons"])
+class _ItemInput(serializers.Serializer):
+    items = serializers.ListField(
+        child=serializers.DictField(
+            child=serializers.CharField(allow_blank=True, allow_null=True, max_length=2000),
+            allow_empty=True,
+        ),
+        allow_empty=True,
+        max_length=500,  # the service gives the friendly "at most 100" message
+    )
+    expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
-EXPORT_VIEWS = {
-    "departments": DepartmentsExport,
-    "locations": LocationsExport,
-    "employment-types": EmploymentTypesExport,
-    "rejection-reasons": RejectionReasonsExport,
-}
+def _items_payload(obj, items) -> dict:
+    return {
+        "id": str(obj.pk),
+        "updated_at": obj.updated_at,
+        "items": [{"id": str(i.pk), "label": i.label, "position": i.position} for i in items],
+    }
+
+
+class MasterItemsView(KindView):
+    def get(self, request, company, id):
+        obj, items = services.get_items(self.kind, request.ctx.company, id)
+        return Response(_items_payload(obj, items))
+
+    def put(self, request, company, id):
+        data = _ItemInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        obj, items = services.replace_items(
+            request.ctx,
+            self.kind,
+            id,
+            data.validated_data["items"],
+            expected_updated_at=data.validated_data.get("expected_updated_at"),
+            request=request,
+        )
+        return Response(_items_payload(obj, items))
+
+
+class SkillsUnlistedView(KindView):
+    kind_slug = "skills"
+
+    def get(self, request, company):
+        return Response(selectors.unlisted_skills(request.ctx.company))
+
+
+class _BulkNames(serializers.Serializer):
+    names = serializers.ListField(
+        child=serializers.CharField(allow_blank=True, trim_whitespace=False, max_length=500),
+        allow_empty=True,
+        max_length=500,
+    )
+
+
+class SkillsBulkCreateView(KindView):
+    kind_slug = "skills"
+
+    def post(self, request, company):
+        data = _BulkNames(data=request.data)
+        data.is_valid(raise_exception=True)
+        result = services.bulk_add_skills(
+            request.ctx, data.validated_data["names"], request=request
+        )
+        return Response(result)

@@ -18,18 +18,15 @@ from core.testing.asserts import (
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/v1/c/vdtc/masters"
-LABEL = {
-    "departments": "name",
-    "locations": "name",
-    "employment-types": "name",
-    "rejection-reasons": "label",
-}
+LABEL = {slug: kind.label_field for slug, kind in KINDS.items()}
+REQUIRED_EXTRAS = {"reasons": {"category": "offer_decline"}, "signatories": {"title": "Director"}}
 
 
 def body(kind, n=1):
     data = {LABEL[kind]: f"Thing {n}"}
     if KINDS[kind].has_code:
         data["code"] = f"T{n:02d}"
+    data.update(REQUIRED_EXTRAS.get(kind, {}))
     return data
 
 
