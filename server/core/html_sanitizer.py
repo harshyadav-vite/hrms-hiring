@@ -348,6 +348,10 @@ def _clean(text: str, policy: Policy, placeholders: bool) -> str:
     tree building is not always idempotent: ``<h3>a<h3>b`` nests, then the next pass splits).
     ``MarkupTooComplex`` if it has not settled after ``MAX_PASSES``."""
     current = _clean_once(text, policy, placeholders)
+    if "<" not in current:
+        # No elements left: plain escaped text is already a fixed point, and re-cleaning a long
+        # run of ``&amp;`` would only cost time (a 200k run of ``&`` is 1M characters out).
+        return current
     for _ in range(MAX_PASSES - 1):
         following = _clean_once(current, policy, placeholders)
         if following == current:
