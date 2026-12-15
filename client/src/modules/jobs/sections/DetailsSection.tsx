@@ -21,6 +21,7 @@ import {
   focusFirstInvalid,
 } from "@/shared/components/fields";
 import { useConfirm } from "@/shared/components/confirm";
+import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { formatDateLong } from "@/shared/utils/format";
 import { useBuilder, useReportStatus, type PreviewDraft } from "../builder/BuilderContext";
 import { useAutosave } from "../builder/useAutosave";
@@ -32,7 +33,7 @@ import {
   RE_REVIEW_KEYS,
   detailsPatch,
   detailsSchema,
-  reReviewKeysIn,
+  gatedChanges,
   toDetailsForm,
   type DetailsFormValues,
 } from "../schemas";
@@ -43,11 +44,12 @@ export interface SectionProps {
   job: JobDetail;
   readOnly: boolean;
   onDirtyChange(dirty: boolean): void;
+  onBlockingChange?(reason: string | null): void;
 }
 
 /** Tab 1. Drafts autosave; on an approved, published or paused post the changes that need a new
  * review (title, description, salary) wait for an explicit "Save and send back to review". */
-export default function DetailsSection({ company, jobId, job, readOnly, onDirtyChange }: SectionProps) {
+export default function DetailsSection({ company, jobId, job, readOnly, onDirtyChange, onBlockingChange }: SectionProps) {
   const confirm = useConfirm();
   const builder = useBuilder();
   const isDraft = job.state === "draft";
@@ -64,7 +66,7 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
 
   const values = form.watch();
   const fullPatch = useMemo(() => detailsPatch(values, baseline.current), [values]);
-  const gatedLabels = isDraft ? [] : reReviewKeysIn(fullPatch);
+  const gatedLabels = isDraft ? [] : gatedChanges(values, baseline.current);
   const safePatch = useMemo(() => {
     if (isDraft) return fullPatch;
     const copy: JobDetailsChange = { ...fullPatch };
@@ -121,6 +123,21 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
+  // Stores every pending change, gated ones included. True when it went through.
+  const persistGated = async (): Promise<boolean> => {
+    setExplicitSaving(true);
+    try {
+      await commit(fullPatch);
+      toast.success("Saved. The post is back in review.");
+      return true;
+    } catch {
+      /* the field errors and the banner show what went wrong */
+      return false;
+    } finally {
+      setExplicitSaving(false);
+    }
+  };
+
   const saveGated = async () => {
     const ok = await confirm({
       title: `Save changes to "${job.title}"?`,
@@ -129,16 +146,30 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
       tone: "danger",
     });
     if (!ok) return;
-    setExplicitSaving(true);
-    try {
-      await commit(fullPatch);
-      toast.success("Saved. The post is back in review.");
-    } catch {
-      /* the field errors and the banner show what went wrong */
-    } finally {
-      setExplicitSaving(false);
-    }
+    await persistGated();
   };
+
+  // Leaving the tab would lose the gated edits: tell the builder, and let its prompt save them (the
+  // prompt itself explains the review step, so this path does not ask a second time).
+  useReportBlocking(
+    onBlockingChange,
+    gatedLabels.length > 0 && !readOnly
+      ? `Changes to the ${gatedLabels.join(", ")} need a new review and are not saved yet.`
+      : null,
+  );
+  const leaveSave = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
+  leaveSave.current = async () => {
+    if (!(await form.trigger())) {
+      focusFirstInvalid(form.formState.errors, form.setFocus);
+      return false;
+    }
+    return persistGated();
+  };
+  const { registerBlockingSave } = builder;
+  useEffect(() => {
+    registerBlockingSave("details", () => leaveSave.current());
+    return () => registerBlockingSave("details", null);
+  }, [registerBlockingSave]);
 
   // --- options ---
   const canPick = !readOnly;
