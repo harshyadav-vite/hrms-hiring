@@ -7,7 +7,7 @@ import { axeViolations } from "@/test/axe";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { problem } from "@/test/handlers";
 import { server } from "@/test/msw";
-import { renderWithProviders } from "@/test/render";
+import { renderWithDataRouter, renderWithProviders } from "@/test/render";
 import { JobBuilder } from "./builder/JobBuilder";
 import { jobBuilderSections } from "./jobBuilderSections";
 import JobsPage from "./pages/JobsPage";
@@ -89,7 +89,7 @@ function renderBuilder(
   route = "/c/vdtc/jobs/j1/build",
 ) {
   const me = makeMe({ companies: [makeCompany({ permissions })] });
-  return renderWithProviders(<JobBuilder company="vdtc" jobId="j1" sections={sections} />, {
+  return renderWithDataRouter(<JobBuilder company="vdtc" jobId="j1" sections={sections} />, {
     me,
     route,
     path: "/c/:company/jobs/:id/build",
@@ -107,6 +107,15 @@ const fake = (
 });
 
 beforeEach(() => window.localStorage.clear());
+
+/**
+ * Unmount (which sends any pending autosave) and let those requests finish inside this test, so a
+ * leftover flush can never land in the next test's request list.
+ */
+async function settle(view: { unmount(): void }) {
+  view.unmount();
+  await new Promise((r) => setTimeout(r, 100));
+}
 
 describe("job builder shell", () => {
   it("shows the six tabs in order and fills the active tab from the registry", async () => {
@@ -427,12 +436,15 @@ describe("real sections", () => {
         );
       }),
     );
-    renderBuilder(jobBuilderSections);
+    const view = renderBuilder(jobBuilderSections);
     const user = userEvent.setup();
     const title = await screen.findByRole("textbox", { name: /Job title/ });
     await user.clear(title);
     await user.type(title, "Audit Manager");
-    await waitFor(() => expect(patches.length).toBeGreaterThan(0), { timeout: 8000 });
+    // On a slow machine a pause in typing can send a partial title first: wait for the final one.
+    await waitFor(() => expect(patches.at(-1)).toMatchObject({ title: "Audit Manager" }), {
+      timeout: 8000,
+    });
     expect(patches.at(-1)).toMatchObject({
       title: "Audit Manager",
       expectedUpdatedAt: "2026-11-30T09:00:00Z",
@@ -441,6 +453,7 @@ describe("real sections", () => {
     const aside = screen.getByRole("complementary", { name: "Candidate preview" });
     expect(within(aside).getByText("Audit Manager")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/Saved/));
+    await settle(view);
   });
 
   it("does not autosave a title change on a published post: it waits for an explicit, confirmed save", async () => {
@@ -462,7 +475,7 @@ describe("real sections", () => {
         });
       }),
     );
-    renderBuilder(jobBuilderSections);
+    const view = renderBuilder(jobBuilderSections);
     const user = userEvent.setup();
     const title = await screen.findByRole("textbox", { name: /Job title/ });
     await user.type(title, " II");
@@ -479,6 +492,8 @@ describe("real sections", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save and send back to review" }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toMatchObject({ title: "Senior Auditor II" });
+    await settle(view);
+    expect(patches).toHaveLength(1);
   });
 
   it("autosaves the panel only once it has two people", async () => {
@@ -491,7 +506,7 @@ describe("real sections", () => {
         return HttpResponse.json(makeJob());
       }),
     );
-    renderBuilder(jobBuilderSections, PERMS, "/c/vdtc/jobs/j1/build?tab=panel");
+    const view = renderBuilder(jobBuilderSections, PERMS, "/c/vdtc/jobs/j1/build?tab=panel");
     const user = userEvent.setup();
     const scale = await screen.findByRole("textbox", { name: /Score scale/ });
     await user.clear(scale);
@@ -502,6 +517,7 @@ describe("real sections", () => {
       panelIds: ["u1", "u2"],
       rounds: [{ no: 1, name: "Interview" }],
     });
+    await settle(view);
   });
 
   it("shows server field errors from a failed settings save", async () => {

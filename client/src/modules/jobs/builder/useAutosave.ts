@@ -19,6 +19,12 @@ export interface Autosave {
   error: ApiError | null;
   /** Save now; resolves true when it worked (or there was nothing to save). */
   flush(): Promise<boolean>;
+  /**
+   * The caller saved what is pending by other means (an explicit save of everything): do not send this
+   * patch again, not even on unmount before the next render has recomputed it. A different patch
+   * (later edits) is sent as usual.
+   */
+  markSaved(): void;
   clearError(): void;
 }
 
@@ -34,13 +40,14 @@ export function useAutosave<P extends object>(options: AutosaveOptions<P>): Auto
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const inflight = useRef(false);
+  const settled = useRef<string | null>(null);
   const latest = useRef({ patch, enabled, valid, dirty, send: options.send });
   latest.current = { patch, enabled, valid, dirty, send: options.send };
 
   const run = useCallback(async (): Promise<boolean> => {
     if (inflight.current) return false;
     const current = latest.current;
-    if (!current.dirty) return true;
+    if (!current.dirty || JSON.stringify(current.patch) === settled.current) return true;
     inflight.current = true;
     setSaving(true);
     setError(null);
@@ -70,10 +77,22 @@ export function useAutosave<P extends object>(options: AutosaveOptions<P>): Auto
   useEffect(
     () => () => {
       const c = latest.current;
-      if (c.enabled && c.valid && c.dirty && !inflight.current) void c.send(c.patch).catch(() => undefined);
+      if (
+        c.enabled &&
+        c.valid &&
+        c.dirty &&
+        !inflight.current &&
+        JSON.stringify(c.patch) !== settled.current
+      ) {
+        void c.send(c.patch).catch(() => undefined);
+      }
     },
     [],
   );
 
-  return { dirty, saving, error, flush: run, clearError: () => setError(null) };
+  const markSaved = useCallback(() => {
+    settled.current = JSON.stringify(latest.current.patch);
+  }, []);
+
+  return { dirty, saving, error, flush: run, markSaved, clearError: () => setError(null) };
 }

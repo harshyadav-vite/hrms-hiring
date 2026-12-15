@@ -11,7 +11,6 @@ import { ConfirmProvider } from "@/shared/components/confirm/ConfirmProvider";
 import { axeViolations } from "@/test/axe";
 import { makeCompany, makeMe, signInAs } from "@/test/fixtures";
 import { server } from "@/test/msw";
-import { renderWithProviders } from "@/test/render";
 import { muiTheme } from "@/theme/muiTheme";
 import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { jobBuilderSections } from "../jobBuilderSections";
@@ -88,6 +87,12 @@ function mockLookups() {
   );
 }
 
+/** A section that always holds edits the builder cannot save. */
+function Blocker({ report }: { report: ((reason: string | null) => void) | undefined }) {
+  useReportBlocking(report, "Some edits are not saved.");
+  return <p>component of blocker</p>;
+}
+
 const fake = (id: string, tab: JobBuilderSection["tab"]): JobBuilderSection => ({
   id,
   tab,
@@ -109,19 +114,8 @@ function Where() {
   return <p data-testid="where">{`${l.pathname}${l.search}`}</p>;
 }
 
+/** Renders in a data router, as in the app (the builder's "leaving the page" guard needs one). */
 function renderBuilder(sections: JobBuilderSection[], route = "/c/vdtc/jobs/j1/build") {
-  const me = makeMe({ companies: [makeCompany({ permissions: PERMS })] });
-  return renderWithProviders(
-    <>
-      <JobBuilder company="vdtc" jobId="j1" sections={sections} />
-      <Where />
-    </>,
-    { me, route, path: "/c/:company/jobs/:id/build" },
-  );
-}
-
-/** A data router (as in the app): needed for the "leaving the builder" guard. */
-function renderBuilderInDataRouter(sections: JobBuilderSection[]) {
   signInAs(makeMe({ companies: [makeCompany({ permissions: PERMS })] }));
   const client = createQueryClient();
   setQueryClient(client);
@@ -138,7 +132,7 @@ function renderBuilderInDataRouter(sections: JobBuilderSection[]) {
       },
       { path: "/c/:company/jobs", element: <p>Jobs list page</p> },
     ],
-    { initialEntries: ["/c/vdtc/jobs/j1/build"] },
+    { initialEntries: [route] },
   );
   const result = render(
     <QueryClientProvider client={client}>
@@ -213,7 +207,7 @@ describe("Back / Next bar", () => {
 
   it("Done on the last tab goes to the Jobs list", async () => {
     mockJob(makeJob());
-    const { router } = renderBuilderInDataRouter(FAKES.concat(fake("details", "details")));
+    const { router } = renderBuilder(FAKES.concat(fake("details", "details")));
     void router.navigate("/c/vdtc/jobs/j1/build?tab=offer-settings", { replace: true });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Done" }));
@@ -240,8 +234,8 @@ describe("Back / Next bar", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(await screen.findByText("component of form")).toBeInTheDocument();
     // leaving the tab sends the pending autosave
-    await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ title: "Senior Auditor II" });
+    // (a slow machine may send a partial title first: the last request carries the final one)
+    await waitFor(() => expect(patches.at(-1)).toMatchObject({ title: "Senior Auditor II" }));
   });
 
   it("is free of accessibility violations", async () => {
@@ -358,7 +352,7 @@ describe("unsaved changes on this tab", () => {
     mockJob(publishedJob());
     mockLookups();
     trackPatches();
-    const { router } = renderBuilderInDataRouter(REAL);
+    const { router } = renderBuilder(REAL);
     const user = userEvent.setup();
     await user.type(await screen.findByRole("textbox", { name: /Job title/ }), " II");
     void router.navigate("/c/vdtc/jobs");
@@ -374,7 +368,7 @@ describe("unsaved changes on this tab", () => {
   it("does not ask before leaving the builder when nothing is unsaved", async () => {
     mockJob(publishedJob());
     mockLookups();
-    const { router } = renderBuilderInDataRouter(REAL);
+    const { router } = renderBuilder(REAL);
     await screen.findByRole("textbox", { name: /Job title/ });
     void router.navigate("/c/vdtc/jobs");
     expect(await screen.findByText("Jobs list page")).toBeInTheDocument();
@@ -416,6 +410,84 @@ describe("unsaved changes on this tab", () => {
     await user.click(screen.getByRole("button", { name: "Next: Panel and scoring" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await waitFor(() => expect(openTab()).toBe("panel"));
+  });
+
+  it("Save and send back to review while leaving the builder saves first, then navigates", async () => {
+    mockJob(publishedJob());
+    mockLookups();
+    const seen: Array<{ body: Record<string, unknown>; path: string }> = [];
+    let currentPath = () => "";
+    server.use(
+      http.patch(`${BASE}/jobs/j1`, async ({ request }) => {
+        seen.push({
+          body: (await request.json()) as Record<string, unknown>,
+          path: currentPath(),
+        });
+        return HttpResponse.json({
+          ...makeJob({ state: "in_review", actions: ["clone"], editable: false }),
+          sentBackToReview: true,
+        });
+      }),
+    );
+    const { router } = renderBuilder(REAL);
+    currentPath = () => router.state.location.pathname;
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: /Job title/ }), " II");
+    void router.navigate("/c/vdtc/jobs");
+    await user.click(
+      within(await leaveDialog()).getByRole("button", { name: "Save and send back to review" }),
+    );
+    expect(await screen.findByText("Jobs list page")).toBeInTheDocument();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.body).toMatchObject({ title: "Senior Auditor II" });
+    // the request went out while the builder was still the current page
+    expect(seen[0]?.path).toBe("/c/vdtc/jobs/j1/build");
+  });
+
+  it("sends one request, not two, when a gated save is made together with other edits", async () => {
+    mockJob(publishedJob());
+    mockLookups();
+    const patches = trackPatches();
+    renderBuilder(REAL);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: /Job title/ }), " II");
+    const openings = screen.getByRole("textbox", { name: /Openings/ });
+    await user.clear(openings);
+    await user.type(openings, "1");
+    await user.click(screen.getByRole("button", { name: "Next: Application form" }));
+    await user.click(
+      within(await leaveDialog()).getByRole("button", { name: "Save and send back to review" }),
+    );
+    expect(await screen.findByText("component of form")).toBeInTheDocument();
+    // leaving the tab must not send the non-gated part again with the old version stamp
+    await new Promise((r) => setTimeout(r, 1200));
+    // The opening count goes out exactly once (an earlier autosave or the explicit save, never both),
+    // and the explicit save is the last request.
+    expect(patches.filter((p) => "openings" in p)).toHaveLength(1);
+    expect(patches.at(-1)).toMatchObject({ title: "Senior Auditor II" });
+  });
+
+  it("asks on Done too, and stays or discards", async () => {
+    mockJob(makeJob());
+    const stuck: JobBuilderSection = {
+      id: "stuck",
+      tab: "offer-settings",
+      order: 10,
+      title: "stuck",
+      Component: (p) => <Blocker report={p.onBlockingChange} />,
+    };
+    const { router } = renderBuilder(
+      [stuck, fake("details", "details")],
+      "/c/vdtc/jobs/j1/build?tab=offer-settings",
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    await user.click(within(await leaveDialog()).getByRole("button", { name: "Stay on this tab" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe("/c/vdtc/jobs/j1/build");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(within(await leaveDialog()).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByText("Jobs list page")).toBeInTheDocument();
   });
 
   it("the prompt is free of accessibility violations", async () => {

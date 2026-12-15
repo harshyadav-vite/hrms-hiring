@@ -1,11 +1,6 @@
 import { Alert, Button, Tab, Tabs } from "@mui/material";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import {
-  UNSAFE_DataRouterContext as DataRouterContext,
-  useBlocker,
-  useNavigate,
-  useSearchParams,
-} from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBlocker, useNavigate, useSearchParams } from "react-router";
 import type { JobBuilderSection, JobBuilderTab } from "@/app/registry-types";
 import { useJob } from "@/api/hooks/jobs";
 import { holdsPermission, useMe } from "@/shared/auth";
@@ -78,7 +73,7 @@ interface LeaveAsk {
 
 /**
  * Asks before the person leaves the builder for another page while edits would be lost. Needs a data
- * router (`useBlocker`); the host only mounts it when there is one. Tab changes inside the builder only
+ * router (`useBlocker`), which the app and the tests provide. Tab changes inside the builder only
  * change the query string, so they are not blocked here (they are asked about by `requestTab`).
  */
 function RouteLeaveGuard({ active, ask }: { active: boolean; ask: () => Promise<LeaveChoice> }) {
@@ -127,7 +122,6 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
   const panelRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
   const focusPanelFor = useRef<string | null>(null);
-  const hasDataRouter = useContext(DataRouterContext) !== null;
 
   const held = useMemo(
     () => new Set(me.companies.find((c) => c.slug === company)?.permissions ?? []),
@@ -366,7 +360,7 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
             aria-labelledby={`builder-tab-${tab}`}
             ref={panelRef}
             tabIndex={-1}
-            className="mt-3 flex flex-col gap-4 outline-none"
+            className="mt-3 flex flex-col gap-4"
           >
             {tabSections.length === 0 ? (
               <p className="m-0 text-sm text-ink-3">Nothing to set up on this tab yet.</p>
@@ -415,7 +409,7 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
           />
         </aside>
       </div>
-      {hasDataRouter ? <RouteLeaveGuard active={hasBlocking} ask={askLeave} /> : null}
+      <RouteLeaveGuard active={hasBlocking} ask={askLeave} />
       {leaveAsk ? (
         <LeaveTabDialog
           reasons={leaveAsk.reasons}

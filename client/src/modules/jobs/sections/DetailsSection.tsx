@@ -128,6 +128,8 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
     setExplicitSaving(true);
     try {
       await commit(fullPatch);
+      // Everything pending went out, so the debounced or on-unmount autosave must not send its part again.
+      autosave.markSaved();
       toast.success("Saved. The post is back in review.");
       return true;
     } catch {
