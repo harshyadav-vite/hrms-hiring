@@ -132,3 +132,14 @@ def register_messaging() -> None:
 
 
 register_messaging()
+
+
+# --- company initialiser: the email templates of a new company (U41) ---------------------------
+def _register_company_initialiser() -> None:
+    from apps.messaging import company_init
+    from core import registries
+
+    registries.company_initialisers.register("email_templates", company_init.initialise, order=30)
+
+
+_register_company_initialiser()

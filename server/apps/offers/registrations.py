@@ -12,7 +12,7 @@
 
 from __future__ import annotations
 
-from apps.offers import hiring_record, letters, services
+from apps.offers import company_init, hiring_record, letters, services
 from apps.offers.selectors import job_offer_template
 from core import registries
 
@@ -131,3 +131,6 @@ registries.status_sections.register(
         "can_respond",
     ),
 )
+
+# U41: the offer letter templates of a new company (fresh DRAFT seed, or a copy of a company's).
+registries.company_initialisers.register("offer_templates", company_init.initialise, order=40)

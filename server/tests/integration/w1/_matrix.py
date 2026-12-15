@@ -13,6 +13,7 @@ W1_MATRIX: dict[str, dict[str, bool]] = {
     "users.manage": dict.fromkeys(ROLES, False),
     "companies.manage": dict.fromkeys(ROLES, False),
     "senders.manage": dict.fromkeys(ROLES, False),
+    "companies.create": dict.fromkeys(ROLES, False),
     "events.view": dict.fromkeys(ROLES, False),
     "system.health.view": dict.fromkeys(ROLES, False),
     "masters.view": {

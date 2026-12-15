@@ -142,3 +142,70 @@ def normalize_code(raw: str) -> str:
     if not CODE_RE.match(value):
         raise bad("code", "Use 2 to 16 letters or digits, for example VDTC.")
     return value
+
+
+# --- a new company slug and code (U41) ---
+
+# The slug is in every URL (/c/<slug>/..., /careers/<slug>/...) and is permanent, so it must never
+# collide with a route of the app itself. Letters, digits and hyphens; starts with a letter, does
+# not end with a hyphen, 2 to 49 characters.
+SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{0,47}[a-z0-9]$")
+NEW_CODE_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}$")
+RESERVED_SLUGS = frozenset(
+    {
+        "account",
+        "admin",
+        "api",
+        "apply",
+        "assets",
+        "c",
+        "careers",
+        "change-password",
+        "companies",
+        "company",
+        "dev",
+        "docs",
+        "forgot-password",
+        "health",
+        "healthz",
+        "help",
+        "jobs",
+        "login",
+        "logout",
+        "me",
+        "new",
+        "null",
+        "print",
+        "public",
+        "readyz",
+        "reset-password",
+        "schema",
+        "settings",
+        "static",
+        "status",
+        "undefined",
+        "www",
+    }
+)
+
+
+def normalize_new_slug(raw) -> str:
+    value = (raw or "").strip().lower() if isinstance(raw, str) else ""
+    if not SLUG_RE.match(value):
+        raise bad(
+            "slug",
+            "Use 2 to 49 lower-case letters, digits or hyphens, starting with a letter "
+            "and not ending with a hyphen, for example newco.",
+        )
+    if value in RESERVED_SLUGS:
+        raise bad("slug", f"'{value}' is reserved by the application. Choose another web address.")
+    return value
+
+
+def normalize_new_code(raw) -> str:
+    value = (raw or "").strip().upper() if isinstance(raw, str) else ""
+    if not NEW_CODE_RE.match(value):
+        raise bad(
+            "code", "Use 2 to 16 letters or digits, starting with a letter, for example NEWCO."
+        )
+    return value
