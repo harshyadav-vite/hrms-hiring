@@ -309,7 +309,8 @@ class _ItemInput(serializers.Serializer):
             allow_empty=True,
         ),
         allow_empty=True,
-        max_length=500,  # the service gives the friendly "at most 100" message
+        # no max_length: the service answers with the friendly TOO_MANY_ITEMS; the request body
+        # size limit already bounds the work
     )
     expected_updated_at = serializers.DateTimeField(required=False, allow_null=True)
 
@@ -345,14 +346,17 @@ class SkillsUnlistedView(KindView):
     kind_slug = "skills"
 
     def get(self, request, company):
-        return Response(selectors.unlisted_skills(request.ctx.company))
+        """The names are for people who can add them; viewers get the count only."""
+        data = selectors.unlisted_skills(request.ctx.company)
+        if not request.ctx.has("masters.manage"):
+            data = {**data, "results": []}
+        return Response(data)
 
 
 class _BulkNames(serializers.Serializer):
     names = serializers.ListField(
         child=serializers.CharField(allow_blank=True, trim_whitespace=False, max_length=500),
-        allow_empty=True,
-        max_length=500,
+        allow_empty=True,  # more than 100 names: the service answers TOO_MANY_ROWS
     )
 
 

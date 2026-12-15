@@ -42,6 +42,10 @@ export interface SignatoryRow extends MasterBase {
   title: string;
 }
 
+/**
+ * `public` = candidates may be shown this list on public pages. Mirrors the server constant
+ * `CANDIDATE_REASON_CATEGORIES` (apps/masters/models.py); a server test pins the two together.
+ */
 export const REASON_CATEGORIES = [
   { value: "offer_decline", label: "Offer declined by candidate", public: true },
   { value: "offer_withdraw", label: "Offer withdrawn", public: false },
@@ -152,7 +156,11 @@ export interface UnlistedSkills {
   results: UnlistedSkill[];
 }
 
-/** Skills typed on jobs that are not in the Skills list yet (needs `masters.view`). */
+/**
+ * Skills typed on jobs that are not in the Skills list yet (needs `masters.view`). Only holders of
+ * `masters.manage` get the names in `results`; everyone else gets `count` with an empty `results`.
+ * The server reads job rows on each call, so load it lazily (not on every Masters page view).
+ */
 export function useUnlistedSkills(
   company: string,
   options: { enabled?: boolean } = {},

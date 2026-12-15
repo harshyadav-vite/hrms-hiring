@@ -21,6 +21,15 @@ REASON_CATEGORIES: tuple[tuple[str, str], ...] = (
     ("interview_cant_attend", "Candidate cannot attend interview"),
 )
 
+# The categories a candidate may be shown on public pages (status page, offer answer, interview
+# decline). Every other category is staff-only. U54 builds the public `reasonOptions` from this
+# constant; the client's `public` flags (masterLists.ts) are pinned to it by a test.
+CANDIDATE_REASON_CATEGORIES: tuple[str, ...] = (
+    "offer_decline",
+    "candidate_withdraw",
+    "interview_cant_attend",
+)
+
 
 class Department(BaseModel, ActivationMixin, CompanyOwned):
     name = models.CharField(max_length=120)

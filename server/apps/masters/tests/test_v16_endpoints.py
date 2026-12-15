@@ -178,7 +178,7 @@ def test_items_limit_is_100(api, hr_admin, alist):
     assert_problem(over, 400, "TOO_MANY_ITEMS")
     assert AnswerListItem.objects.count() == 100
     huge = put_items(api, hr_admin, alist, [{"label": f"I{i}"} for i in range(600)])
-    assert huge.status_code == 400
+    assert_problem(huge, 400, "TOO_MANY_ITEMS")
     assert (
         api(hr_admin)
         .put(f"{BASE}/answer-lists/{alist.pk}/items", {"items": "nope"}, format="json")
@@ -278,22 +278,46 @@ def test_unlisted_excludes_other_companies(api, hr_admin, company, other_company
     assert names == ["Mine"]
 
 
-def test_unlisted_ignores_junk_and_is_capped(api, hr_admin, company):
+def test_unlisted_ignores_junk(api, hr_admin, company):
     job(company, ["", "   ", None, 5, {"a": 1}, "Real"], state="published")
+    job(company, [], state="published")  # no skills at all: not even read
     names = [r["name"] for r in api(hr_admin).get(f"{BASE}/skills/unlisted").json()["results"]]
     assert names == ["Real"]
-    job(company, [f"Skill {i}" for i in range(30)])
-    for _ in range(17):
-        job(company, [f"Skill {i}" for i in range(30)] + [f"X{_}-{i}" for i in range(0)])
+
+
+def test_unlisted_name_cap_sets_truncated(api, hr_admin, company, monkeypatch):
     from apps.masters import selectors
 
-    monkey = selectors.UNLISTED_SKILLS_MAX
-    try:
-        selectors.UNLISTED_SKILLS_MAX = 10
-        body = api(hr_admin).get(f"{BASE}/skills/unlisted").json()
-    finally:
-        selectors.UNLISTED_SKILLS_MAX = monkey
+    for _ in range(3):
+        job(company, [f"Skill {i}" for i in range(30)] + ["Extra"])
+    monkeypatch.setattr(selectors, "UNLISTED_SKILLS_MAX", 10)
+    body = api(hr_admin).get(f"{BASE}/skills/unlisted").json()
     assert len(body["results"]) == 10 and body["truncated"] is True and body["count"] == 31
+
+
+def test_unlisted_reads_only_the_newest_jobs(api, hr_admin, company, monkeypatch):
+    from apps.jobs.models import JobPost
+    from apps.masters import selectors
+
+    old = job(company, ["Old skill"], state="published")
+    JobPost.objects.filter(pk=old.pk).update(updated_at="2020-01-01T00:00:00Z")
+    job(company, ["New skill"], state="published")
+    monkeypatch.setattr(selectors, "UNLISTED_JOBS_MAX", 1)
+    body = api(hr_admin).get(f"{BASE}/skills/unlisted").json()
+    assert [r["name"] for r in body["results"]] == ["New skill"]
+    assert body["truncated"] is True
+    monkeypatch.setattr(selectors, "UNLISTED_JOBS_MAX", 2)
+    body = api(hr_admin).get(f"{BASE}/skills/unlisted").json()
+    assert body["count"] == 2 and body["truncated"] is False
+
+
+def test_unlisted_names_only_for_people_who_can_manage(api, hr_admin, recruiter, company):
+    job(company, ["Secretive skill", "Tally"], state="published")
+    viewer = api(recruiter).get(f"{BASE}/skills/unlisted")
+    assert viewer.status_code == 200
+    assert viewer.json() == {"count": 2, "truncated": False, "results": []}
+    manager = api(hr_admin).get(f"{BASE}/skills/unlisted").json()
+    assert manager["count"] == 2 and len(manager["results"]) == 2
 
 
 # --- skills bulk create ---------------------------------------------------------------------------------
@@ -335,6 +359,7 @@ def test_bulk_create_outcomes_and_runs_twice(api, hr_admin, ctx, company):
     assert (second["created"], second["reactivated"]) == (0, 0)
     assert Skill.objects.filter(company=company).count() == 4
     assert_event("masters.skill.created", count=2)
+    assert_event("masters.skill.bulk_added", count=1)  # the repeat changed nothing: no new event
 
 
 def test_bulk_create_limits_and_shape(api, hr_admin, company):
@@ -353,7 +378,7 @@ def test_bulk_create_limits_and_shape(api, hr_admin, company):
         .status_code
         == 400
     )
-    assert_problem(bulk(api, hr_admin, [f"U{i}" for i in range(501)]), 400, "VALIDATION_ERROR")
+    assert_problem(bulk(api, hr_admin, [f"U{i}" for i in range(501)]), 400, "TOO_MANY_ROWS")
 
 
 def test_bulk_create_only_touches_own_company(api, hr_admin, company, other_company):
@@ -372,3 +397,37 @@ def test_add_to_list_clears_the_unlisted_row(api, hr_admin, company):
     bulk(api, hr_admin, [r["name"] for r in before["results"]])
     after = api(hr_admin).get(f"{BASE}/skills/unlisted").json()
     assert after["count"] == 0 and after["results"] == []
+
+
+# --- answer lists through the generic bulk endpoints --------------------------------------------------
+
+
+def test_bulk_deactivate_answer_lists_by_filter_and_ids(api, hr_admin, ctx, other_company):
+    for name in ("Notice period", "Notice type", "Experience"):
+        services.create(ctx, KINDS["answer-lists"], {"name": name})
+    foreign = AnswerList.objects.create(company=other_company, name="Notice foreign")
+    resp = api(hr_admin).post(
+        f"{BASE}/answer-lists/bulk/deactivate",
+        {"filter": {"search": "notice"}, "reason": "Retired lists"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["succeeded"] == 2
+    assert AnswerList.objects.filter(company=ctx.company, status="inactive").count() == 2
+    foreign.refresh_from_db()
+    assert foreign.status == "active"
+    again = (
+        api(hr_admin)
+        .post(
+            f"{BASE}/answer-lists/bulk/deactivate",
+            {"filter": {"search": "notice"}, "reason": "Retired lists"},
+            format="json",
+        )
+        .json()
+    )
+    assert (again["succeeded"], again["failed"]) == (0, 2)  # already inactive: refused, no change
+    back = api(hr_admin).post(
+        f"{BASE}/answer-lists/bulk/activate", {"filter": {"status": "inactive"}}, format="json"
+    )
+    assert back.status_code == 200
+    assert AnswerList.objects.filter(company=ctx.company, status="inactive").count() == 0

@@ -509,12 +509,13 @@ def bulk_add_skills(ctx, names, *, request=None) -> dict:
         results.append({"name": row.name, "outcome": outcome, "id": str(row.pk)})
     counts = {o: sum(1 for r in results if r["outcome"] == o) for o in
               ("created", "reactivated", "exists", "invalid")}  # fmt: skip
-    record_event(
-        event_type=kind.event("bulk_added"),
-        actor=ctx.actor,
-        company=ctx.company,
-        payload={"requested": len(names), **counts},
-        request=request,
-        source=ctx.source,
-    )
+    if counts["created"] or counts["reactivated"]:  # a repeat that changes nothing leaves no trail
+        record_event(
+            event_type=kind.event("bulk_added"),
+            actor=ctx.actor,
+            company=ctx.company,
+            payload={"requested": len(names), **counts},
+            request=request,
+            source=ctx.source,
+        )
     return {**counts, "results": results}

@@ -91,12 +91,15 @@ def active_rejection_reasons(company) -> QuerySet:
 # --- skills used on jobs that are not in the list yet -----------------------------------------
 
 UNLISTED_SKILLS_MAX = 500
+UNLISTED_JOBS_MAX = 5000  # newest jobs read per request; older ones are skipped (truncated)
 
 
 def unlisted_skills(company) -> dict:
     """Skill texts on this company's jobs (any state except archived) with no *active* skill of
     that name (ignoring case and extra spaces). A skill that exists but is switched off counts
-    as unlisted. Newest-used first among equals; at most ``UNLISTED_SKILLS_MAX`` names.
+    as unlisted. Most-used first, then by name; at most ``UNLISTED_SKILLS_MAX`` names. Reads at
+    most the ``UNLISTED_JOBS_MAX`` most recently updated jobs that have any skills; either cap
+    being hit sets ``truncated``.
     """
     from apps.jobs.models import JobPost
     from apps.masters.models import Skill
@@ -108,12 +111,15 @@ def unlisted_skills(company) -> dict:
         )
     }
     found: dict[str, dict] = {}
-    rows = (
+    rows = list(
         JobPost.objects.filter(company=company)
         .exclude(state=JobPost.STATE_ARCHIVED)
-        .values_list("skills", "updated_at")
+        .exclude(skills=[])
+        .order_by("-updated_at")
+        .values_list("skills", "updated_at")[: UNLISTED_JOBS_MAX + 1]
     )
-    for skills, updated_at in rows.iterator(chunk_size=500):
+    jobs_capped = len(rows) > UNLISTED_JOBS_MAX
+    for skills, updated_at in rows[:UNLISTED_JOBS_MAX]:
         if not isinstance(skills, list):
             continue
         used_here: set[str] = set()
@@ -136,6 +142,6 @@ def unlisted_skills(company) -> dict:
     ]
     return {
         "count": len(ordered),
-        "truncated": len(ordered) > UNLISTED_SKILLS_MAX,
+        "truncated": jobs_capped or len(ordered) > UNLISTED_SKILLS_MAX,
         "results": results,
     }

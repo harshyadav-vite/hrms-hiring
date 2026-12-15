@@ -197,6 +197,41 @@ def test_reason_label_unique_per_category_ignoring_case(api, hr_admin, ctx):
     assert ReasonOption.objects.filter(category="offer_withdraw").count() == 1
 
 
+def test_reason_category_change_onto_an_existing_label_is_refused(api, hr_admin, ctx):
+    ReasonOption.objects.create(company=ctx.company, category="offer_decline", label="Other")
+    mine = ReasonOption.objects.create(
+        company=ctx.company, category="offer_withdraw", label="other"
+    )
+    resp = api(hr_admin).patch(
+        f"{BASE}/reasons/{mine.pk}", {"category": "offer_decline"}, format="json"
+    )
+    assert "label" in assert_problem(resp, 400, "VALIDATION_ERROR")["fieldErrors"]
+    mine.refresh_from_db()
+    assert mine.category == "offer_withdraw"
+    assert_event("masters.reason.updated", count=0)
+    # a free target category works and writes one event
+    ok = api(hr_admin).patch(
+        f"{BASE}/reasons/{mine.pk}", {"category": "offer_revise"}, format="json"
+    )
+    assert ok.status_code == 200 and ok.json()["category"] == "offer_revise"
+    assert_event("masters.reason.updated", count=1)
+
+
+def test_candidate_reason_categories_match_the_client_flags():
+    """One list of what candidates may see: the server constant and the client's `public` flags."""
+    import re
+    from pathlib import Path
+
+    from apps.masters.models import CANDIDATE_REASON_CATEGORIES, REASON_CATEGORIES
+
+    assert set(CANDIDATE_REASON_CATEGORIES) <= {value for value, _ in REASON_CATEGORIES}
+    client = Path(__file__).resolve().parents[4] / "client/src/api/hooks/masterLists.ts"
+    text = client.read_text(encoding="utf-8")
+    flags = re.findall(r'value:\s*"(\w+)",\s*label:\s*"[^"]*",\s*public:\s*(true|false)', text)
+    assert [v for v, _ in flags] == [v for v, _ in REASON_CATEGORIES]
+    assert tuple(v for v, public in flags if public == "true") == CANDIDATE_REASON_CATEGORIES
+
+
 def test_reason_database_constraints(ctx):
     ReasonOption.objects.create(company=ctx.company, category="offer_decline", label="Same")
     with pytest.raises(IntegrityError), transaction.atomic():
