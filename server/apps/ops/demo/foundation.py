@@ -338,7 +338,7 @@ def _requisition_data(c: CompanyBundle, key: str, dept: Department, marker: str)
         "department": dept.pk,
         "role_title": c.cfg["role"] if key == "approved" else f"{dept.name} role ({key})",
         "openings": 6 if key == "approved" else 1,
-        "reason": "new_role",
+        "reason": Requisition.REASON_NEW_ROLE,
         "grade": "L2",
         "budget_min": 400000,
         "budget_max": 800000,
@@ -348,7 +348,7 @@ def _requisition_data(c: CompanyBundle, key: str, dept: Department, marker: str)
     if key == "returned":
         return {
             **base,
-            "reason": "replacement",
+            "reason": Requisition.REASON_REPLACEMENT,
             "replacing_whom": "A colleague who is leaving",
             "justification": f"{marker} Demo requisition (returned): replacement for a leaver.",
         }

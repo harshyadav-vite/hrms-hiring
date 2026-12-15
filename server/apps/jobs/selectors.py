@@ -340,6 +340,7 @@ def job_detail(ctx, job: JobPost) -> dict:
                 "number": req.number,
                 "role_title": req.role_title,
                 "openings": req.openings,
+                "reason": req.reason,  # never the former employee: that stays on requisitions
             }
             if req and not panel_only
             else None
