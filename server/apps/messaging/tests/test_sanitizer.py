@@ -77,3 +77,24 @@ def test_known_xss_vectors_leave_no_executable_markup(payload):
 def test_idempotent():
     once = sanitize_html('<p>Hi {{ a }} <a href="https://x.test">l</a><script>x</script></p>')
     assert sanitize_html(once) == once
+
+
+def test_a_template_full_of_unfinished_tags_is_refused_fast_and_never_parsed():
+    import time
+
+    from apps.messaging import templating
+    from core.errors import ValidationFailed
+
+    for subject, body in (("Hello", "<p " * 16_000), ("<a href='" * 5_000, "<p>x</p>")):
+        start = time.perf_counter()
+        with pytest.raises(ValidationFailed) as caught:
+            templating.check_source("application_received", subject, body)
+        assert time.perf_counter() - start < 2
+        assert "broken formatting" in str(caught.value.field_errors)
+    # ordinary templates are untouched
+    templating.check_source("application_received", "Hello", "<p>Dear {{ candidate_name }},</p>")
+
+
+def test_the_email_sanitiser_gives_back_text_not_markup_for_input_it_will_not_parse():
+    out = sanitize_html("<script>x</script>" + "<a " * 200)
+    assert "<" not in out

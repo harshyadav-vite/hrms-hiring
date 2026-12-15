@@ -15,6 +15,8 @@ from core.html_sanitizer import (
     EMAIL_POLICY,
     SAFE_SCHEMES,
     VOID_TAGS,
+    MarkupTooComplex,
+    check_markup,
     sanitize_html,
 )
 
@@ -25,5 +27,7 @@ __all__ = [
     "EMAIL_POLICY",
     "SAFE_SCHEMES",
     "VOID_TAGS",
+    "MarkupTooComplex",
+    "check_markup",
     "sanitize_html",
 ]

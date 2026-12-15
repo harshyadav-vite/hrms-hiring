@@ -4,8 +4,8 @@ Until now these three fields held plain text. The editor (unit U48) writes HTML,
 non-empty value is turned into escaped paragraphs: ``<`` ``>`` ``&`` are escaped, a blank line
 starts a new ``<p>``, a single line break becomes ``<br>``. Nothing else in the data changes.
 
-* Idempotent: a value that already looks like HTML (starts with ``<p>``) is only passed through the
-  sanitiser again, so running the step twice, or over rows the editor already wrote, changes nothing.
+* Idempotent: a value that already looks like HTML (starts with ``<p>``, ``<h3>``, ``<h4>``,
+  ``<ul>`` or ``<ol>``, as editor output always does) is only passed through the sanitiser again, so running the step twice, or over rows the editor already wrote, changes nothing.
 * ``bulk_update`` only touches the three columns, so ``updated_at`` stays as it was and a builder
   that is open keeps a valid copy. Runs in batches of 500 rows, in primary-key order.
 * Reverse: HTML back to plain text (paragraphs separated by a blank line, ``<br>`` and list items
@@ -14,6 +14,8 @@ starts a new ``<p>``, a single line break becomes ``<br>``. Nothing else in the 
 * Review trail: ``JobReview`` keeps no copy of these texts, so there is no snapshot to convert. The
   append-only event log keeps the before/after values it was written with and is left alone.
 """
+
+import re
 
 from django.db import migrations
 
@@ -56,11 +58,17 @@ def _convert(JobPost, change):
     return changed_total
 
 
+# The two steps import the *live* sanitiser (``core.html_sanitizer``) on purpose: a data step that
+# turns text into "clean" HTML must use today's idea of clean, and ``text_to_html`` / ``html_to_text``
+# are small and stable. If that module is ever reworked, re-run this file's tests.
+_BLOCK_START = re.compile(r"\s*<(?:p|h3|h4|ul|ol)>")  # how editor output always begins
+
+
 def to_html(apps, schema_editor):
     from core.html_sanitizer import sanitize_job_text, text_to_html
 
     def change(value: str) -> str:
-        if value.lstrip().startswith("<p>"):  # already rich text: only make sure it is clean
+        if _BLOCK_START.match(value):  # already rich text: only make sure it is clean
             return sanitize_job_text(value)
         return text_to_html(value)
 

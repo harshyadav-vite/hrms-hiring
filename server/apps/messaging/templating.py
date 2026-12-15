@@ -16,6 +16,7 @@ from apps.messaging import placeholders
 from apps.messaging.merge_fields import allowed_keys
 from apps.messaging.sanitizer import sanitize_html
 from core.errors import ValidationFailed
+from core.html_sanitizer import MarkupTooComplex, check_markup
 
 SUBJECT_MAX = 200
 BODY_MAX = 50_000
@@ -38,6 +39,13 @@ def _refuse(field: str, message: str) -> ValidationFailed:
 def check_source(email_type: str, subject: str, body_html: str) -> Checked:
     errors: dict[str, list[str]] = {}
     raw_subject = subject or ""
+    # Before anything parses the text (``strip_tags`` uses the same slow parser): input with many
+    # unfinished tags is refused outright (SEC-V16-05).
+    for field, text in (("subject", raw_subject), ("bodyHtml", body_html or "")):
+        try:
+            check_markup(text)
+        except MarkupTooComplex as exc:
+            raise _refuse(field, str(exc)) from exc
     subject = " ".join(strip_tags(raw_subject).split())
     if not subject:
         errors["subject"] = ["This is required."]

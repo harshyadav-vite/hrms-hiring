@@ -120,3 +120,26 @@ def test_applies_and_unapplies_through_the_migration_executor(company):
     executor = MigrationExecutor(connection)
     executor.migrate(executor.loader.graph.leaf_nodes())
     assert raw(job)["description"] == "<p>one</p><p>two</p>"
+
+
+@pytest.mark.parametrize(
+    "editor_html",
+    [
+        "<ul><li>One</li><li>Two</li></ul>",
+        "<ol><li>One</li></ol><p>after</p>",
+        "<h3>Heading</h3><p>text</p>",
+        "<h4>Sub</h4>",
+        "<p>Para</p>",
+    ],
+)
+def test_editor_html_that_does_not_start_with_a_paragraph_is_left_alone(company, editor_html):
+    job = JobPostFactory(company=company, description=editor_html, requirements=editor_html)
+    assert run_forward() == 0
+    assert run_forward() == 0
+    assert raw(job)["description"] == editor_html and raw(job)["requirements"] == editor_html
+
+
+def test_text_with_nothing_visible_becomes_empty(company):
+    job = JobPostFactory(company=company, description="\u200b\u200b", responsibilities="x")
+    assert run_forward() == 1
+    assert raw(job) == {"description": "", "responsibilities": "<p>x</p>", "requirements": ""}

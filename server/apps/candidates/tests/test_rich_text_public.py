@@ -91,3 +91,13 @@ def test_search_matches_visible_text_not_tag_names(company, anon_api):
         assert word not in {"statutory", "tally"}
     assert titles(anon_api.get(list_url(company, search="strong"))) == []
     assert titles(anon_api.get(list_url(company, search="href"))) == []
+
+
+def test_search_finds_ampersands_and_ignores_entity_names(company, anon_api):
+    live_job(company, title="Alpha", slug="a", description="<p>Work in R&amp;D and tax</p>")
+    live_job(company, title="Beta", slug="b", requirements="<p>1 &lt; 2 and a&nbsp;b</p>")
+    assert titles(anon_api.get(list_url(company, search="R%26D"))) == ["Alpha"]
+    for entity in ("amp", "lt", "nbsp", "&amp"):
+        assert titles(anon_api.get(list_url(company, search=entity.replace("&", "%26")))) == []
+    assert titles(anon_api.get(list_url(company, search="2 and a"))) == ["Beta"]
+    assert titles(anon_api.get(list_url(company, search="%3C"))) == ["Beta"]  # a literal "<"

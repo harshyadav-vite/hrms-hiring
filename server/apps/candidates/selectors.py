@@ -14,6 +14,7 @@ import uuid
 
 from django.conf import settings
 from django.db.models import Exists, F, Func, OuterRef, Q, TextField, Value
+from django.db.models.functions import Replace
 from django.http import QueryDict
 from django.utils import timezone
 
@@ -131,13 +132,25 @@ def _location_filter(qs, params: QueryDict):
     return qs.filter(Exists(through.objects.filter(jobpost_id=OuterRef("pk"), location_id__in=ids)))
 
 
-def _without_tags(column: str) -> Func:
-    """``column`` with ``<...>`` removed (PostgreSQL ``regexp_replace``; the pattern is a bound
-    parameter, not built into SQL text)."""
-    return Func(
+# The entities the sanitiser writes for text (``&amp;`` ``&lt;`` ``&gt;``) and the few an editor or
+# a pasted text may carry. ``&amp;`` goes last so ``&amp;lt;`` stays the text "&lt;".
+_ENTITIES = (
+    ("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"),
+    ("&#x27;", "'"), ("&amp;", "&"),
+)  # fmt: skip
+
+
+def _plain_text(column: str):
+    """What a visitor reads of an HTML column: tags removed and the common entities decoded, so
+    "R&D" finds ``R&amp;D`` and "amp" does not find every ampersand. PostgreSQL ``regexp_replace``
+    and ``replace`` through the ORM; every pattern is a bound parameter, none is built into SQL."""
+    expr = Func(
         F(column), Value("<[^>]*>"), Value(" "), Value("g"),
         function="regexp_replace", output_field=TextField(),
     )  # fmt: skip
+    for entity, text in _ENTITIES:
+        expr = Replace(expr, Value(entity), Value(text), output_field=TextField())
+    return expr
 
 
 def _search(qs, params: QueryDict):
@@ -145,8 +158,8 @@ def _search(qs, params: QueryDict):
     through = JobPost.locations.through
     if words:  # the texts are HTML: search what a visitor reads, not tag names like "strong"
         qs = qs.annotate(
-            description_text=_without_tags("description"),
-            requirements_text=_without_tags("requirements"),
+            description_text=_plain_text("description"),
+            requirements_text=_plain_text("requirements"),
         )
     for word in words:
         qs = qs.filter(

@@ -199,3 +199,133 @@ def test_text_to_html_shapes():
     assert text_to_html("a\r\n\r\nb") == "<p>a</p><p>b</p>"
     assert text_to_html("a\n\n\n\nb") == "<p>a</p><p>b</p>"
     assert text_to_html("<script>x</script>") == "<p>&lt;script&gt;x&lt;/script&gt;</p>"
+
+
+# --- pathological input (SEC-V16-05) ------------------------------------------------------------
+
+import random  # noqa: E402
+import time  # noqa: E402
+
+import core.html_sanitizer as hs  # noqa: E402
+from core.html_sanitizer import (  # noqa: E402
+    MarkupTooComplex,
+    check_markup,
+    complexity_problem,
+)
+
+# Seconds. The real cost with the guard is a few milliseconds; the bound is far above that so a
+# loaded CI machine does not make it flaky, and far below the seconds-to-minutes of an unguarded
+# html.parser on the same text.
+SLOW = 3.0
+
+PATHOLOGICAL = [
+    "<p ", "<a href='", '<a href="', "<!--", "<!", "<?", "</", "&", "&#", "&#x", "<![CDATA[",
+    "<script", "<style", "<p>", "'", '"', ">", "<", "x ", "<a ", "=", "&a", "<textarea", "<title",
+    "<br/", "-->", "<svg", "<a b='c' ", "</p", "<p>x</p>", "<a href='>", "<p a='b>", "<<", "<<<a",
+    "&amp", "&#1", "<scr", "<s>", "<p/", "<p\n", "<p\t", "<!--x", "<a href=x ",
+]  # fmt: skip
+
+
+def _timed(source: str, policy) -> float:
+    hs._clean_cache.clear()
+    start = time.perf_counter()
+    sanitize_html(source, policy=policy)
+    html_to_text(source)
+    sanitize_job_text(source)
+    return time.perf_counter() - start
+
+
+@pytest.mark.parametrize("pattern", PATHOLOGICAL, ids=repr)
+@pytest.mark.parametrize("policy", [JOB_TEXT_POLICY, EMAIL_POLICY], ids=lambda p: p.name)
+def test_pathological_repeats_at_the_largest_allowed_size_are_fast(pattern, policy):
+    size = policy.max_input if policy is JOB_TEXT_POLICY else 120_000
+    source = (pattern * (size // len(pattern) + 1))[:size]
+    assert _timed(source, policy) < SLOW, pattern
+
+
+def test_random_token_soup_is_fast():
+    rng = random.Random(47)
+    for _ in range(40):
+        source = "".join(rng.choice(PATHOLOGICAL) for _ in range(JOB_TEXT_POLICY.max_input // 3))
+        source = source[: JOB_TEXT_POLICY.max_input]
+        assert _timed(source, JOB_TEXT_POLICY) < SLOW, source[:60]
+
+
+def test_a_full_size_ordinary_document_is_fast_and_unchanged_by_the_guard():
+    doc = "<p>Some <strong>text</strong> &amp; more, <a href=\"https://a.test/?x=1&amp;y=2\">l</a></p>"
+    source = doc * (JOB_TEXT_POLICY.max_input // len(doc))
+    assert len(source) <= JOB_TEXT_POLICY.max_input
+    assert complexity_problem(source, JOB_TEXT_POLICY) is None
+    assert _timed(source, JOB_TEXT_POLICY) < SLOW
+    assert sanitize_job_text(source) == source
+
+
+def test_check_markup_refuses_broken_and_oversized_input_and_accepts_the_rest():
+    for bad in ("<p " * 40, "<a href='" * 40, "<!--" * 40, "x" * 60_001, "<" + "a<" * 30):
+        with pytest.raises(MarkupTooComplex):
+            check_markup(bad, JOB_TEXT_POLICY)
+    with pytest.raises(MarkupTooComplex):
+        check_markup("<p " * 40)  # the email policy has the same protection
+    with pytest.raises(MarkupTooComplex):
+        check_markup("x" * 300_001)
+    for fine in (
+        "",
+        None,
+        "plain text",
+        "<p>a</p><ul><li>b</li></ul>",
+        "if a<b and c<d then 1 < 2 > 0",  # a person typing comparisons
+        "<p>R&amp;D</p>",
+        "<!-- note --><p>x</p>",
+        '<a href="https://x.test/?a=1&amp;b=2" title="a>b">x</a>',
+        "x" * 60_000,
+    ):
+        check_markup(fine, JOB_TEXT_POLICY)
+
+
+def test_unparsed_input_is_never_returned_as_markup():
+    bomb = "<script>alert(1)</script>" + "<p " * 100
+    out = sanitize_html(bomb, policy=JOB_TEXT_POLICY)
+    assert "<" not in out and "&lt;script&gt;" in out
+    assert "<" not in sanitize_html(bomb)  # email policy too
+    assert sanitize_job_text(bomb).startswith("&lt;script&gt;")
+    assert html_to_text(bomb) == bomb  # plain text out: nothing is evaluated
+
+
+# --- L2: cleaned texts are remembered ------------------------------------------------------------
+
+
+def test_a_text_is_cleaned_once_per_process_and_cleaned_output_is_its_own_clean_form(monkeypatch):
+    hs._clean_cache.clear()
+    dirty = "<p>a</p><script>x</script>"
+    first = sanitize_job_text(dirty)
+    assert first == "<p>a</p>"
+    calls = []
+    real = hs.sanitize_html
+    monkeypatch.setattr(hs, "sanitize_html", lambda *a, **k: calls.append(1) or real(*a, **k))
+    assert sanitize_job_text(dirty) == first  # remembered input
+    assert sanitize_job_text(first) == first  # the stored form needs no second pass
+    assert calls == []
+    # a value that was never seen is always cleaned
+    assert sanitize_job_text("<p>b</p><img src=x onerror=1>") == "<p>b</p>"
+    assert calls == [1]
+
+
+def test_the_clean_cache_is_bounded(monkeypatch):
+    hs._clean_cache.clear()
+    hs._clean_chars = 0
+    monkeypatch.setattr(hs, "_CLEAN_MAX_ENTRIES", 10)
+    for i in range(50):
+        sanitize_job_text(f"<p>{i}</p>")
+    assert len(hs._clean_cache) <= 10
+    assert hs._clean_chars == sum(len(k) for k in hs._clean_cache)
+
+
+# --- L3 ------------------------------------------------------------------------------------------
+
+
+def test_text_to_html_of_text_with_nothing_visible_is_empty():
+    for blank in ("​", "​‍﻿", " ​ \n\n ⁠ ", "\xa0"):
+        assert text_to_html(blank) == "", repr(blank)
+    assert text_to_html("a\n\n​\n\nb") == "<p>a</p><p>b</p>"
+    # the text is plain text, never read as markup: a script is visible text here
+    assert text_to_html("<script></script>") == "<p>&lt;script&gt;&lt;/script&gt;</p>"

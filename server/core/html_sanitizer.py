@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import html
 import re
-from collections import Counter
+import threading
+from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -66,6 +67,8 @@ class Policy:
     separators: frozenset[str] = frozenset()
     # Deepest nesting of kept tags. Tags beyond it are dropped (their text stays). None = no limit.
     max_depth: int | None = None
+    # Longest raw input that is parsed at all, in characters (see ``check_markup``).
+    max_input: int = 300_000
 
 
 EMAIL_POLICY = Policy(
@@ -90,6 +93,7 @@ JOB_TEXT_POLICY = Policy(
     schemes=SAFE_SCHEMES,
     separators=BLOCK_TAGS,
     max_depth=12,
+    max_input=60_000,  # the stored-HTML cap of the job texts (update_job.MAX_HTML)
 )
 
 _FLOW_TAGS = JOB_TEXT_POLICY.tags - {"br", "strong", "em", "u", "a"}  # tags that start/end a block
@@ -240,6 +244,57 @@ def _clean_input(source: str | None) -> str:
     return text.encode("utf-8", "ignore").decode("utf-8")
 
 
+class MarkupTooComplex(ValueError):
+    """The input is too long, or so full of unfinished tags, that parsing it could take a worker
+    minutes. ``str(error)`` is a sentence a user can read."""
+
+
+# Python's ``html.parser`` re-scans the rest of the text for every tag that never finishes, so a
+# few thousand repeats of ``<p `` or ``<a href='`` cost seconds, tens of thousands cost minutes
+# (the CVE-2025-6069 class of problem; patch levels before the fix are slower still). Rather than
+# trust the interpreter's patch level, text is checked in one linear pass before it is parsed.
+MAX_BROKEN_STARTS = 8  # "<" that opens a tag, comment or declaration that never reaches its ">"
+_ANGLES = re.compile(r"[<>]")
+_TAG_START = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ/!?")
+
+
+def complexity_problem(text: str, policy: Policy) -> str | None:
+    """Why ``text`` must not be handed to the parser, or None. One pass, linear in ``len(text)``.
+
+    Ordinary text, editor output and hand-written email HTML never trip it: a tag opens with ``<``
+    and reaches its ``>`` before the next ``<``. A real document has no or only a few stray ``<``
+    (a plain-text writer typing "a<b"); eight is more than any human text needs.
+    """
+    if len(text) > policy.max_input:
+        return "This text has too much formatting; simplify it."
+    broken = 0
+    pending = False  # a tag-like "<" still waiting for its ">"
+    for match in _ANGLES.finditer(text):
+        if match.group() == "<":
+            if pending:
+                broken += 1
+                if broken > MAX_BROKEN_STARTS:
+                    return "This text has too much broken formatting."
+            following = text[match.end() : match.end() + 1]
+            pending = bool(following) and following in _TAG_START
+        else:
+            pending = False
+    if pending:
+        broken += 1
+    if broken > MAX_BROKEN_STARTS:
+        return "This text has too much broken formatting."
+    return None
+
+
+def check_markup(source: str | None, policy: Policy = EMAIL_POLICY) -> None:
+    """Raise ``MarkupTooComplex`` when ``source`` is not safe to parse (see above). Writers call
+    this before saving to give a clear error; ``sanitize_html`` and ``html_to_text`` also guard
+    themselves, so a stored value can never make a read hang."""
+    problem = complexity_problem(_clean_input(source), policy)
+    if problem:
+        raise MarkupTooComplex(problem)
+
+
 def sanitize_html(
     source: str | None, *, placeholders: bool = False, policy: Policy = EMAIL_POLICY
 ) -> str:
@@ -250,6 +305,10 @@ def sanitize_html(
     bodies) nothing is special: ``{{ ... }}`` is plain text and is escaped like any other text.
     """
     text = _clean_input(source)
+    if complexity_problem(text, policy):
+        # Not parsed. What is returned is the text itself, escaped, so it shows as text and can
+        # never be markup (the writers refuse such input with ``check_markup`` before this).
+        return html.escape(text[: policy.max_input], quote=False)
     tokens: list[str] = []
 
     def stash(match: re.Match) -> str:
@@ -263,11 +322,49 @@ def sanitize_html(
     return _PLACEHOLDER.sub(lambda m: tokens[int(m.group(1))], cleaned)
 
 
+# Cleaning a long text costs real time (tens of milliseconds for a typical post, a lot more for a
+# 60 000 character one) and the same stored values are read again and again, by every visitor of a
+# careers page. So the texts that this process has already cleaned are remembered: the result for
+# an input, and every result for itself (what the save path stored is clean by construction, so
+# the first read of it costs nothing). Per process, bounded by entries and by characters. Nothing
+# is trusted without having been cleaned once: an input that was never seen is always cleaned.
+_CLEAN_MAX_ENTRIES = 256
+_CLEAN_MAX_CHARS = 2_000_000
+_clean_cache: OrderedDict[str, str] = OrderedDict()
+_clean_chars = 0
+_clean_lock = threading.Lock()
+
+
+def _remember_clean(source: str, cleaned: str) -> None:
+    global _clean_chars
+    if len(source) > JOB_TEXT_POLICY.max_input:
+        return
+    with _clean_lock:
+        for key in {source, cleaned}:  # a cleaned text is its own clean form
+            if key not in _clean_cache:
+                _clean_cache[key] = cleaned
+                _clean_chars += len(key)
+        while _clean_cache and (
+            len(_clean_cache) > _CLEAN_MAX_ENTRIES or _clean_chars > _CLEAN_MAX_CHARS
+        ):
+            old, _ = _clean_cache.popitem(last=False)
+            _clean_chars -= len(old)
+
+
 def sanitize_job_text(source: str | None) -> str:
     """A job description, responsibilities or requirements as it may be stored. An empty result
-    (no visible text, e.g. ``<p></p>``) is ``""``."""
-    cleaned = sanitize_html(source, policy=JOB_TEXT_POLICY)
-    return "" if is_blank_html(cleaned) else cleaned.strip()
+    (no visible text, e.g. ``<p></p>``) is ``""``. Input that ``check_markup`` refuses comes back
+    as escaped text (writers call ``check_markup`` first and answer with an error instead)."""
+    text = source or ""
+    with _clean_lock:
+        hit = _clean_cache.get(text)
+        if hit is not None:
+            _clean_cache.move_to_end(text)
+            return hit
+    cleaned = sanitize_html(text, policy=JOB_TEXT_POLICY)
+    cleaned = "" if is_blank_html(cleaned) else cleaned.strip()
+    _remember_clean(text, cleaned)
+    return cleaned
 
 
 # --- reading the HTML back -------------------------------------------------------------------
@@ -342,8 +439,11 @@ class _TextExtractor(HTMLParser):
 
 def html_to_text(source: str | None) -> str:
     """The visible text of ``source``. Safe on any input (it never evaluates markup)."""
+    text = _clean_input(source)
+    if complexity_problem(text, EMAIL_POLICY):  # unparsed: the text as it is (it is plain text)
+        return text[: EMAIL_POLICY.max_input]
     parser = _TextExtractor()
-    parser.feed(_clean_input(source))
+    parser.feed(text)
     parser.close()
     return parser.text()
 
@@ -358,12 +458,12 @@ def text_to_html(text: str | None) -> str:
     """Plain text as escaped paragraphs: a blank line starts a paragraph, a single line break
     becomes ``<br>``. Empty text stays empty. ``html_to_text`` reads it back."""
     normal = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    if not normal:
+    if not _INVISIBLE.sub("", normal):  # nothing visible (e.g. zero-width characters only)
         return ""
     paragraphs = re.split(r"\n[ \t]*\n+", normal)
     return "".join(
         "<p>" + "<br>".join(html.escape(line, quote=False) for line in para.strip("\n").split("\n"))
         + "</p>"
         for para in paragraphs
-        if para.strip()
+        if _INVISIBLE.sub("", para)
     )

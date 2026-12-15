@@ -217,3 +217,31 @@ def test_clone_copies_the_html_as_is(company, hr_admin, api):
         "<ul><li>x</li></ul>",
         "<h3>R</h3>",
     )
+
+
+def test_a_markup_bomb_is_refused_quickly_with_a_field_error_and_nothing_is_saved(
+    company, hr_admin, api
+):
+    import time
+
+    job = make_job(company, description="<p>keep</p>")
+    for bomb in ("<p " * 30_000, "<a href='" * 10_000, "<!--" * 20_000):
+        start = time.perf_counter()
+        resp = patch(api, hr_admin, job, {"description": bomb, "title": "Changed"})
+        assert time.perf_counter() - start < 3
+        body = assert_problem(resp, 400, "VALIDATION_ERROR")
+        assert "formatting" in body["fieldErrors"]["description"][0]
+    job.refresh_from_db()
+    assert (job.title, job.description) != ("Changed", "")
+    assert job.description == "<p>keep</p>"
+
+
+def test_over_60000_raw_characters_is_refused_even_if_most_of_it_is_removed(
+    company, hr_admin, api
+):
+    job = make_job(company)
+    padded = "<p>a</p>" + "<script>" + "x" * 60_000 + "</script>"
+    body = assert_problem(patch(api, hr_admin, job, {"description": padded}), 400, "VALIDATION_ERROR")
+    assert body["fieldErrors"]["description"] == [
+        "This text has too much formatting; simplify it."
+    ]

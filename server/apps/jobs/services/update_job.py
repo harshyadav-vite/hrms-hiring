@@ -28,7 +28,13 @@ from core.base_models import diff_changed, snapshot
 from core.errors import StateNotAllowed, ValidationFailed
 from core.events import record_event
 from core.filters import IST
-from core.html_sanitizer import html_to_text, sanitize_job_text
+from core.html_sanitizer import (
+    JOB_TEXT_POLICY,
+    MarkupTooComplex,
+    check_markup,
+    html_to_text,
+    sanitize_job_text,
+)
 
 SNAPSHOT_FIELDS = [
     "title", "slug", "requisition", "locations", "employment_type", "exp_min_years",
@@ -83,7 +89,13 @@ def active_people(ctx, ids: list, field: str) -> list:
 def clean_rich_text(field: str, raw: str | None) -> str:
     """A description, responsibilities or requirements text as it is stored: sanitised HTML (only
     the job-text allow-list survives, see ``core.html_sanitizer``), ``""`` when nothing visible is
-    left. Raises ``VALIDATION_ERROR`` when the visible text or the HTML is too long."""
+    left. Raises ``VALIDATION_ERROR`` when the visible text or the HTML is too long, or when the
+    markup is so broken that parsing it is refused (``core.html_sanitizer.check_markup``: input
+    over 60 000 characters, or many tags that never close)."""
+    try:
+        check_markup(raw, JOB_TEXT_POLICY)
+    except MarkupTooComplex as exc:
+        raise _fail(field, str(exc)) from exc
     clean = sanitize_job_text(raw)
     if len(html_to_text(clean)) > MAX_TEXT:
         raise _fail(field, f"Keep this under {MAX_TEXT:,} characters.")
