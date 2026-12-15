@@ -147,6 +147,13 @@ async function toForm(u: ReturnType<typeof user>, email = "ravi.kumar@example.te
   await screen.findByLabelText(/^Full name/);
 }
 
+/** Email and code, then the returning-applicant card; resolves to its heading. */
+async function toChoice(u: ReturnType<typeof user>, email = "ravi.kumar@example.test") {
+  await u.type(await screen.findByLabelText(/Email address/), email);
+  await u.click(screen.getByRole("button", { name: "Send me a code" }));
+  return screen.findByRole("heading", { level: 2, name: "Welcome back" });
+}
+
 async function fillForm(u: ReturnType<typeof user>, phone = "9876543210") {
   await u.type(screen.getByLabelText(/^Full name/), "  Ravi Kumar ");
   await u.type(screen.getByLabelText(/^Phone number/), phone);
@@ -350,15 +357,42 @@ describe("autosave (G06)", () => {
     first.unmount();
 
     renderApp(registry, { route: ROUTE });
-    await toForm(u);
-    expect(
-      await screen.findByText(/We restored the answers you typed earlier/),
-    ).toBeInTheDocument();
+    await toChoice(u);
+    await u.click(screen.getByRole("button", { name: "Continue where you left off" }));
+    await screen.findByLabelText(/^Full name/);
     expect(screen.getByLabelText(/^Why this role/)).toHaveValue("I like audit work");
     expect(screen.getByLabelText(/^Full name/)).toHaveValue("");
-    await u.click(screen.getByRole("button", { name: "Start over" }));
+    expect(screen.getByLabelText(/^Email address/)).toHaveValue("ravi.kumar@example.test");
+  });
+
+  it("asks first, and Start new clears the draft and shows an empty form", async () => {
+    serve();
+    const u = user();
+    saveDraft("job-1", schema, { qnote: "Earlier thoughts" }, "ravi.kumar@example.test");
+    renderApp(registry, { route: ROUTE });
+    await toChoice(u);
+    // nothing of the draft is on screen before the choice
+    expect(screen.queryByLabelText(/^Full name/)).toBeNull();
+    expect(screen.queryByText(/Earlier thoughts/)).toBeNull();
+    expect(window.localStorage.getItem(draftKey("job-1"))).toContain("Earlier thoughts");
+    await u.click(screen.getByRole("button", { name: "Start new" }));
+    await screen.findByLabelText(/^Full name/);
     expect(screen.getByLabelText(/^Why this role/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Email address/)).toHaveValue("ravi.kumar@example.test");
     expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
+    expect(screen.queryByText(/We restored/)).toBeNull();
+  });
+
+  it("moves focus to the choice heading and has no accessibility violations", async () => {
+    serve();
+    const u = user();
+    saveDraft("job-1", schema, { qnote: "Earlier thoughts" }, "ravi.kumar@example.test");
+    const { container } = renderApp(registry, { route: ROUTE });
+    const heading = await toChoice(u);
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Continue where you left off" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Start new" })).toBeEnabled();
+    expect(await axeViolations(container)).toEqual([]);
   });
 
   it("deletes the draft when a different email is verified on the same browser", async () => {
@@ -373,7 +407,7 @@ describe("autosave (G06)", () => {
     renderApp(registry, { route: ROUTE });
     await toForm(u, "someone.else@example.test");
     expect(screen.getByLabelText(/^Why this role/)).toHaveValue("");
-    expect(screen.queryByText(/We restored/)).toBeNull();
+    expect(screen.queryByText(/Continue where you left off/)).toBeNull();
     expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
   });
 
@@ -391,7 +425,7 @@ describe("autosave (G06)", () => {
     renderApp(registry, { route: ROUTE });
     await toForm(u);
     expect(screen.getByLabelText(/^Why this role/)).toHaveValue("");
-    expect(screen.queryByText(/We restored/)).toBeNull();
+    expect(screen.queryByText(/Continue where you left off/)).toBeNull();
     expect(window.localStorage.getItem(draftKey("job-1"))).toBeNull();
   });
 
