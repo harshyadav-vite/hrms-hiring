@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from apps.companies.models import SenderAddress
 from tests.integration.route_spec import RouteSpec
 
@@ -16,6 +18,11 @@ def sender_for(company) -> dict:
         defaults={"from_name": "VDTC Careers", "last_test_ok": None},
     )
     return {"id": str(sender.pk)}
+
+
+def random_company_id(_company) -> dict:
+    """A company id that does not exist: the admin routes answer 404 for it, never a 5xx."""
+    return {"id": str(uuid.uuid4())}
 
 
 ROUTE_SPECS: list[RouteSpec] = [
@@ -90,5 +97,29 @@ ROUTE_SPECS: list[RouteSpec] = [
         ("GET",),
         access="public",
         url_kwargs=lambda company: {"slug": company.slug},
+    ),
+    # Admin area (global, technical admin only): all companies, add a company.
+    RouteSpec(
+        "companies:admin-list", ("GET", "POST"), access="permission", permission="companies.create"
+    ),
+    RouteSpec(
+        "companies:admin-check", ("GET",), access="permission", permission="companies.create"
+    ),
+    RouteSpec(
+        "companies:admin-deactivate",
+        ("POST",),
+        access="permission",
+        permission="companies.create",
+        url_kwargs=random_company_id,
+        object_scoped=True,
+        body=REASON_PROBE,
+    ),
+    RouteSpec(
+        "companies:admin-reactivate",
+        ("POST",),
+        access="permission",
+        permission="companies.create",
+        url_kwargs=random_company_id,
+        object_scoped=True,
     ),
 ]

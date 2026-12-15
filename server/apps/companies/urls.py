@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.companies import public_views, views
+from apps.companies import public_views, views, views_admin
 
 company_urlpatterns: list = [
     path("settings", views.SettingsView.as_view(), name="companies:settings"),
@@ -30,7 +30,26 @@ company_urlpatterns: list = [
         name="companies:sender-activate",
     ),
 ]  # mounted at /api/v1/c/<slug:company>/
-global_urlpatterns: list = []  # mounted at /api/v1/
+global_urlpatterns: list = [
+    path(
+        "admin/companies", views_admin.CompanyAdminListView.as_view(), name="companies:admin-list"
+    ),
+    path(
+        "admin/companies/check",
+        views_admin.CompanyCheckView.as_view(),
+        name="companies:admin-check",
+    ),
+    path(
+        "admin/companies/<uuid:id>/deactivate",
+        views_admin.CompanyDeactivateView.as_view(),
+        name="companies:admin-deactivate",
+    ),
+    path(
+        "admin/companies/<uuid:id>/reactivate",
+        views_admin.CompanyReactivateView.as_view(),
+        name="companies:admin-reactivate",
+    ),
+]  # mounted at /api/v1/
 public_urlpatterns: list = [
     path(
         "companies/<slug:slug>/logo",

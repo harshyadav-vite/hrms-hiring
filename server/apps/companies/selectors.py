@@ -127,3 +127,62 @@ def list_senders(company: Company) -> list[dict]:
         }
         for s in rows
     ]
+
+
+# --- Admin area: all companies (U41, technical admin only) --------------------------------------
+
+
+def admin_company_queryset():
+    """Every company (any status) with its people count and published-job count.
+
+    The counts are subqueries over the company's own rows (no raw SQL, no cross-company join).
+    """
+    from django.db.models import Count, IntegerField, OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+
+    from apps.accounts.models import CompanyMembership
+    from apps.jobs.models import JobPost
+
+    def count_of(model, **where):
+        grouped = (
+            model.objects.filter(company=OuterRef("pk"), **where)
+            .order_by()
+            .values("company")
+            .annotate(n=Count("pk"))
+            .values("n")
+        )
+        return Coalesce(Subquery(grouped, output_field=IntegerField()), 0)
+
+    return Company.objects.select_related("logo").annotate(
+        people_count=count_of(CompanyMembership, status="active", user__status="active"),
+        open_jobs=count_of(JobPost, state="published"),
+    )
+
+
+def admin_company_payload(company: Company) -> dict:
+    """One row of the Companies screen. No secret, no mail server detail: only the three ticks."""
+    status = setup_status(company)
+    return {
+        "id": str(company.id),
+        "name": company.name,
+        "legal_name": company.legal_name,
+        "code": company.code,
+        "slug": company.slug,
+        "status": company.status,
+        "setup": {
+            "smtp_ok": status["smtp_ok"],
+            "domains_ok": status["domains_ok"],
+            "sender_ok": status["sender_ok"],
+            "complete": status["complete"],
+        },
+        "people_count": getattr(company, "people_count", None),
+        "open_jobs": getattr(company, "open_jobs", None),
+        "created_at": company.created_at,
+        "updated_at": company.updated_at,
+        "deactivated_at": company.deactivated_at,
+        "deactivation_reason": company.deactivation_reason,
+        "logo_url": logo_url(company, versioned=True),
+        "brand_tokens": company.brand_tokens,
+        "allowed_email_domains": list(company.allowed_email_domains),
+        "allowed_origins": list(company.allowed_origins),
+    }
