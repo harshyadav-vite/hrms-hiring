@@ -62,6 +62,7 @@ def seed_company(c: CompanyBundle, tally: Tally, size: str, index: int) -> None:
     seed_templates(c.company)  # J01: the ten candidate emails, wording editable in the app
     foundation.ensure_mail_setup(c, tally)
     foundation.ensure_masters(c, tally)
+    foundation.ensure_v16_masters(c, tally)
     foundation.ensure_users(c, tally, index)
     foundation.ensure_custom_stage(c, tally)
     foundation.ensure_requisitions(c, tally)

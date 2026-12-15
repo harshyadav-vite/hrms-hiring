@@ -160,7 +160,10 @@ def _stages(report: Report, tech: User) -> None:
 
 
 def _masters(report: Report, tech: User) -> None:
-    for slug in ("rejection-reasons", "locations", "departments"):
+    for slug in (
+        "reasons", "signatories", "skills", "qualifications", "answer-lists",
+        "rejection-reasons", "locations", "departments",
+    ):  # fmt: skip
         kind = KINDS[slug]
         label = f"{kind.model._meta.app_label}.{kind.model._meta.model_name}"
         for row in _alive(kind.model, label).select_related("company"):
