@@ -193,9 +193,7 @@ def test_hiring_manager_counts_own_department_and_named_jobs_only(w, api):
     client = api(w.hm)
     assert counts(client, w.j1.pk)["total"] == 1  # department 1
     assert counts(client, w.jn.pk)["total"] == 1  # named hiring manager
-    assert_problem(
-        client.get(stage_counts_url(w.j2.pk)), 404, "NOT_FOUND"
-    )
+    assert_problem(client.get(stage_counts_url(w.j2.pk)), 404, "NOT_FOUND")
 
 
 def test_panel_only_member_counts_only_applications_with_a_live_interview(w, api):
@@ -213,9 +211,7 @@ def test_panel_only_member_counts_only_applications_with_a_live_interview(w, api
 def test_panel_only_member_gets_nothing_for_a_job_without_a_seat(w, api):
     client = api(w.panel_user)
     for job in (w.j1, w.j2, w.jn):
-        assert_problem(
-            client.get(stage_counts_url(job.pk)), 404, "NOT_FOUND"
-        )
+        assert_problem(client.get(stage_counts_url(job.pk)), 404, "NOT_FOUND")
 
 
 def test_cancelling_the_only_interview_removes_it_from_a_panel_members_counts(w, api):
@@ -247,9 +243,7 @@ def test_another_companys_job_is_404_and_leaks_nothing(w, api, foreign):
 
 
 def test_a_user_of_another_company_is_refused(w, api, outsider):
-    assert_other_company_denied(
-        api(outsider), "get", stage_counts_url(w.j1.pk)
-    )
+    assert_other_company_denied(api(outsider), "get", stage_counts_url(w.j1.pk))
 
 
 def test_permission_matrix(w, api, outsider):
