@@ -26,6 +26,7 @@ from core.filters import (
     NumberRangeFilter,
     RelationFilter,
 )
+from core.html_sanitizer import is_blank_html, sanitize_job_text
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -271,7 +272,7 @@ def details_missing(job: JobPost) -> list[str]:
     missing = []
     if job.requisition_id is None:
         missing.append("requisition")
-    if not job.description.strip():
+    if is_blank_html(job.description):
         missing.append("description")
     return missing
 
@@ -365,9 +366,9 @@ def job_detail(ctx, job: JobPost) -> dict:
         "salary_min": job.salary_min if show_pay else None,
         "salary_max": job.salary_max if show_pay else None,
         "show_salary": job.show_salary,
-        "description": job.description,
-        "responsibilities": job.responsibilities,
-        "requirements": job.requirements,
+        "description": sanitize_job_text(job.description),
+        "responsibilities": sanitize_job_text(job.responsibilities),
+        "requirements": sanitize_job_text(job.requirements),
         "skills": list(job.skills or []),
         "hiring_manager": _person(job.hiring_manager),
         "recruiters": sorted(
