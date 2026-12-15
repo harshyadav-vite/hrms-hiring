@@ -9,9 +9,10 @@ from __future__ import annotations
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 
 from apps.applications.appendonly import AppendOnlyModel
-from core.base_models import BaseModel, CompanyOwned
+from core.base_models import ActivationMixin, BaseModel, CompanyOwned
 from core.crypto import EncryptedTextField, decrypt_json, encrypt_json
 
 CORE_STAGES = (
@@ -208,11 +209,25 @@ class Note(BaseModel):
     )
 
 
-class Tag(BaseModel, CompanyOwned):
+class Tag(BaseModel, ActivationMixin, CompanyOwned):
+    """A company-wide applicant tag (names are case-insensitively unique per company).
+
+    ``status`` switches a tag off (no new uses, existing links stay). A tag merged into another is
+    inactive with ``merged_into`` set; its name stays reserved and resolves to the target.
+    """
+
     name = models.CharField(max_length=60)
+    merged_into = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.RESTRICT, related_name="merged_from"
+    )
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["company", "name"], name="tag_unique_name")]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "company", name="tag_unique_name_ci"),
+            models.CheckConstraint(
+                condition=~Q(merged_into=F("id")), name="tag_not_merged_into_itself"
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         self.name = (self.name or "").strip()
