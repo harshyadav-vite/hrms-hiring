@@ -74,7 +74,9 @@ def test_case_duplicates_merge_into_the_oldest_with_one_event_each(at_0002):
     assert Tag.objects.get(pk=distinct).status == "active"
     assert keeper.merged_into_id is None and keeper.deactivated_at is None
 
-    events = Event.objects.filter(event_type="applications.tag.merged").order_by("occurred_at")
+    events = Event.objects.filter(
+        event_type="applications.tag.merged", company_id=company.pk
+    ).order_by("occurred_at")
     assert events.count() == 2
     by_source = {e.payload["sourceId"]: e for e in events}
     assert set(by_source) == {str(second), str(third)}
@@ -101,13 +103,18 @@ def test_the_data_step_runs_twice_without_effect():
     module = importlib.import_module("apps.applications.migrations.0003_tag_admin")
     from django.apps import apps as live_apps
 
-    before_events = Event.objects.filter(event_type="applications.tag.merged").count()
+    before_events = Event.objects.filter(
+        event_type="applications.tag.merged", company_id=company.pk
+    ).count()
     with connection.schema_editor() as editor:
         module.merge_case_duplicates(live_apps, editor)
         module.merge_case_duplicates(live_apps, editor)
     assert Tag.objects.filter(company=company).count() == 1
     assert ApplicationTag.objects.filter(tag=tag).count() == 1
-    assert Event.objects.filter(event_type="applications.tag.merged").count() == before_events
+    assert (
+        Event.objects.filter(event_type="applications.tag.merged", company_id=company.pk).count()
+        == before_events
+    )
 
 
 def test_a_tag_cannot_be_merged_into_itself_at_the_database():

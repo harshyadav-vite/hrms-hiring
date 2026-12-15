@@ -30,7 +30,11 @@ def post(client, tag, action, data=None, **extra):
 
 
 def events(event_type):
-    return Event.objects.filter(event_type=event_type)
+    # Events are append-only and survive the migration test's committed run: look only at
+    # events of companies that still exist in this test.
+    from apps.companies.models import Company
+
+    return Event.objects.filter(event_type=event_type, company_id__in=Company.objects.values("pk"))
 
 
 def link(tag, count=1, company=None):
