@@ -28,6 +28,7 @@ import {
   checksumOf,
   errorReport,
   mappingIsComplete,
+  numberInTextColumnErrors,
   MAX_FILE_BYTES,
   missingRequired,
   unmappedHeaders,
@@ -166,7 +167,11 @@ export function ImportDialog({
     if (!schema || !f) return;
     setStep("checking");
     setProblem("");
-    const client = validateRows(schema, applyMapping(columns, m, p.rows));
+    const client = validateRows(
+      schema,
+      applyMapping(columns, m, p.rows),
+      numberInTextColumnErrors(columns, m, p.rows),
+    );
     try {
       const res = await validate.mutateAsync({
         filename: f.name,
@@ -687,6 +692,7 @@ function PreviewStep({
                 </td>
                 {columns.map((c) => {
                   const errs = r.errors[c.key];
+                  const notes = r.warnings[c.key];
                   return (
                     <td key={c.key} style={{ whiteSpace: "normal", verticalAlign: "top" }}>
                       <span
@@ -698,6 +704,11 @@ function PreviewStep({
                       </span>
                       {errs?.map((m) => (
                         <div key={m} style={{ color: "var(--danger)", fontSize: 12 }}>
+                          {m}
+                        </div>
+                      ))}
+                      {notes?.map((m) => (
+                        <div key={m} style={{ color: "var(--ink-2)", fontSize: 12 }}>
                           {m}
                         </div>
                       ))}

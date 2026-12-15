@@ -72,7 +72,8 @@ export function applyMapping(columns: ImportColumn[], mapping: Mapping, rows: Pa
     Object.fromEntries(
       columns.map((c) => [
         c.key,
-        (mapping[c.key] ? (row[mapping[c.key] as string] ?? "") : "").trim(),
+        // A numeric sheet cell arrives as a JSON number, not text.
+        (mapping[c.key] ? String(row[mapping[c.key] as string] ?? "") : "").trim(),
       ]),
     ),
   );
@@ -135,6 +136,28 @@ export function checkCell(c: ImportColumn, raw: string): { value: string; error?
   }
 }
 
+/**
+ * A number in a column that must stay text (an ID with leading zeros) was typed or formatted as a
+ * number, so a leading zero is already lost. Catches a column the user mapped by hand, whose header
+ * the server could not match. One entry per row, in row order.
+ */
+export function numberInTextColumnErrors(
+  columns: ImportColumn[],
+  mapping: Mapping,
+  rows: ParsedFile["rows"],
+): Array<Record<string, string[]>> {
+  return rows.map((row) => {
+    const out: Record<string, string[]> = {};
+    for (const c of columns) {
+      const header = mapping[c.key];
+      if (c.asText && header && typeof row[header] === "number") {
+        out[c.key] = [`Format the ${c.header} column as text.`];
+      }
+    }
+    return out;
+  });
+}
+
 export interface ClientCheck {
   rows: Array<Record<string, string>>;
   errors: Array<Record<string, string[]>>;
@@ -144,15 +167,16 @@ export interface ClientCheck {
 export function validateRows(
   schema: ImportSchema,
   mapped: Array<Record<string, string>>,
+  extraErrors: ClientCheck["errors"] = [],
 ): ClientCheck {
   const errors: ClientCheck["errors"] = [];
-  const rows = mapped.map((row) => {
+  const rows = mapped.map((row, index) => {
     const out: Record<string, string> = {};
-    const rowErrors: Record<string, string[]> = {};
+    const rowErrors: Record<string, string[]> = { ...(extraErrors[index] ?? {}) };
     for (const c of schema.columns) {
       const r = checkCell(c, row[c.key] ?? "");
       out[c.key] = r.value;
-      if (r.error) rowErrors[c.key] = [r.error];
+      if (r.error && !rowErrors[c.key]) rowErrors[c.key] = [r.error];
     }
     errors.push(rowErrors);
     return out;
@@ -165,6 +189,8 @@ export interface PreviewRow {
   values: Record<string, string>;
   /** Merged client + server messages, by column key. */
   errors: Record<string, string[]>;
+  /** Server notes on a row that will still be imported, by column key. */
+  warnings: Record<string, string[]>;
   status: "valid" | "invalid" | "duplicate";
 }
 
@@ -183,7 +209,7 @@ export function buildPreview(
       errors[k] = [...(errors[k] ?? []), ...v.filter((m) => !(errors[k] ?? []).includes(m))];
     const invalid = Object.keys(errors).length > 0 || srv?.status === "invalid";
     const status: PreviewRow["status"] = invalid ? "invalid" : (srv?.status ?? "valid");
-    return { index, values, errors, status };
+    return { index, values, errors, warnings: srv?.warnings ?? {}, status };
   });
 }
 

@@ -114,7 +114,7 @@ class RequisitionFactory(DjangoModelFactory):
     role_title = "Audit Associate"
     grade = "L2"
     openings = 3
-    reason = "new_role"
+    reason = Requisition.REASON_NEW_ROLE
     justification = "Headcount for the new engagement."
     budget_min = 400000
     budget_max = 600000
