@@ -171,7 +171,11 @@ export default function ApplicantsPage({
         render: (r) => (
           <span className="flex flex-wrap gap-1">
             {r.tags.map((t) => (
-              <ToneChip key={t.id} tone="neutral" label={t.name} />
+              <ToneChip
+                key={t.id}
+                tone="neutral"
+                label={t.active === false ? `${t.name} (switched off)` : t.name}
+              />
             ))}
           </span>
         ),

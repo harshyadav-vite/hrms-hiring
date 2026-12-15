@@ -129,7 +129,8 @@ export function OverviewTab({
             <Chip
               key={t.id}
               size="small"
-              label={t.name}
+              label={t.active === false ? `${t.name} (switched off)` : t.name}
+              {...(t.active === false ? { variant: "outlined" as const } : {})}
               {...(live.can.tags
                 ? {
                     onDelete: () =>

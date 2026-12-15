@@ -27,4 +27,11 @@ export const routes: ModuleRoute[] = [
     title: "Pipeline board",
     load: () => import("./pages/JobBoardPage"),
   },
+  {
+    path: "settings/tags",
+    area: "company",
+    permission: "applications.tags.manage",
+    title: "Applicant tags",
+    load: () => import("./pages/TagsAdminPage"),
+  },
 ];
