@@ -172,12 +172,25 @@ def test_counts_equal_the_board_and_the_grid(w, api):
         assert len(grid["results"]) == n, key
 
 
-def test_counting_is_one_grouped_query(w, api, django_assert_max_num_queries):
+def test_counting_is_one_grouped_query(w, api):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
     fill(w.j1)
     client = api(w.hr)
     counts(client, w.j1.pk)  # warm caches (session, permissions)
-    with django_assert_max_num_queries(14):
+    with CaptureQueriesContext(connection) as captured:
         counts(client, w.j1.pk)
+    grouped = [q["sql"] for q in captured if "GROUP BY" in q["sql"]]
+    assert len(grouped) == 1, grouped  # one grouped count, however many stages the job has
+
+
+def test_stage_counts_work_on_an_archived_job(w, api):
+    fill(w.j1)
+    w.j1.state = "archived"
+    w.j1.save()
+    body = counts(api(w.hr), w.j1.pk)
+    assert body["total"] == 12 and body["open"] == 8
 
 
 # --- who may ask (allowed / denied / other company) -------------------------------------------
@@ -230,6 +243,15 @@ def test_hr_admin_on_a_panel_still_counts_every_application(w, api):
     assert counts(api(w.hr), w.jp.pk)["total"] == 3
 
 
+def test_a_visible_job_without_the_read_key_is_403_not_404(w, api, monkeypatch):
+    """Visible through the role scope, but neither applications.read nor a panel key on the job."""
+    monkeypatch.setattr(
+        "apps.applications.views.job_permissions", lambda ctx, job: frozenset({"jobs.view"})
+    )
+    resp = api(w.hm).get(stage_counts_url(w.j1.pk))
+    assert_problem(resp, 403, "FORBIDDEN")
+
+
 def test_a_user_with_no_key_and_no_seat_is_refused(w, api):
     resp = api(w.nobody).get(stage_counts_url(w.j1.pk))
     assert_problem(resp, 403, "FORBIDDEN")
@@ -258,11 +280,11 @@ def test_permission_matrix(w, api, outsider):
 @pytest.mark.parametrize("value", ["not-a-uuid", "1", "00000000-0000-0000-0000-000000000000"])
 def test_a_malformed_or_unknown_job_id_is_404(w, api, value):
     resp = api(w.hr).get(f"{BASE}/applications/stage-counts/{value}")
-    assert resp.status_code == 404
+    assert_problem(resp, 404, "NOT_FOUND")
 
 
 def test_the_job_id_is_required(w, api):
-    assert api(w.hr).get(f"{BASE}/applications/stage-counts").status_code == 404
+    assert_problem(api(w.hr).get(f"{BASE}/applications/stage-counts"), 404, "NOT_FOUND")
 
 
 def test_post_is_not_allowed(w, api):

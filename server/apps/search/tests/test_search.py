@@ -189,3 +189,31 @@ def test_a_panel_member_never_gets_the_builder_for_a_job_before_publishing(api, 
     w.jp.save()
     row = next(r for r in find(api(w.panel_user), TOKEN) if r["id"] == str(w.jp.pk))
     assert row["to"] == "/c/vdtc/applicants"
+
+
+def test_interviews_view_alone_is_not_a_panel_seat(api, w, monkeypatch):
+    """A role key ``interviews.view`` without ``jobs.view`` and without a real seat on the panel
+    must not produce a /jobs/<id> link that the job page would refuse."""
+    monkeypatch.setattr(
+        "apps.search.selectors.job_permissions", lambda ctx, job: frozenset({"interviews.view"})
+    )
+    rows = find(api(w.hr), TOKEN)
+    for row in (r for r in rows if r["kind"] == "job" and r["id"] != str(w.jp.pk)):
+        assert row["to"] == "/c/vdtc/applicants", row
+    # w.hr is not on the panel of jp, so even there no job page link
+    jp_row = next(r for r in rows if r["id"] == str(w.jp.pk))
+    assert jp_row["to"] == "/c/vdtc/applicants"
+
+
+def test_a_real_panel_seat_opens_the_job_page_for_a_staff_user_without_jobs_view(
+    api, w, monkeypatch
+):
+    w.jp.panel.add(w.hr)
+    monkeypatch.setattr(
+        "apps.search.selectors.job_permissions", lambda ctx, job: frozenset({"interviews.view"})
+    )
+    rows = find(api(w.hr), TOKEN)
+    jp_row = next(r for r in rows if r["id"] == str(w.jp.pk))
+    assert jp_row["to"] == f"/c/vdtc/jobs/{w.jp.pk}"
+    j1_row = next(r for r in rows if r["id"] == str(w.j1.pk))
+    assert j1_row["to"] == "/c/vdtc/applicants"

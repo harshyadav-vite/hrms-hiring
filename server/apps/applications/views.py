@@ -40,7 +40,7 @@ from apps.applications.serializers import (
     UnmaskInputSerializer,
 )
 from apps.applications.services import access, moves, notes
-from apps.jobs.scoping import get_job_for, panel_jobs
+from apps.jobs.scoping import get_job_for, job_permissions, panel_jobs, visible_jobs
 from core import registries
 from core.bulk import ASYNC_THRESHOLD, Rejected, resolve_selection, run_bulk
 from core.errors import Forbidden, NotFound, ValidationFailed
@@ -228,12 +228,14 @@ class StageCountsView(CompanyAPIView):
 
     def get(self, request, company, job_id):
         ctx = request.ctx
-        # Staff read, else a panel seat on this very job; a job outside the user's scope (another
-        # company's included) is 404 before anything else is judged.
-        try:
-            job = get_job_for(ctx, job_id, need="applications.read")
-        except Forbidden:
-            job = get_job_for(ctx, job_id, need="applications.read_panel")
+        # One lookup: a job outside the user's scope (another company's included) is 404; then the
+        # keys held on this very job decide (staff read, or the panel key of a seat on it).
+        job = visible_jobs(ctx).filter(pk=job_id).first()
+        if job is None:
+            raise NotFound("We could not find that job.")
+        keys = job_permissions(ctx, job)
+        if not keys & {"applications.read", "applications.read_panel"}:
+            raise Forbidden("You do not have permission to do that on this job.")
         return Response(selectors.stage_counts_payload(ctx, job))
 
 
