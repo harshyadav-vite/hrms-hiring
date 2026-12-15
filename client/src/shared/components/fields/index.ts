@@ -1,5 +1,6 @@
 // Form fields (react-hook-form aware, visible labels, aria-describedby errors). CONTRACTS 9.6.
 export { AsyncSelectField, type AsyncSelectFieldProps } from "./AsyncSelectField";
+export { ColourField, type ColourFieldProps } from "./ColourField";
 export { DateField, type DateFieldProps } from "./DateField";
 export { ExperienceField, type Experience } from "./ExperienceField";
 export { FieldShell, type ControlA11y } from "./FieldShell";

@@ -11,7 +11,7 @@ import {
   type CompanySettings,
 } from "@/api/hooks/companies";
 import { useConfirm } from "@/shared/components/confirm";
-import { SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
+import { ColourField, SelectField, focusFirstInvalid } from "@/shared/components/fields";
 import { readableOn } from "@/theme/contrast";
 import { FONT_OPTIONS, brandingSchema, type BrandingValues } from "../schemas";
 
@@ -157,14 +157,14 @@ export function BrandingCard({
       </h2>
       <div className="grid gap-4 md:grid-cols-2">
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-3">
-          <TextField<BrandingValues>
+          <ColourField<BrandingValues>
             control={form.control}
             name="primary"
             label="Primary colour"
             required
             hint="Hex, for example #1B2A4A"
           />
-          <TextField<BrandingValues>
+          <ColourField<BrandingValues>
             control={form.control}
             name="accent"
             label="Accent colour"
