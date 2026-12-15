@@ -39,6 +39,9 @@ SEED_OPTIONS: dict[str, dict] = {
             {"kind": "rejection-reasons", "mode": "empty"},
         ]
     },
+    "stages": {"mode": "none"},
+    "email_templates": {"mode": "none"},
+    "offer_templates": {"mode": "none"},
 }
 
 
