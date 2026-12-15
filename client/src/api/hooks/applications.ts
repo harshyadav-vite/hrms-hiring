@@ -15,6 +15,8 @@ export interface KnockoutFlag {
 export interface TagRef {
   id: string;
   name: string;
+  /** False once HR switched the tag off: it still shows on the applicant and can be removed. */
+  active?: boolean;
 }
 
 export interface ApplicationCan {

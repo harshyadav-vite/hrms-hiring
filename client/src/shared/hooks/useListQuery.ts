@@ -35,9 +35,10 @@ export function cleanParams(
   return out;
 }
 
-/** First path segment of an endpoint, e.g. "/applications/export" -> "applications" (the query-key domain). */
+/** First path segment of an endpoint, e.g. "/applications/export" -> "applications" (the query-key domain).
+ * A query string is not part of it: "/tags?include=switched-off" -> "tags". */
 export function listDomain(endpoint: string): string {
-  return endpoint.replace(/^\/+/, "").split("/")[0] ?? "";
+  return endpoint.replace(/^\/+/, "").split(/[/?]/)[0] ?? "";
 }
 
 /**

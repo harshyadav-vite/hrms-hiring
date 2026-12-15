@@ -10,7 +10,11 @@ POST   applications/<id>/reject             {rejectionReasonId, ...}            
 POST   applications/<id>/restore            {reason}                             restore
 GET    applications/<id>/notes · POST       internal notes (append-only)         notes
 POST   applications/<id>/tags {name} · DELETE applications/<id>/tags/<tagId>     tags
-GET    tags                                 company tags                         read | read_panel
+GET    tags[?include=switched-off]          active tags (+ switched-off: filter)  read | read_panel
+GET    tags/admin                           every tag with uses, status          tags.manage
+PATCH  tags/<id> {name}                     rename                               tags.manage
+POST   tags/<id>/merge {targetId}           merge into another active tag        tags.manage
+POST   tags/<id>/deactivate {reason}|activate                                    tags.manage
 GET    applications/job-options             jobs for the filters                 read | read_panel
 GET    applications/board/<jobId>           kanban columns                       read
 GET    applications/stage-counts/<jobId>    counts per stage for the job page    read | read_panel
@@ -37,9 +41,12 @@ from apps.applications.serializers import (
     RejectFieldsSerializer,
     RestoreInputSerializer,
     TagInputSerializer,
+    TagMergeInputSerializer,
+    TagReasonInputSerializer,
+    TagRenameInputSerializer,
     UnmaskInputSerializer,
 )
-from apps.applications.services import access, moves, notes
+from apps.applications.services import access, moves, notes, tags
 from apps.jobs.scoping import get_job_for, job_permissions, panel_jobs, visible_jobs
 from core import registries
 from core.bulk import ASYNC_THRESHOLD, Rejected, resolve_selection, run_bulk
@@ -202,7 +209,11 @@ class TagListView(CompanyAPIView):
     permission_classes = [*CompanyAPIView.permission_classes, CanRead]
 
     def get(self, request, company):
-        rows = selectors.tag_options(request.ctx, search=request.query_params.get("search", ""))
+        rows = selectors.tag_options(
+            request.ctx,
+            search=request.query_params.get("search", ""),
+            include_switched_off=request.query_params.get("include") == "switched-off",
+        )
         return Response({"results": rows})
 
 
@@ -379,9 +390,78 @@ class ApplicationTagDetailView(CompanyAPIView):
 def _tags_of(application_id) -> list[dict]:
     rows = ApplicationTag.objects.filter(application_id=application_id).select_related("tag")
     return sorted(
-        ({"id": str(r.tag_id), "name": r.tag.name} for r in rows),
+        (
+            {"id": str(r.tag_id), "name": r.tag.name, "active": r.tag.status == "active"}
+            for r in rows
+        ),
         key=lambda t: t["name"].lower(),
     )
+
+
+# --- tags admin (applications.tags.manage) -----------------------------------------------------
+
+CanManageTags = require_permission("applications.tags.manage")
+
+
+class TagAdminListView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanManageTags]
+
+    def get(self, request, company):
+        qs = apply_filters(
+            selectors.tag_admin_queryset(request.ctx),
+            request.query_params,
+            selectors.TAG_ADMIN_SPEC,
+        )
+        return Response(
+            paginate(
+                qs,
+                request.query_params,
+                to_payload=lambda t: selectors.tag_admin_payload(t, uses=t.uses),
+            )
+        )
+
+
+class TagDetailView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanManageTags]
+
+    def patch(self, request, company, id):
+        data = TagRenameInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        tag = tags.rename(request.ctx, id, data.validated_data["name"], request=request)
+        return Response(_tag_response(request, tag))
+
+
+class TagMergeView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanManageTags]
+
+    def post(self, request, company, id):
+        data = TagMergeInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        tag = tags.merge(request.ctx, id, data.validated_data["target_id"], request=request)
+        return Response(_tag_response(request, tag))
+
+
+class TagDeactivateView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanManageTags]
+
+    def post(self, request, company, id):
+        data = TagReasonInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        tag = tags.deactivate(request.ctx, id, data.validated_data["reason"], request=request)
+        return Response(_tag_response(request, tag))
+
+
+class TagActivateView(CompanyAPIView):
+    permission_classes = [*CompanyAPIView.permission_classes, CanManageTags]
+
+    def post(self, request, company, id):
+        tag = tags.activate(request.ctx, id, request=request)
+        return Response(_tag_response(request, tag))
+
+
+def _tag_response(request, tag) -> dict:
+    row = selectors.tag_admin_queryset(request.ctx).get(pk=tag.pk)
+    return selectors.tag_admin_payload(row, uses=row.uses)
 
 
 # --- bulk -------------------------------------------------------------------------------------
@@ -474,6 +554,7 @@ class BulkTagView(CompanyAPIView):
     def post(self, request, company):
         selection, data = _selection(request, BulkTagInputSerializer, "applications.tags")
         name = notes.clean_tag_name(data["name"])
+        notes.check_tag_addable(request.ctx, name)  # a switched-off tag fails once, up front
 
         def row(application_id, ctx):
             notes.add_tag(ctx, application_id, name, request=request)

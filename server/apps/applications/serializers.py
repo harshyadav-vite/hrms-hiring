@@ -64,3 +64,15 @@ class BulkRejectInputSerializer(SelectionSerializer, RejectFieldsSerializer):
 
 class BulkTagInputSerializer(SelectionSerializer):
     name = _Text(max_length=500)
+
+
+class TagRenameInputSerializer(serializers.Serializer):
+    name = _Text(max_length=500)
+
+
+class TagMergeInputSerializer(serializers.Serializer):
+    target_id = serializers.UUIDField()
+
+
+class TagReasonInputSerializer(serializers.Serializer):
+    reason = _Text(max_length=2000)

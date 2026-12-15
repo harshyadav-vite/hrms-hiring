@@ -11,4 +11,14 @@ export const navItems: NavItem[] = [
     icon: "Users",
     permission: "applications.read",
   },
+  {
+    id: "setup-applicant-tags",
+    label: "Applicant tags",
+    to: "settings/tags",
+    area: "company",
+    section: "Setup",
+    order: 28,
+    icon: "Tags",
+    permission: "applications.tags.manage",
+  },
 ];
