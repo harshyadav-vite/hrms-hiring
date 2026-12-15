@@ -560,3 +560,19 @@ def test_an_api_created_company_is_isolated_from_the_source_both_ways(
         f"/api/v1/c/newco/masters/departments/{own_row.pk}", {"name": "Renamed in newco"}
     )
     assert not Department.objects.filter(company=rich_vdtc, name="Renamed in newco").exists()
+
+
+def test_create_copying_every_master_kind_reports_counts(api, tech_admin, company):
+    from apps.companies.tests.test_initialisers import _fill
+    from apps.masters.kinds import KINDS
+
+    _fill(company)
+    body = payload(masters=[{"kind": slug, "mode": "copy", "source": "vdtc"} for slug in KINDS])
+    resp = api(tech_admin).post(URL, body)
+    assert resp.status_code == 201, resp.content
+    counts = resp.json()["initialised"]["masters"]
+    assert set(counts) == set(KINDS)
+    for slug, kind in KINDS.items():
+        assert counts[slug]["created"] == 2 and counts[slug]["source"] == "vdtc", slug
+        assert kind.model.objects.filter(company__slug="newco").count() == 2, slug
+    assert counts["answer-lists"]["itemsCreated"] == 3

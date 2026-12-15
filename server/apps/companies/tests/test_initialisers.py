@@ -8,7 +8,18 @@ import pytest
 
 from apps.companies.models import Company
 from apps.companies.services.initialise import initialise_company
-from apps.masters.models import Department, EmploymentType, Location, RejectionReason
+from apps.masters.company_init import copyable_columns
+from apps.masters.kinds import KINDS
+from apps.masters.models import (
+    REASON_CATEGORIES,
+    AnswerList,
+    AnswerListItem,
+    Department,
+    EmploymentType,
+    Location,
+    ReasonOption,
+    RejectionReason,
+)
 from apps.messaging.merge_fields import CANDIDATE_TYPES
 from apps.messaging.models import EmailTemplate
 from apps.messaging.services.templates import seed_templates
@@ -371,3 +382,155 @@ def test_every_initialiser_leaves_an_event(vdtc_stages, newco):
         "companies.init.email_templates",
         "companies.init.offer_templates",
     }
+
+
+# --- every master kind is copied, generically (C5) ----------------------------------------------------
+
+
+def _values(kind, n: int, *, tag: str = "") -> dict:
+    """Create values for a row of any kind, built from the kind's own description."""
+    values = {kind.label_field: f"{tag}{kind.slug} {n}"[: kind.label_max]}
+    if kind.has_code:
+        values["code"] = f"K{n}{tag.upper()[:3]}".replace(" ", "")
+    for extra in kind.extra_fields:
+        if extra.type == "choice":
+            values[extra.name] = extra.choices[n % len(extra.choices)][0]
+        elif extra.type == "int":
+            values[extra.name] = n
+        else:
+            values[extra.name] = f"{extra.name} {n}"[: extra.max_length]
+    return values
+
+
+def _fill(company, tag: str = "") -> dict:
+    """Two active rows and one inactive row of every kind (items for kinds with children)."""
+    made = {}
+    for slug, kind in KINDS.items():
+        rows = [
+            kind.model.objects.create(company=company, **_values(kind, n, tag=tag)) for n in (1, 2)
+        ]
+        kind.model.objects.create(company=company, status="inactive", **_values(kind, 3, tag=tag))
+        if kind.children is not None:
+            child = kind.children
+            for position, label in enumerate(("Zero", "One", "Two")):
+                child.model.objects.create(
+                    company=company, position=position, label=label, **{child.fk: rows[0]}
+                )
+        made[slug] = rows
+    return made
+
+
+ALL_COPY = {"masters": {"choices": [{"kind": s, "mode": "copy", "source": "vdtc"} for s in KINDS]}}
+
+
+def _content(kind, row) -> dict:
+    return {name: getattr(row, name) for name in copyable_columns(kind.model)}
+
+
+def test_every_kind_is_copied_active_rows_only_and_the_source_is_untouched(
+    company, other_company, newco
+):
+    _fill(company)
+    _fill(other_company, tag="vite ")  # a third party whose rows must never move
+    before_other = {
+        s: k.model.objects.filter(company=other_company).count() for s, k in KINDS.items()
+    }
+    result = run(newco, ALL_COPY)["masters"]
+    for slug, kind in KINDS.items():
+        assert result[slug]["created"] == 2, slug
+        assert result[slug]["skipped"] == 0, slug
+        mine = kind.model.objects.filter(company=newco)
+        theirs = kind.model.objects.filter(company=company, status="active")
+        assert mine.count() == 2 and all(r.status == "active" for r in mine), slug
+        assert sorted(map(lambda r: sorted(_content(kind, r).items()), mine), key=str) == sorted(
+            map(lambda r: sorted(_content(kind, r).items()), theirs), key=str
+        ), slug
+        assert not set(mine.values_list("pk", flat=True)) & set(
+            kind.model.objects.filter(company=company).values_list("pk", flat=True)
+        ), slug
+        assert kind.model.objects.filter(company=company).count() == 3, slug  # source unchanged
+        assert kind.model.objects.filter(company=other_company).count() == before_other[slug]
+    assert result["answer-lists"]["items_created"] == 3
+
+
+def test_copying_every_kind_twice_creates_nothing_more(company, newco):
+    _fill(company)
+    run(newco, ALL_COPY)
+    counts = {s: k.model.objects.filter(company=newco).count() for s, k in KINDS.items()}
+    again = run(newco, ALL_COPY)["masters"]
+    for slug, kind in KINDS.items():
+        assert again[slug]["created"] == 0 and again[slug]["skipped"] == 2, slug
+        assert kind.model.objects.filter(company=newco).count() == counts[slug], slug
+    assert again["answer-lists"]["items_created"] == 0
+    assert AnswerListItem.objects.filter(company=newco).count() == 3
+
+
+def test_answer_list_items_keep_their_order_and_belong_to_the_new_list(company, newco):
+    _fill(company)
+    run(
+        newco,
+        {"masters": {"choices": [{"kind": "answer-lists", "mode": "copy", "source": "vdtc"}]}},
+    )
+    new_list = AnswerList.objects.get(company=newco, name="answer-lists 1")
+    items = list(new_list.items.all())
+    assert [i.label for i in items] == ["Zero", "One", "Two"]
+    assert all(i.company_id == newco.pk and i.answer_list_id == new_list.pk for i in items)
+    source_items = AnswerListItem.objects.filter(answer_list__company=company)
+    assert not {i.pk for i in items} & {i.pk for i in source_items}
+    assert source_items.count() == 3
+    # The second list had no items and is copied empty.
+    assert AnswerList.objects.get(company=newco, name="answer-lists 2").items.count() == 0
+
+
+def test_a_clashing_answer_list_is_skipped_with_its_items(company, newco):
+    _fill(company)
+    mine = AnswerList.objects.create(company=newco, name="ANSWER-LISTS 1")
+    AnswerListItem.objects.create(company=newco, answer_list=mine, label="Mine", position=0)
+    result = run(
+        newco,
+        {"masters": {"choices": [{"kind": "answer-lists", "mode": "copy", "source": "vdtc"}]}},
+    )["masters"]["answer-lists"]
+    assert result["created"] == 1 and result["skipped"] == 1 and result["items_created"] == 0
+    assert [i.label for i in mine.items.all()] == ["Mine"]  # never merged into
+
+
+def test_the_same_reason_may_exist_in_two_categories_and_clashes_only_within_one(company, newco):
+    for category in ("offer_decline", "candidate_withdraw"):
+        ReasonOption.objects.create(company=company, category=category, label="Personal reasons")
+    ReasonOption.objects.create(company=newco, category="offer_decline", label="personal REASONS")
+    result = run(
+        newco, {"masters": {"choices": [{"kind": "reasons", "mode": "copy", "source": "vdtc"}]}}
+    )["masters"]["reasons"]
+    assert result["created"] == 1 and result["skipped"] == 1
+    assert ReasonOption.objects.filter(company=newco).count() == 2
+
+
+@pytest.mark.parametrize("slug", ["qualifications", "reasons", "rejection-reasons"])
+def test_standard_sets_of_the_new_kinds_run_twice(newco, slug):
+    options = {"masters": {"choices": [{"kind": slug, "mode": "standard"}]}}
+    first = run(newco, options)["masters"][slug]
+    assert first["created"] > 0
+    again = run(newco, options)["masters"][slug]
+    assert again["created"] == 0 and again["skipped"] == first["created"]
+    assert KINDS[slug].model.objects.filter(company=newco).count() == first["created"]
+
+
+def test_standard_reasons_cover_every_category(newco):
+    run(newco, {"masters": {"choices": [{"kind": "reasons", "mode": "standard"}]}})
+    categories = set(ReasonOption.objects.filter(company=newco).values_list("category", flat=True))
+    assert categories == {c for c, _ in REASON_CATEGORIES}
+
+
+@pytest.mark.parametrize(
+    "slug", ["skills", "answer-lists", "signatories", "departments", "locations"]
+)
+def test_kinds_without_a_standard_set_refuse_it(newco, slug):
+    with pytest.raises(ValidationFailed) as caught:
+        run(newco, {"masters": {"choices": [{"kind": slug, "mode": "standard"}]}})
+    assert "masters.0.mode" in caught.value.field_errors
+
+
+def test_the_new_kinds_default_to_empty(newco):
+    run(newco, {})
+    for slug in ("skills", "qualifications", "answer-lists", "reasons", "signatories"):
+        assert not KINDS[slug].model.objects.filter(company=newco).exists(), slug
