@@ -445,10 +445,13 @@ describe("real sections", () => {
     await waitFor(() => expect(patches.at(-1)).toMatchObject({ title: "Audit Manager" }), {
       timeout: 8000,
     });
-    expect(patches.at(-1)).toMatchObject({
-      title: "Audit Manager",
-      expectedUpdatedAt: "2026-11-30T09:00:00Z",
-    });
+    expect(patches.at(-1)).toMatchObject({ title: "Audit Manager" });
+    // the first request carries the loaded version; a later one (partial title on a slow machine)
+    // carries the version the first save returned
+    expect(patches[0]).toMatchObject({ expectedUpdatedAt: "2026-11-30T09:00:00Z" });
+    if (patches.length > 1) {
+      expect(patches.at(-1)).toMatchObject({ expectedUpdatedAt: "2026-11-30T10:00:00Z" });
+    }
     // the preview followed the typing
     const aside = screen.getByRole("complementary", { name: "Candidate preview" });
     expect(within(aside).getByText("Audit Manager")).toBeInTheDocument();
