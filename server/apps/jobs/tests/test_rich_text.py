@@ -223,7 +223,14 @@ def test_oversized_markup_bombs_are_refused_quickly_and_nothing_is_saved(company
     import time
 
     job = make_job(company, description="<p>keep</p>")
-    for bomb in ("<p " * 30_000, "<a href='" * 10_000, "<!--" * 20_000, "<ul>" * 101):
+    for bomb in (
+        "<p " * 30_000,
+        "<a href='" * 10_000,
+        "<!--" * 20_000,
+        "<ul>" * 101,
+        "<x></p>" * 3_001,  # more tags than the cap (max_tags) allows
+        "<b></i>" * 3_001,
+    ):
         start = time.perf_counter()
         resp = patch(api, hr_admin, job, {"description": bomb, "title": "Changed"})
         assert time.perf_counter() - start < 3
@@ -235,7 +242,7 @@ def test_oversized_markup_bombs_are_refused_quickly_and_nothing_is_saved(company
 
 @pytest.mark.parametrize(
     "bomb",
-    ["<a b='x>' " * 5_900, "<!--x>" * 9_900, "<!---x>" * 8_500, "<p " * 19_000, "<![x>" * 11_000],
+    ["<a b='x>' " * 2_900, "<!--x>" * 9_900, "<!---x>" * 8_500, "<p " * 2_900, "<![x>" * 11_000],
 )  # fmt: skip
 def test_markup_bombs_under_the_size_cap_are_cheap_not_slow_and_never_a_500(
     company, hr_admin, api, bomb

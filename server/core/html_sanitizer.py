@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import html
 import re
+import secrets
 import threading
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -99,6 +100,9 @@ class Policy:
     max_input: int = 200_000  # the cap of a rendered message (200 KiB)
     # Most nesting-prone block tags (lists, div, ...) in one text.
     max_nesting_prone: int = 500
+    # Most tags (start and end tags together) in one text. html5 tree building is quadratic in
+    # the number of open elements and of end tags that match nothing, so the total is capped.
+    max_tags: int = 4_000
 
 
 EMAIL_POLICY = Policy(
@@ -125,6 +129,7 @@ JOB_TEXT_POLICY = Policy(
     max_depth=12,
     max_input=60_000,  # the stored-HTML cap of the job texts (update_job.MAX_HTML)
     max_nesting_prone=100,
+    max_tags=3_000,  # about one tag in every 20 characters of a text at the cap
 )
 
 # Kept for the callers that read the email tag list directly.
@@ -132,14 +137,20 @@ ALLOWED_TAGS = EMAIL_POLICY.tags
 ALLOWED_ATTRS = EMAIL_POLICY.attrs
 
 _PLACEHOLDER_TOKEN = re.compile(r"\{\{\s*[a-z_]+\s*\}\}")  # the only template syntax there is
-_PLACEHOLDER = re.compile("\ue000(\\d+)\ue001")
+# Placeholders are set aside as "\ue000<nonce>_<n>\ue001" where the nonce is random for every call:
+# nh3 decodes character references, so a typed "&#xe000;0&#xe001;" would otherwise turn into a
+# live marker. Only markers with this call's nonce are put back.
+_MARKER = re.compile("\ue000([0-9a-f]{16})_(\\d+)\ue001")
 # A link that is exactly one placeholder (quoted either way, or bare). nh3 would drop it as a
 # relative URL, so it is swapped for a stand-in address on the way in and back on the way out.
 _PLACEHOLDER_HREF = re.compile(
-    "(?i)\\bhref\\s*=\\s*(?:\"\ue000(\\d+)\ue001\"|'\ue000(\\d+)\ue001'|\ue000(\\d+)\ue001(?=[\\s>/]))"
+    "(?i)\\bhref\\s*=\\s*(?:\"(\ue000[0-9a-f]{16}_\\d+\ue001)\"|'(\ue000[0-9a-f]{16}_\\d+\ue001)'"
+    "|(\ue000[0-9a-f]{16}_\\d+\ue001)(?=[\\s>/]))"
 )
 _STAND_IN = "https://placeholder.invalid/"
-_STAND_IN_RE = re.compile(r"https://placeholder\.invalid/(\d+)")
+_STAND_IN_RE = re.compile(r"https://placeholder\.invalid/([0-9a-f]{16})/(\d+)")
+_TAG_START = re.compile(r"<[A-Za-z]")
+_TAG_END = re.compile(r"</")
 # An "&" that does not start a complete character reference. nh3 takes time quadratic in a long run
 # of bare "&" (300 000 of them: 3 s), so each is swapped for a private-use character before nh3
 # sees it and written as "&amp;" afterwards: the text comes out the same ("R&D" stays "R&amp;D")
@@ -169,6 +180,10 @@ def complexity_problem(text: str, policy: Policy) -> str | None:
     if len(text) > policy.max_input:
         return TOO_MUCH_FORMATTING
     if len(_NESTING_PRONE.findall(text)) > policy.max_nesting_prone:
+        return TOO_MUCH_FORMATTING
+    # Start tags and end tags are counted apart: well-formed text has as many of each, and the
+    # cleaned form of an accepted text (which closes what was left open) must be accepted again.
+    if max(len(_TAG_START.findall(text)), len(_TAG_END.findall(text))) > policy.max_tags:
         return TOO_MUCH_FORMATTING
     return None
 
@@ -217,13 +232,22 @@ def _text_of(fragment: str) -> str:
 
 
 def _attribute_filter(tag: str, attr: str, value: str) -> str | None:
-    """Runs after nh3's own address check. A link with a control character or a line break in it
-    is dropped; ``colspan`` / ``rowspan`` must be a whole number from 1 to 20."""
-    if attr == "href":
-        return None if _CONTROL_CHARS.search(value) else value
-    if attr in ("colspan", "rowspan"):
-        return str(int(value)) if value.isdigit() and 1 <= int(value) <= 20 else None
-    return None
+    """Runs after nh3's own address check (and must never raise: nh3 swallows a filter's
+    exception and keeps the attribute). A link with a control character or a line break in it is
+    dropped, and so is one that has a placeholder marker in it (a merge field mixed into other
+    text; a link that is exactly one placeholder was swapped for a stand-in address before nh3
+    saw it); ``colspan`` / ``rowspan`` must be a whole number from 1 to 20."""
+    try:
+        if attr == "href":
+            if _CONTROL_CHARS.search(value) or "\ue000" in value or "\ue001" in value:
+                return None
+            return value
+        if attr in ("colspan", "rowspan"):
+            if value.isascii() and value.isdigit() and 1 <= int(value) <= 20:
+                return str(int(value))
+        return None
+    except Exception:  # noqa: BLE001 - whatever it was, the attribute goes
+        return None
 
 
 def _shape(cleaned: str, policy: Policy) -> str:
@@ -266,19 +290,23 @@ def _shape(cleaned: str, policy: Policy) -> str:
     return "".join(out)
 
 
-def _clean(text: str, policy: Policy, placeholders: bool) -> str:
-    """The sanitised form of ``text`` (already through ``_clean_input``). May raise
+def _clean_once(text: str, policy: Policy, placeholders: bool) -> str:
+    """One pass: ``text`` (already through ``_clean_input``) through nh3 and ``_shape``. May raise
     ``MarkupTooComplex``; does not check lengths."""
+    nonce = secrets.token_hex(8)
     tokens: list[str] = []
 
     def stash(match: re.Match) -> str:
         tokens.append(match.group(0))
-        return f"\ue000{len(tokens) - 1}\ue001"
+        return f"\ue000{nonce}_{len(tokens) - 1}\ue001"
 
     if placeholders:
         text = _PLACEHOLDER_TOKEN.sub(stash, text)
         text = _PLACEHOLDER_HREF.sub(
-            lambda m: f'href="{_STAND_IN}{m.group(1) or m.group(2) or m.group(3)}"', text
+            lambda m: 'href="{}{}/{}"'.format(
+                _STAND_IN, *_MARKER.fullmatch(m.group(1) or m.group(2) or m.group(3)).groups()
+            ),
+            text,
         )
     allowed = set(policy.tags) | set(policy.separators)
     cleaned = _nh3_clean(
@@ -294,12 +322,40 @@ def _clean(text: str, policy: Policy, placeholders: bool) -> str:
     )
     cleaned = _shape(cleaned.replace(_AMP, "&amp;"), policy)
     if placeholders:
+
+        def put_back(match: re.Match) -> str:
+            nonce_in, number = match.group(1), int(match.group(2))
+            return tokens[number] if nonce_in == nonce and number < len(tokens) else match.group(0)
+
         cleaned = _STAND_IN_RE.sub(
-            lambda m: f"\ue000{m.group(1)}\ue001" if int(m.group(1)) < len(tokens) else m.group(0),
+            lambda m: (
+                f"\ue000{m.group(1)}_{m.group(2)}\ue001"
+                if m.group(1) == nonce and int(m.group(2)) < len(tokens)
+                else m.group(0)
+            ),
             cleaned,
         )
-        cleaned = _PLACEHOLDER.sub(lambda m: tokens[int(m.group(1))], cleaned)
-    return cleaned
+        cleaned = _MARKER.sub(put_back, cleaned)
+    # Whatever marker character is still there was typed (as a character reference): not ours.
+    return cleaned.replace("\ue000", "").replace("\ue001", "").replace(_AMP, "")
+
+
+MAX_PASSES = 3
+
+
+def _clean(text: str, policy: Policy, placeholders: bool) -> str:
+    """The sanitised form of ``text``, cleaned until a second pass changes nothing (a browser's
+    tree building is not always idempotent: ``<h3>a<h3>b`` nests, then the next pass splits).
+    ``MarkupTooComplex`` if it has not settled after ``MAX_PASSES``."""
+    current = _clean_once(text, policy, placeholders)
+    for _ in range(MAX_PASSES - 1):
+        following = _clean_once(current, policy, placeholders)
+        if following == current:
+            return current
+        current = following
+    if _clean_once(current, policy, placeholders) != current:
+        raise MarkupTooComplex("This text has too much formatting; simplify it.")
+    return current
 
 
 def sanitize_html(
@@ -324,7 +380,12 @@ def sanitize_html(
         problem = complexity_problem(text, policy)
         if problem:
             raise MarkupTooComplex(problem)
-        return _clean(text, policy, placeholders)
+        cleaned = _clean(text, policy, placeholders)
+        # What is stored is read (cleaned) again: a result that would be refused as input is
+        # refused now, so a writer never saves a text the readers would show as escaped markup.
+        if complexity_problem(cleaned, policy):
+            raise MarkupTooComplex(TOO_MUCH_FORMATTING)
+        return cleaned
     except MarkupTooComplex:
         if strict:
             raise

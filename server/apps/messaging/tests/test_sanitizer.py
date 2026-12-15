@@ -107,3 +107,51 @@ def test_templates_full_of_unfinished_tags_are_cheap_and_never_an_unexpected_err
 def test_the_email_sanitiser_gives_back_text_not_markup_for_input_it_will_not_parse():
     out = sanitize_html("<script>x</script>" + "y" * 200_001)
     assert "<" not in out
+
+
+# --- C7 (M1): a typed reference to a marker character is just text ------------------------------
+
+_TYPED_MARKERS = [
+    "&#xe000;0&#xe001;",
+    "&#57344;0&#57345;",
+    "&#xe000;7&#xe001;",
+    "&#xe000;0123456789abcdef_0&#xe001;",
+    "&#xe002;",
+]
+
+
+@pytest.mark.parametrize("typed", _TYPED_MARKERS)
+def test_a_typed_marker_reference_is_not_an_error_and_not_a_placeholder(typed):
+    from apps.messaging import templating
+    from apps.messaging.merge_fields import sample_context
+
+    source = f'<p>Hello {typed} {{{{ candidate_name }}}}</p><a href="{{{{ status_link }}}}">x</a>'
+    checked = templating.check_source("application_received", "Subj", source)  # no IndexError
+    assert checked.body_html.count("{{ candidate_name }}") == 1
+    assert checked.body_html.count('href="{{ status_link }}"') == 1
+    for ch in ("", "", ""):
+        assert ch not in checked.body_html
+    # the template is stored as it was checked; preview and delivery fill it in the same way
+    subject, rendered = templating.render_preview(
+        "application_received",
+        checked.subject,
+        checked.body_html,
+        sample_context("application_received", company_name="Acme"),
+    )
+    assert "{{" not in rendered and "" not in rendered and "" not in rendered
+    assert "placeholder.invalid" not in rendered
+
+
+def test_the_repro_of_the_review_does_not_raise():
+    from apps.messaging import templating
+
+    templating.check_source("application_received", "Subj", "<p>Hello &#xe000;0&#xe001;</p>")
+
+
+def test_typed_markers_cannot_pick_a_placeholder_that_was_not_typed():
+    from apps.messaging import templating
+
+    # no placeholder in the template: none may appear after cleaning, whatever index is typed
+    for typed in ("&#xe000;0&#xe001;", "&#xe000;0123456789abcdef_0&#xe001;"):
+        checked = templating.check_source("application_received", "Subj", f"<p>a {typed} b</p>")
+        assert "{{" not in checked.body_html

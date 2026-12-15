@@ -352,7 +352,7 @@ def test_a_full_size_ordinary_document_is_fast_and_unchanged():
 
 
 def test_check_markup_refuses_oversized_and_over_nested_input_and_accepts_the_rest():
-    for bad in ("x" * 60_001, "<ul>" * 101, "<div>" * 101):
+    for bad in ("x" * 60_001, "<ul>" * 101, "<div>" * 101, "<p>" * 3_001, "</y>" * 3_001):
         with pytest.raises(MarkupTooComplex):
             check_markup(bad, JOB_TEXT_POLICY)
     with pytest.raises(MarkupTooComplex):
@@ -365,7 +365,7 @@ def test_check_markup_refuses_oversized_and_over_nested_input_and_accepts_the_re
         "if a<b and c<d then 1 < 2 > 0",  # a person typing comparisons
         "<p>R&amp;D</p>",
         "<!-- note --><p>x</p>",
-        "<p " * 15_000,  # unfinished tags are not refused: they cost nothing now
+        "<p " * 2_900,  # unfinished tags cost nothing; only their number is capped (max_tags)
         "x" * 60_000,
     ):
         check_markup(fine, JOB_TEXT_POLICY)
@@ -493,3 +493,225 @@ def test_links_with_control_characters_or_relative_addresses_lose_the_href():
     for bad in ("https://x.test/a\nb", "https://x.test/a\x01b", "/rel", "//evil.test", "#f"):
         assert sanitize_job_text(f'<p><a href="{bad}">t</a></p>') == "<p><a>t</a></p>", bad
     assert sanitize_job_text('<a href="https://x.test/a b">t</a>') == '<a href="https://x.test/a b">t</a>'
+
+
+# --- C7: the cap on the number of tags (M2) --------------------------------------------------------
+
+def _capped(pattern: str, policy, size: int) -> str:
+    """``pattern`` repeated as often as the policy's tag cap lets one text hold it, then padded
+    with text up to ``size``: the most expensive text the guard still lets through."""
+    per = max(len(hs._TAG_START.findall(pattern)), len(hs._TAG_END.findall(pattern)), 1)
+    reps = min(policy.max_tags // per, policy.max_nesting_prone * 100)
+    nesting = len(hs._NESTING_PRONE.findall(pattern))
+    if nesting:
+        reps = min(reps, policy.max_nesting_prone // nesting)
+    body = pattern * reps
+    return (body + "x " * size)[:size]
+
+
+CAPPED_PATTERNS = [
+    "<x>", "</p>", "</y>", "<x></p>", "<x></y>", "<x></p></y>", "<optgroup>", "<option>", "<li>",
+    "<b></i>", "<b><i></b></i>", "<a>", "</a>", "</span>", "</td>", "<p>", "<p></y>", "<span><p>",
+    "<td>", "<tr>", "<table>", "<select>", "<h3>", "<h4>", "<u>", "<em></strong>", "<br>", "</br>",
+    "<a href='x'>", "<a><b></a>",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("pattern", CAPPED_PATTERNS, ids=repr)
+@pytest.mark.parametrize(("policy", "size", "bound"), SIZES)
+def test_the_densest_text_the_tag_cap_lets_through_is_fast(pattern, policy, size, bound):
+    source = _capped(pattern, policy, size)
+    assert complexity_problem(source, policy) is None, "the payload must be allowed in"
+    assert _timed(source, policy) < bound, pattern
+    # and through the writers' entry point, with all three job fields at once
+    start = time.perf_counter()
+    for _ in range(3):
+        try:
+            sanitize_job_text(source, strict=True)
+        except MarkupTooComplex:
+            pass
+    assert time.perf_counter() - start < bound * 3
+
+
+@pytest.mark.parametrize("pattern", CAPPED_PATTERNS, ids=repr)
+def test_the_densest_email_body_through_check_source_is_fast(pattern):
+    source = "<p>Hi {{ candidate_name }}</p>" + _capped(pattern, EMAIL_POLICY, 50_000)[:49_950]
+    start = time.perf_counter()
+    try:
+        templating.check_source("application_received", "Hello", source)
+    except ValidationFailed:
+        pass  # refusing is fine; being slow is not
+    assert time.perf_counter() - start < SLOW, pattern
+
+
+def test_html_to_text_at_the_email_cap_is_fast_for_every_pattern():
+    for pattern in CAPPED_PATTERNS + PATHOLOGICAL:
+        source = _payload(pattern, EMAIL_POLICY.max_input)
+        start = time.perf_counter()
+        html_to_text(source)
+        assert time.perf_counter() - start < 1.5, pattern
+
+
+def test_the_tag_cap_counts_start_and_end_tags_apart_and_keeps_its_own_output_acceptable():
+    for policy in (JOB_TEXT_POLICY, EMAIL_POLICY):
+        n = policy.max_tags
+        assert complexity_problem("<x>" * n, policy) is None
+        assert complexity_problem("<x>" * (n + 1), policy)
+        assert complexity_problem("</x>" * (n + 1), policy)
+        assert complexity_problem("<x></x>" * n, policy) is None  # n pairs are n of each
+        # "<li>" * n is cleaned to n pairs: it must still be acceptable as input
+        out = sanitize_html("<li>" * (n - 5), policy=policy, strict=True)
+        assert complexity_problem(out, policy) is None
+        assert sanitize_html(out, policy=policy) == out
+        # stray end tags become empty paragraphs: opening count grows, still within the cap
+        out = sanitize_html("</p>" * (n - 5), policy=policy, strict=True)
+        assert sanitize_html(out, policy=policy) == out
+    body = "<p>Hi {{ candidate_name }}</p>" + "<li>" * 3_900  # cleaned: 7 800 tags
+    checked = templating.check_source("application_received", "Hello", body)
+    assert checked.body_html.count("<li>") == 3_900 and "{{ candidate_name }}" in checked.body_html
+
+
+# --- C7: clean until stable (L1) -------------------------------------------------------------------
+
+_SOUP = [
+    "<p>", "</p>", "<h3>", "</h3>", "<h4>", "<ul>", "</ul>", "<ol>", "<li>", "</li>", "<b>",
+    "</b>", "<i>", "</i>", "<u>", "<em>", "<strong>", "</strong>", "<a href='https://a.test/'>",
+    "<a href=\"{{ status_link }}\">", "</a>", "<a>", "<div>", "</div>", "<span>", "<br>", "<td>",
+    "<table>", "</table>", "<tr>", "<tbody>", "<select>", "<option>", "<optgroup>", "<svg>",
+    "<script>", "</script>", "<!--", "-->", "<![x>", "'", '"', "&", "&amp;", "&lt;", "&#xe000;0&#xe001;",
+    "{{ candidate_name }}", "{", "}", "x", " ", "text", "<", ">", "<<", "<h3>'<b>", "<x>", "</y>",
+    "<td colspan='2'>", "<td colspan='\u00b2'>", "<noscript>", "<textarea>", "<title>",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_property_sanitising_twice_equals_sanitising_once(seed):
+    rng = random.Random(4700 + seed)
+    cases = [
+        ("job", dict(policy=JOB_TEXT_POLICY)),
+        ("email", dict(policy=EMAIL_POLICY)),
+        ("email+placeholders", dict(policy=EMAIL_POLICY, placeholders=True)),
+    ]
+    for _ in range(500):
+        source = "".join(rng.choice(_SOUP) for _ in range(rng.randint(1, 40)))
+        for label, kwargs in cases:
+            try:
+                once = sanitize_html(source, strict=True, **kwargs)
+            except MarkupTooComplex:
+                continue  # refused outright: nothing to store
+            assert sanitize_html(once, strict=True, **kwargs) == once, (label, source, once)
+            assert "\ue000" not in once and "\ue001" not in once and "\ue002" not in once
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["<div><h3>'<b><h3>", "<h3>a<h3>b", "<h4><h3>a<h4>", "<a><h3><a>x</a></h3></a>", "<p><p><p>x"],
+)
+def test_texts_that_a_browser_restructures_settle_to_a_fixed_point(source):
+    for policy in (JOB_TEXT_POLICY, EMAIL_POLICY):
+        out = sanitize_html(source, policy=policy, strict=True)
+        assert sanitize_html(out, policy=policy, strict=True) == out
+
+
+def test_a_text_that_never_settles_is_refused_when_writing_and_escaped_when_reading(monkeypatch):
+    counter = iter(range(10**6))
+    monkeypatch.setattr(
+        hs, "_clean_once", lambda text, policy, placeholders: f"<p>{next(counter)}</p>"
+    )
+    with pytest.raises(MarkupTooComplex):
+        sanitize_html("<p>x</p>", strict=True)
+    assert sanitize_html("<p>x</p>") == "&lt;p&gt;x&lt;/p&gt;"
+
+
+# --- C7: typed private-use characters cannot forge a marker (M1) ---------------------------------
+
+def test_a_typed_reference_to_a_marker_character_is_never_a_live_marker():
+    for typed in (
+        "&#xe000;0&#xe001;",
+        "&#57344;0&#57345;",
+        "&#xE000;99&#xE001;",
+        "&#xe000;0123456789abcdef_0&#xe001;",
+        "&#xe000;&#xe001;",
+        "&#xe002;",
+    ):
+        for placeholders in (True, False):
+            out = sanitize_html(
+                f"<p>Hello {typed} {{{{ candidate_name }}}}</p><a href=\"{{{{ status_link }}}}\">x</a>",
+                placeholders=placeholders,
+            )
+            assert "\ue000" not in out and "\ue001" not in out and "\ue002" not in out, typed
+    out = sanitize_html("<p>Hello &#xe000;0&#xe001; {{ candidate_name }}</p>", placeholders=True)
+    assert out == "<p>Hello 0 {{ candidate_name }}</p>"
+
+
+def test_markers_differ_between_calls(monkeypatch):
+    seen = []
+    real = hs._attribute_filter
+
+    def spy(tag, name, value):
+        seen.append(value)
+        return real(tag, name, value)
+
+    monkeypatch.setattr(hs, "_attribute_filter", spy)
+    for _ in range(2):
+        sanitize_html('<a href="{{ status_link }}">x</a>', placeholders=True)
+    stand_ins = [v for v in seen if "placeholder.invalid" in v]
+    assert len(stand_ins) >= 2 and len(set(stand_ins)) == len(stand_ins)  # fresh every pass
+
+
+# --- C7: links in templates (L2) and attribute values that must not raise (L3) --------------------
+
+def test_a_link_may_hold_exactly_one_placeholder_and_nothing_else():
+    keep = [
+        '<a href="{{ status_link }}">x</a>',
+        "<a href='{{ status_link }}'>x</a>",
+        "<a href={{ status_link }}>x</a>",
+    ]
+    for source in keep:
+        assert sanitize_html(source, placeholders=True) == '<a href="{{ status_link }}">x</a>'
+    drop = [
+        '<a href="https://evil.example/?{{ candidate_name }}">x</a>',
+        '<a href="https://evil.example/{{ candidate_name }}">x</a>',
+        '<a href="{{ status_link }}?next=https://evil.example">x</a>',
+        '<a href="{{ status_link }}{{ candidate_name }}">x</a>',
+        '<a href="{{ status_link }} {{ candidate_name }}">x</a>',
+        "<a href=\" {{ status_link }}\">x</a>x",
+        '<a href="x{{ status_link }}">x</a>',
+    ]
+    for source in drop:
+        out = sanitize_html(source, placeholders=True)
+        assert 'href="' not in out or "{{" not in out.split('href="')[1].split('"')[0], (source, out)
+        assert "evil.example" not in out, (source, out)
+    # through the template checker the template is refused (the merge field would vanish), and
+    # the link that holds one whole merge field is accepted
+    with pytest.raises(ValidationFailed):
+        templating.check_source(
+            "application_received",
+            "Hello",
+            '<p>Hi</p><a href="https://evil.example/?{{ candidate_name }}">x</a>',
+        )
+    ok = templating.check_source(
+        "application_received", "Hello", '<p>Hi</p><a href="{{ status_link }}">x</a>'
+    )
+    assert ok.body_html == '<p>Hi</p><a href="{{ status_link }}">x</a>'
+
+
+@pytest.mark.parametrize("value", ["\u00b2", "\u0662", "\uff12", "2\u00b2", "-1", "+2", " 2", "2.0", "", "0", "21", "1e1", "\u2467"])
+def test_unusual_numerals_in_a_span_attribute_are_dropped_without_an_error(value):
+    out = sanitize_html(f'<table><tr><td colspan="{value}" rowspan="{value}">x</td></tr></table>')
+    assert "colspan" not in out and "rowspan" not in out, (value, out)
+    assert sanitize_html('<table><tr><td colspan="2" rowspan="20">x</td></tr></table>') == (
+        '<table><tbody><tr><td colspan="2" rowspan="20">x</td></tr></tbody></table>'
+    )
+
+
+def test_the_attribute_filter_never_raises(monkeypatch):
+    for tag, name, value in (
+        ("td", "colspan", "\u00b2"),
+        ("td", "colspan", None),
+        ("a", "href", None),
+        ("a", "href", "\ue000"),
+        ("p", "title", "x"),
+        ("td", "rowspan", "\ud800"),
+    ):
+        assert hs._attribute_filter(tag, name, value) in (None, value)
