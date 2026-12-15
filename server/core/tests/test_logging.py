@@ -158,7 +158,10 @@ _PROD_ENV = {
 
 
 def _load_prod(**overrides):
-    env = {k: v for k, v in os.environ.items() if k not in _PROD_ENV and k != "ENVIRONMENT"}
+    # The parent process may have loaded a developer .env; dev-only keys must not leak into the
+    # prod check (prod refuses them, which is what test_prod_refuses_unsafe_configuration covers).
+    dev_only = {"ENVIRONMENT", "DEV_MAIL_REDIRECT_TO", "DEV_EXTRA_SENDER_DOMAINS"}
+    env = {k: v for k, v in os.environ.items() if k not in _PROD_ENV and k not in dev_only}
     env.update(_PROD_ENV)
     for key, value in overrides.items():
         if value is None:

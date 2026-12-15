@@ -13,24 +13,27 @@ const ROLE_TONES: Record<string, Tone> = {
   panel_member: "neutral",
 };
 
+/** Labels the shared `roleLabel` does not know (it lists only the assignable roles). */
+const EXTRA_LABELS: Record<string, string> = { [TECHNICAL_ADMIN]: "Technical admin" };
+
 /**
- * The signed-in person's roles in the current company, as chips. `/me` reports a technical
- * admin as the single role "technical_admin"; off a company page the user flag supplies it.
- * Display only: access is still decided by permissions, never by these names.
+ * The signed-in person's roles in the current company, as chips, exactly as `/me` reports them
+ * (a technical admin comes back as the single role "technical_admin"). Off a company page there is
+ * no company, so the user flag supplies the technical admin chip.
+ * Display only: nothing here decides access, which stays with permissions (usePermission).
  */
 export function RoleChips({ className = "" }: { className?: string }) {
   const company = useCurrentCompany();
   const isTechnicalAdmin = useAuthStore((s) => s.me?.user.isTechnicalAdmin ?? false);
-  const roles = [...(company?.roles ?? [])];
-  if (isTechnicalAdmin && !roles.includes(TECHNICAL_ADMIN)) roles.unshift(TECHNICAL_ADMIN);
-  if (roles.length === 0) return null;
+  const shown = company ? company.roles : isTechnicalAdmin ? [TECHNICAL_ADMIN] : [];
+  if (shown.length === 0) return null;
   return (
     <ul aria-label="Your roles" className={`m-0 flex list-none flex-wrap gap-1 p-0 ${className}`}>
-      {roles.map((role) => (
+      {shown.map((role) => (
         <li key={role}>
           <ToneChip
             tone={ROLE_TONES[role] ?? "neutral"}
-            label={role === TECHNICAL_ADMIN ? "Technical admin" : roleLabel(role)}
+            label={EXTRA_LABELS[role] ?? roleLabel(role)}
           />
         </li>
       ))}

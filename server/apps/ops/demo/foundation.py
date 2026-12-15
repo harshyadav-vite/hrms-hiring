@@ -20,6 +20,7 @@ from apps.companies.services.setup import compute_status
 from apps.masters import services as masters
 from apps.masters.kinds import KINDS
 from apps.masters.models import Department, Location, RejectionReason
+from apps.masters.services import update as update_master
 from apps.offers import services as offer_services
 from apps.offers.models import OfferTemplate
 from apps.ops.demo import content, marks
@@ -43,6 +44,54 @@ REJECTION_REASONS = (
     "Compensation expectation too high",
 )
 TEMPLATE_NAME = "Demo offer letter"
+
+# --- V1.6 masters (U44): skills, qualifications, reason lists, signatories, venue addresses ---
+DEMO_SKILLS = (
+    "Communication", "Attention to detail", "MS Excel", "Tally", "GST compliance",
+    "Income tax", "TDS", "Statutory audit", "Internal audit", "Financial reporting",
+    "Accounting standards", "Bookkeeping", "Bank reconciliation", "Payroll", "MS Word",
+    "MS PowerPoint", "Email etiquette", "Time management", "Teamwork", "Problem solving",
+    "Data analysis", "SQL", "Python", "JavaScript", "React", "Customer service",
+    "Documentation", "Research", "Negotiation", "Presentation skills",
+)  # fmt: skip
+DEMO_QUALIFICATIONS = (
+    "Chartered Accountant", "CA Intermediate", "B.Com", "M.Com", "MBA", "B.Tech", "Other",
+)  # fmt: skip
+DEMO_REASONS = {
+    "offer_decline": (
+        "Accepted another offer", "Compensation is lower than expected",
+        "Location or commute", "Personal reasons", "Other",
+    ),
+    "offer_withdraw": (
+        "Position no longer available", "Candidate could not be reached",
+        "Background check not cleared", "Budget changed",
+    ),
+    "offer_revise": ("Compensation revised", "Joining date changed", "Designation changed"),
+    "candidate_withdraw": (
+        "Accepted another job", "No longer interested", "Personal reasons", "Applied by mistake",
+    ),
+    "document_reupload": (
+        "Document is not readable", "Wrong document uploaded", "Document has expired",
+        "Pages are missing",
+    ),
+    "interview_cancel": (
+        "Panel member unavailable", "Position put on hold", "Candidate withdrew",
+    ),
+    "interview_postpone": (
+        "Panel member unavailable", "Candidate requested a new time", "Venue not available",
+    ),
+    "interview_cant_attend": (
+        "Clash with another commitment", "Unwell", "Travel problem", "Personal emergency",
+    ),
+}  # fmt: skip
+DEMO_ADDRESSES = {  # location code -> venue address (fictional)
+    "DEL": "5th Floor, 12 Connaught Place, New Delhi 110001",
+    "NOI": "Tower B, Sector 62, Noida 201301",
+    "GGN": "Level 8, Cyber Park, Sector 43, Gurugram 122002",
+    "REM": "",
+}
+DEMO_SECOND_SIGNATORY = {"vdtc": ("Priya Nair", "Associate Partner, Audit"),
+                         "vite": ("Karan Mehta", "Director, Engineering")}  # fmt: skip
 
 
 @dataclass
@@ -170,7 +219,7 @@ def ensure_masters(c: CompanyBundle, tally: Tally) -> None:
             _ensure_master(
                 c,
                 "locations",
-                {"name": name, "code": code},
+                {"name": name, "code": code, "address": DEMO_ADDRESSES.get(code, "")},
                 Q(name__iexact=name),
                 tally,
                 "locations",
@@ -187,6 +236,41 @@ def ensure_masters(c: CompanyBundle, tally: Tally) -> None:
                 "rejection reasons",
             )
         )
+
+
+def _ensure_location_address(c: CompanyBundle, loc: Location) -> None:
+    """Fill a missing venue address on a demo location (an older demo run made it without)."""
+    address = DEMO_ADDRESSES.get(loc.code, "")
+    if address and not loc.address and marks.is_demo(loc):
+        update_master(c.ctx_tech, KINDS["locations"], loc.pk, {"address": address})
+
+
+def ensure_v16_masters(c: CompanyBundle, tally: Tally) -> None:
+    """Skills, qualifications, one pick-list per reason category, two signatories."""
+    for name in DEMO_SKILLS:
+        _ensure_master(c, "skills", {"name": name}, Q(name__iexact=name), tally, "skills")
+    for name in DEMO_QUALIFICATIONS:
+        _ensure_master(
+            c, "qualifications", {"name": name}, Q(name__iexact=name), tally, "qualifications"
+        )
+    for category, labels in DEMO_REASONS.items():
+        for position, label in enumerate(labels, start=1):
+            _ensure_master(
+                c,
+                "reasons",
+                {"label": label, "category": category, "position": position},
+                Q(category=category, label__iexact=label),
+                tally,
+                "reason options",
+            )
+    people = [c.cfg["sign"], DEMO_SECOND_SIGNATORY[c.slug]]
+    for name, title in people:
+        _ensure_master(
+            c, "signatories", {"name": name, "title": title}, Q(name__iexact=name), tally,
+            "signatories",
+        )  # fmt: skip
+    for loc in c.locations:
+        _ensure_location_address(c, loc)
 
 
 # --- people ---

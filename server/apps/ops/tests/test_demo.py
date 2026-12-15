@@ -23,7 +23,15 @@ from apps.companies.management.commands.seed_companies import seed_companies
 from apps.documents.models import DocumentRequest
 from apps.interviews.models import Interview, InterviewDecision, NegotiatedSalary
 from apps.jobs.models import JobPost
-from apps.masters.models import Department
+from apps.masters.models import (
+    REASON_CATEGORIES,
+    Department,
+    Location,
+    Qualification,
+    ReasonOption,
+    Signatory,
+    Skill,
+)
 from apps.offers import hiring_record, letters
 from apps.offers.models import HiringRecord, OfferLetter
 from apps.ops.demo import content, marks
@@ -80,7 +88,7 @@ def counts() -> dict:
         for model in (
             User, CompanyMembership, Department, Requisition, JobPost, Candidate, Application,
             Interview, InterviewDecision, NegotiatedSalary, AssessmentResult, DocumentRequest,
-            OfferLetter, HiringRecord,
+            OfferLetter, HiringRecord, Skill, Qualification, ReasonOption, Signatory,
         )
     }  # fmt: skip
 
@@ -147,6 +155,21 @@ def test_small_seed_covers_every_stage_and_follows_the_number_rules(world):
         assert match and int(match.group(2)) == year
     letters_made = list(OfferLetter.objects.values_list("reference_no", flat=True))
     assert letters_made and all(OFFER_NUMBER.match(n) for n in letters_made)
+
+    # V1.6 masters: skills, qualifications, a pick-list for every reason category, two
+    # signatories and venue addresses, for each company
+    for slug in ("vdtc", "vite"):
+        assert Skill.objects.filter(company__slug=slug).count() >= 30
+        assert Qualification.objects.filter(
+            company__slug=slug, name="Chartered Accountant"
+        ).exists()
+        categories = set(
+            ReasonOption.objects.filter(company__slug=slug).values_list("category", flat=True)
+        )
+        assert categories == {value for value, _ in REASON_CATEGORIES}
+        assert Signatory.objects.filter(company__slug=slug).count() == 2
+        assert Location.objects.filter(company__slug=slug).exclude(address="").exists()
+    assert Skill.objects.filter(company__slug="vdtc", name="MS Excel").exists()  # on the demo jobs
 
     # people: demo.* on the company domain, DEMO-nnn ids, working logins, one user in both companies
     users = User.objects.filter(email__startswith="demo.")
@@ -272,6 +295,8 @@ def test_runs_twice_then_remove_touches_only_demo_data_then_seed_again(world, ma
         )
         assert resp.status_code >= 400 and "accessToken" not in resp.json()
     assert all(j.state == "archived" for j in JobPost.objects.all())
+    for model in (Skill, Qualification, ReasonOption, Signatory):  # switched off, not deleted
+        assert not model.objects.filter(status="active").exists()
     assert not any(candidate_selectors.job_accepting(j) for j in JobPost.objects.all())
     assert not Application.objects.filter(is_open=True).exists()
 
@@ -281,6 +306,8 @@ def test_runs_twice_then_remove_touches_only_demo_data_then_seed_again(world, ma
     # seed again works: a new generation of requisitions and jobs, users brought back
     world.seed("--size=small", "--company=vdtc")
     assert User.objects.get(email="demo.hr@vdtc.co.in").status == "active"
+    assert Skill.objects.filter(company__slug="vdtc", status="active").count() >= 30
+    assert Signatory.objects.filter(company__slug="vdtc", status="active").count() == 2
     assert JobPost.objects.filter(company__slug="vdtc", state="published").count() == 1
     assert Requisition.objects.filter(company__slug="vdtc").count() == 8  # 4 old + 4 new
     again = counts()

@@ -7,17 +7,17 @@ command), so the same rules and the same event apply to all three.
 from __future__ import annotations
 
 import re
+import uuid
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.masters.kinds import CODE_PATTERN, DEFAULT_EMPLOYMENT_TYPES, Kind
+from apps.masters.kinds import CODE_PATTERN, DEFAULT_EMPLOYMENT_TYPES, ExtraField, Kind
 from apps.masters.models import EmploymentType
 from core.base_models import check_unchanged, diff_changed, snapshot
 from core.errors import NotFound, StateNotAllowed, ValidationFailed
 from core.events import record_event
 
-LABEL_MAX = {"departments": 120, "locations": 120, "employment-types": 80, "rejection-reasons": 200}
 REASON_MIN, REASON_MAX = 3, 500
 
 
@@ -33,20 +33,43 @@ def _snapshot(kind: Kind, obj) -> dict:
     fields = [kind.label_field, "status"]
     if kind.has_code:
         fields.append("code")
+    fields += [f.name for f in kind.extra_fields]
     return snapshot(obj, fields)
 
 
+def _clean_extra(f: ExtraField, raw) -> tuple[object | None, str | None]:
+    """``(value, error)`` for one extra field."""
+    if f.type == "int":
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            return (None, "This is required.") if f.required else (0, None)
+        try:
+            number = int(str(raw).strip())
+        except ValueError:
+            return None, "Enter a whole number."
+        if not f.min_value <= number <= f.max_value:
+            return None, f"Use a number from {f.min_value} to {f.max_value}."
+        return number, None
+    text = _tidy(raw)
+    if not text:
+        return ("", "This is required.") if f.required else ("", None)
+    if len(text) > f.max_length:
+        return None, f"Use {f.max_length} characters or fewer."
+    if f.type == "choice" and text not in f.choice_values:
+        return None, "Choose one of the listed values."
+    return text, None
+
+
 def clean_values(kind: Kind, data: dict, *, partial: bool = False) -> dict:
-    """The label and code of a row, tidied and checked. ``partial`` skips keys not sent."""
+    """Label, code and extra fields of a row, tidied and checked; ``partial`` skips unsent keys."""
     errors: dict[str, list[str]] = {}
-    values: dict[str, str] = {}
+    values: dict[str, object] = {}
     label = kind.label_field
     if not partial or label in data:
         text = _tidy(data.get(label))
         if not text:
             errors[label] = ["This is required."]
-        elif len(text) > LABEL_MAX[kind.slug]:
-            errors[label] = [f"Use {LABEL_MAX[kind.slug]} characters or fewer."]
+        elif len(text) > kind.label_max:
+            errors[label] = [f"Use {kind.label_max} characters or fewer."]
         else:
             values[label] = text
     if kind.has_code and (not partial or "code" in data):
@@ -62,12 +85,22 @@ def clean_values(kind: Kind, data: dict, *, partial: bool = False) -> dict:
             ]
         else:
             values["code"] = code
+    for f in kind.extra_fields:
+        if partial and f.name not in data:
+            continue
+        value, error = _clean_extra(f, data.get(f.name))
+        if error:
+            errors[f.name] = [error]
+        else:
+            values[f.name] = value
     if errors:
         raise ValidationFailed("Please correct the highlighted fields.", field_errors=errors)
     return values
 
 
 def _check_duplicates(kind: Kind, company, values: dict, *, exclude_pk=None) -> None:
+    """``values`` must hold the label, the code (when the kind has one) and the scope fields as
+    they will be saved (on an edit: the row's own values overlaid with the changes)."""
     qs = kind.model.objects.filter(company=company)
     if exclude_pk is not None:
         qs = qs.exclude(pk=exclude_pk)
@@ -83,7 +116,12 @@ def _check_duplicates(kind: Kind, company, values: dict, *, exclude_pk=None) -> 
         if hit:
             note("code", "code", hit)
     else:
-        hit = qs.filter(**{f"{label}__iexact": values[label]}).first() if label in values else None
+        scoped = qs.filter(**{f: values[f] for f in kind.scope_fields if f in values})
+        hit = (
+            scoped.filter(**{f"{label}__iexact": values[label]}).first()
+            if label in values
+            else None
+        )
         if hit:
             note(label, "name" if label == "name" else "text", hit)
         if kind.has_code and values.get("code"):
@@ -148,7 +186,12 @@ def update(ctx, kind: Kind, row_id, data: dict, *, expected_updated_at=None, req
                 field_errors={"code": ["The code cannot be changed once it is set."]},
                 code="CODE_IMMUTABLE",
             )
-        _check_duplicates(kind, ctx.company, values, exclude_pk=obj.pk)
+        effective = {kind.label_field: getattr(obj, kind.label_field)}
+        effective.update({f: getattr(obj, f) for f in kind.scope_fields})
+        if kind.has_code:
+            effective["code"] = obj.code
+        effective.update(values)
+        _check_duplicates(kind, ctx.company, effective, exclude_pk=obj.pk)
         for key, value in values.items():
             setattr(obj, key, value)
         obj.updated_by = ctx.actor
@@ -261,3 +304,218 @@ def seed_employment_types(company) -> int:
                     source="system",
                 )
     return created
+
+
+# --- ordered child rows (the items of an answer list) ---------------------------------------
+
+
+def _item_errors(kind: Kind, items) -> list[dict]:
+    """Checked ``[{"id": str | None, "label": str}]``; raises one error listing every problem."""
+    spec = kind.children
+    problems: list[str] = []
+    if not isinstance(items, list):
+        raise ValidationFailed(
+            "Send the items as a list.", field_errors={"items": ["Send the items as a list."]}
+        )
+    if len(items) > spec.max_items:
+        raise ValidationFailed(
+            f"A list can have at most {spec.max_items} items.",
+            field_errors={"items": [f"Use {spec.max_items} items or fewer."]},
+            code="TOO_MANY_ITEMS",
+        )
+    cleaned: list[dict] = []
+    seen_labels: dict[str, int] = {}
+    seen_ids: set[str] = set()
+    for index, raw in enumerate(items, start=1):
+        raw = raw if isinstance(raw, dict) else {"label": raw}
+        label = _tidy(raw.get("label"))
+        item_id = raw.get("id")
+        if item_id is not None:
+            try:
+                item_id = str(uuid.UUID(str(item_id)))
+            except ValueError:
+                problems.append(f"Item {index} has an unknown id.")
+                continue
+            if item_id in seen_ids:
+                problems.append(f"Item {index} repeats an id.")
+                continue
+            seen_ids.add(item_id)
+        if not label:
+            problems.append(f"Item {index} is empty.")
+        elif len(label) > spec.label_max:
+            problems.append(f"Item {index} is too long (use {spec.label_max} characters or fewer).")
+        elif label.lower() in seen_labels:
+            problems.append(f"Item {index} repeats item {seen_labels[label.lower()]} ({label}).")
+        else:
+            seen_labels[label.lower()] = index
+            cleaned.append({"id": item_id, "label": label})
+    if problems:
+        raise ValidationFailed(
+            "Please correct the items.", field_errors={"items": problems}, code="VALIDATION_ERROR"
+        )
+    return cleaned
+
+
+def replace_items(ctx, kind: Kind, row_id, items, *, expected_updated_at=None, request=None):
+    """Replace the ordered items of one master row in one transaction.
+
+    An item sent with its ``id`` keeps that id (renamed and/or moved); one sent without an id that
+    matches an existing label (ignoring case) keeps the existing id too, so a client that only
+    sends labels cannot break the stable ids forms copy from them. Items not sent are removed.
+    Sending the same list again changes nothing and records nothing.
+    """
+    spec = kind.children
+    if spec is None:
+        raise NotFound("We could not find that master list.")
+    cleaned = _item_errors(kind, items)
+    with transaction.atomic():
+        obj = _locked(kind, ctx, row_id)
+        check_unchanged(obj, expected_updated_at)
+        existing = {
+            str(i.pk): i
+            for i in spec.model.objects.select_for_update().filter(
+                company=ctx.company, **{spec.fk: obj}
+            )
+        }
+        unknown = [e["id"] for e in cleaned if e["id"] and e["id"] not in existing]
+        if unknown:
+            raise ValidationFailed(
+                "Please correct the items.",
+                field_errors={"items": ["One of the items does not belong to this list."]},
+                code="VALIDATION_ERROR",
+            )
+        claimed = {e["id"] for e in cleaned if e["id"]}
+        by_label = {i.label.lower(): k for k, i in existing.items() if k not in claimed}
+        plan: list[tuple[object | None, str]] = []
+        for entry in cleaned:
+            key = entry["id"] or by_label.pop(entry["label"].lower(), None)
+            if key is not None:
+                claimed.add(key)
+            plan.append((existing.get(key) if key else None, entry["label"]))
+        before = [
+            i.label for i in sorted(existing.values(), key=lambda i: (i.position, i.created_at))
+        ]
+        after = [label for _, label in plan]
+        unchanged = (
+            before == after
+            and len(plan) == len(existing)
+            and all(item is not None and item.position == pos for pos, (item, _) in enumerate(plan))
+        )
+        if unchanged:
+            return obj, _items(spec, ctx.company, obj)
+        keep = {str(item.pk) for item, _ in plan if item is not None}
+        removed = [i for k, i in existing.items() if k not in keep]
+        if removed:
+            spec.model.objects.filter(pk__in=[i.pk for i in removed]).delete()
+        renamed = [item for item, label in plan if item is not None and item.label != label]
+        for item in renamed:  # step aside so two items may swap names inside one save
+            spec.model.objects.filter(pk=item.pk).update(label=f"~{item.pk}")
+        fresh = []
+        for position, (item, label) in enumerate(plan):
+            if item is None:
+                fresh.append(
+                    spec.model(
+                        company=ctx.company, label=label, position=position,
+                        created_by=ctx.actor, updated_by=ctx.actor, **{spec.fk: obj},
+                    )
+                )  # fmt: skip
+            else:
+                item.label, item.position, item.updated_by = label, position, ctx.actor
+                item.save(update_fields=["label", "position", "updated_by", "updated_at"])
+        try:
+            with transaction.atomic():
+                spec.model.objects.bulk_create(fresh)
+        except IntegrityError:  # another save added the same label between our reads
+            raise ValidationFailed(
+                "Please correct the items.",
+                field_errors={"items": ["An item with that text already exists."]},
+            ) from None
+        obj.updated_by = ctx.actor
+        obj.save(update_fields=["updated_by", "updated_at"])
+        record_event(
+            event_type=kind.event("items_replaced"),
+            actor=ctx.actor,
+            company=ctx.company,
+            subject=obj,
+            payload={
+                "before": {"items": before},
+                "after": {"items": after},
+                "added": len(fresh),
+                "removed": len(removed),
+            },
+            request=request,
+            source=ctx.source,
+        )
+    return obj, _items(spec, ctx.company, obj)
+
+
+def _items(spec, company, obj) -> list:
+    return list(spec.model.objects.filter(company=company, **{spec.fk: obj}).order_by("position"))
+
+
+def get_items(kind: Kind, company, row_id):
+    from apps.masters.selectors import get_row
+
+    obj = get_row(kind, company, row_id)
+    return obj, _items(kind.children, company, obj)
+
+
+# --- skills: add several at once (the "Add all" of the not-in-the-list panel) ------------------
+
+BULK_SKILLS_MAX = 100
+
+
+def bulk_add_skills(ctx, names, *, request=None) -> dict:
+    """Add skills by name. A name that matches an active skill (any case) is skipped; one that
+    matches an inactive skill is switched back on; the rest are created. Per-name outcome:
+    ``created``, ``reactivated``, ``exists`` or ``invalid``."""
+    from apps.masters.kinds import KINDS
+
+    kind = KINDS["skills"]
+    if not isinstance(names, list) or not names:
+        raise ValidationFailed("Send at least one name.", field_errors={"names": ["Required."]})
+    if len(names) > BULK_SKILLS_MAX:
+        raise ValidationFailed(
+            f"Add at most {BULK_SKILLS_MAX} skills at a time.",
+            field_errors={"names": [f"Use {BULK_SKILLS_MAX} names or fewer."]},
+            code="TOO_MANY_ROWS",
+        )
+    results: list[dict] = []
+    seen: set[str] = set()
+    for raw in names:
+        name = _tidy(raw) if isinstance(raw, str) else ""
+        key = name.lower()
+        if not name or len(name) > kind.label_max:
+            results.append({"name": name[:80], "outcome": "invalid", "id": None})
+            continue
+        if key in seen:
+            results.append({"name": name, "outcome": "exists", "id": None})
+            continue
+        seen.add(key)
+        with transaction.atomic():
+            row = kind.model.objects.filter(company=ctx.company, name__iexact=name).first()
+            if row is None:
+                try:
+                    row = create(ctx, kind, {"name": name}, request=request)
+                    outcome = "created"
+                except DuplicateMaster:  # created by someone else a moment ago
+                    results.append({"name": name, "outcome": "exists", "id": None})
+                    continue
+            elif row.status == "inactive":
+                row = activate(ctx, kind, row.pk, request=request)
+                outcome = "reactivated"
+            else:
+                outcome = "exists"
+        results.append({"name": row.name, "outcome": outcome, "id": str(row.pk)})
+    counts = {o: sum(1 for r in results if r["outcome"] == o) for o in
+              ("created", "reactivated", "exists", "invalid")}  # fmt: skip
+    if counts["created"] or counts["reactivated"]:  # a repeat that changes nothing leaves no trail
+        record_event(
+            event_type=kind.event("bulk_added"),
+            actor=ctx.actor,
+            company=ctx.company,
+            payload={"requested": len(names), **counts},
+            request=request,
+            source=ctx.source,
+        )
+    return {**counts, "results": results}
