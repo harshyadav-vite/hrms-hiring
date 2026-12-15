@@ -1,4 +1,4 @@
-"""Excel import for the four masters (CONTRACTS section 4.18, AS-15). Inserts only.
+"""Excel import for the masters (CONTRACTS section 4.18, AS-15). Inserts only.
 
 Natural key: department = code; the others = name (label), compared ignoring case. A row that
 already exists, in the file or in the database, is skipped (`SKIPPED_DUPLICATE`), never updated.
@@ -16,10 +16,17 @@ def _text(row: dict, key: str) -> str:
     return str(row.get(key) or "").strip()
 
 
+def _scope_values(kind: Kind, row: dict) -> tuple:
+    return tuple(_text(row, f) for f in kind.scope_fields)
+
+
 def _key_for(kind: Kind):
     if kind.slug == "departments":
         return lambda row, ctx: (_text(row, "code").upper(),)
-    return lambda row, ctx: (" ".join(_text(row, kind.label_field).split()).lower(),)
+    return lambda row, ctx: (
+        *_scope_values(kind, row),
+        " ".join(_text(row, kind.label_field).split()).lower(),
+    )
 
 
 def _exists_for(kind: Kind):
@@ -27,7 +34,8 @@ def _exists_for(kind: Kind):
         qs = kind.model.objects.filter(company=ctx.company)
         if kind.slug == "departments":
             return qs.filter(code=key[0]).exists()
-        return qs.filter(**{f"{kind.label_field}__iexact": key[0]}).exists()
+        scope = dict(zip(kind.scope_fields, key[:-1], strict=True))
+        return qs.filter(**scope, **{f"{kind.label_field}__iexact": key[-1]}).exists()
 
     return exists
 
@@ -37,6 +45,8 @@ def _commit_for(kind: Kind):
         data = {kind.label_field: row.get(kind.label_field)}
         if kind.has_code:
             data["code"] = row.get("code")
+        for extra in kind.extra_fields:
+            data[extra.name] = row.get(extra.name)
         try:
             return services.create(ctx, kind, data, import_batch_id=batch.id)
         except services.DuplicateMaster as exc:
@@ -50,52 +60,56 @@ def _commit_for(kind: Kind):
     return commit_row
 
 
-def _spec(kind: Kind, columns: list[ImportColumn]) -> ImportSpec:
+_CODE_HELP = {
+    "departments": "2-16 letters or digits, starting with a letter; used in application numbers",
+    "locations": "Optional. 2 to 16 letters or digits, starting with a letter.",
+}
+_CODE_EXAMPLE = {"departments": "AUD", "locations": "DEL"}
+
+
+def _columns_for(kind: Kind) -> list[ImportColumn]:
+    cols = [
+        ImportColumn(
+            kind.label_field, kind.import_title, "text", required=True, example=kind.import_example
+        )
+    ]
+    if kind.has_code:
+        cols.append(
+            ImportColumn(
+                "code",
+                "Code",
+                "text",
+                required=kind.code_required,
+                help=_CODE_HELP.get(kind.slug, ""),
+                example=_CODE_EXAMPLE.get(kind.slug, ""),
+            )
+        )
+    for extra in kind.extra_fields:
+        cols.append(
+            ImportColumn(
+                extra.name,
+                extra.title,
+                {"choice": "enum", "int": "number"}.get(extra.type, "text"),
+                required=extra.required,
+                help=extra.help,
+                example=extra.example,
+                choices=[(v, label) for v, label in extra.choices] if extra.choices else None,
+            )
+        )
+    return cols
+
+
+def _spec(kind: Kind) -> ImportSpec:
     return ImportSpec(
         entity=kind.slug,
         scope="company",
         permission="masters.manage",
-        columns=columns,
+        columns=_columns_for(kind),
         natural_key=_key_for(kind),
         exists=_exists_for(kind),
         commit_row=_commit_for(kind),
     )
 
 
-IMPORTS: list[ImportSpec] = [
-    _spec(
-        KINDS["departments"],
-        [
-            ImportColumn("name", "Name", "text", required=True, example="Audit"),
-            ImportColumn(
-                "code",
-                "Code",
-                "text",
-                required=True,
-                help="2-16 letters or digits, starting with a letter; used in application numbers",
-                example="AUD",
-            ),
-        ],
-    ),
-    _spec(
-        KINDS["locations"],
-        [
-            ImportColumn("name", "Name", "text", required=True, example="New Delhi"),
-            ImportColumn(
-                "code",
-                "Code",
-                "text",
-                help="Optional. 2 to 16 letters or digits, starting with a letter.",
-                example="DEL",
-            ),
-        ],
-    ),
-    _spec(
-        KINDS["employment-types"],
-        [ImportColumn("name", "Name", "text", required=True, example="Full-time")],
-    ),
-    _spec(
-        KINDS["rejection-reasons"],
-        [ImportColumn("label", "Label", "text", required=True, example="Skills do not match")],
-    ),
-]
+# Answer lists import their name and description; the items are edited on the list itself.
+IMPORTS: list[ImportSpec] = [_spec(kind) for kind in KINDS.values()]
