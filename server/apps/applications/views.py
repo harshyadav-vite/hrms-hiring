@@ -13,6 +13,7 @@ POST   applications/<id>/tags {name} · DELETE applications/<id>/tags/<tagId>   
 GET    tags                                 company tags                         read | read_panel
 GET    applications/job-options             jobs for the filters                 read | read_panel
 GET    applications/board/<jobId>           kanban columns                       read
+GET    applications/stage-counts/<jobId>    counts per stage for the job page    read | read_panel
 POST   applications/bulk/move|reject|tag    BulkResult                           move|reject|tags
 GET    applications/export                  xlsx / csv, masked per viewer        export
 GET    history/<subjectType>/<id>           history, gated by the registry       registry
@@ -39,7 +40,7 @@ from apps.applications.serializers import (
     UnmaskInputSerializer,
 )
 from apps.applications.services import access, moves, notes
-from apps.jobs.scoping import get_job_for, panel_jobs
+from apps.jobs.scoping import get_job_for, job_permissions, panel_jobs, visible_jobs
 from core import registries
 from core.bulk import ASYNC_THRESHOLD, Rejected, resolve_selection, run_bulk
 from core.errors import Forbidden, NotFound, ValidationFailed
@@ -218,6 +219,24 @@ class BoardView(CompanyAPIView):
         cards = [card for column in payload["columns"] for card in column["cards"]]
         access.record_contact_page(ctx, cards, screen="Board", request=request)
         return Response(payload)
+
+
+class StageCountsView(CompanyAPIView):
+    """Stage counts of one job for the job page's tabs and funnel (U51)."""
+
+    permission_classes = [*CompanyAPIView.permission_classes, CanRead]
+
+    def get(self, request, company, job_id):
+        ctx = request.ctx
+        # One lookup: a job outside the user's scope (another company's included) is 404; then the
+        # keys held on this very job decide (staff read, or the panel key of a seat on it).
+        job = visible_jobs(ctx).filter(pk=job_id).first()
+        if job is None:
+            raise NotFound("We could not find that job.")
+        keys = job_permissions(ctx, job)
+        if not keys & {"applications.read", "applications.read_panel"}:
+            raise Forbidden("You do not have permission to do that on this job.")
+        return Response(selectors.stage_counts_payload(ctx, job))
 
 
 # --- single actions ---------------------------------------------------------------------------

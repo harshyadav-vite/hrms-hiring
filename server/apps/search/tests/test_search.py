@@ -53,7 +53,7 @@ def test_result_shape_and_routes(api, w, company):
     assert app_row["title"] == w.a1.candidate.full_name
     assert w.a1.number in app_row["subtitle"]
     job_row = next(r for r in rows if r["id"] == str(w.j1.pk))
-    assert job_row["to"] == f"/c/vdtc/jobs/{w.j1.pk}/build"
+    assert job_row["to"] == f"/c/vdtc/jobs/{w.j1.pk}"  # published: the job page (U51)
 
 
 def test_hiring_manager_sees_only_their_departments_and_named_jobs(api, w):
@@ -73,7 +73,8 @@ def test_panel_member_sees_only_panel_jobs_and_applications_with_a_live_intervie
     assert ids(rows, "application") == {str(w.ap_live.pk)}  # not cancelled-only, not none
     assert ids(rows, "job") == {str(w.jp.pk)}
     job_row = next(r for r in rows if r["kind"] == "job")
-    assert job_row["to"] == "/c/vdtc/applicants"  # no jobs.view on a panel job: not the builder
+    # a panel seat on a live job opens the limited job page, never the builder
+    assert job_row["to"] == f"/c/vdtc/jobs/{w.jp.pk}"
 
 
 def test_a_member_without_roles_or_panel_finds_nothing(api, w):
@@ -163,3 +164,56 @@ def test_the_search_text_is_not_recorded_in_events_or_logs(api, w, capsys):
 
 def test_technical_admin_without_membership_can_search(api, tech_admin, w):
     assert ids(find(api(tech_admin), TOKEN), "job") == {str(j.pk) for j in w.all_jobs}
+
+
+@pytest.mark.parametrize("state", ["published", "paused", "closed", "archived"])
+def test_live_jobs_lead_to_the_job_page(api, w, state):
+    w.j1.state = state
+    w.j1.save()
+    for user in (w.hr, w.rec, w.hm):
+        row = next(r for r in find(api(user), TOKEN) if r["id"] == str(w.j1.pk))
+        assert row["to"] == f"/c/vdtc/jobs/{w.j1.pk}", (state, user.email)
+
+
+@pytest.mark.parametrize("state", ["draft", "in_review", "approved"])
+def test_jobs_before_publishing_lead_to_the_builder(api, w, state):
+    w.j1.state = state
+    w.j1.save()
+    for user in (w.hr, w.rec, w.hm):
+        row = next(r for r in find(api(user), TOKEN) if r["id"] == str(w.j1.pk))
+        assert row["to"] == f"/c/vdtc/jobs/{w.j1.pk}/build", (state, user.email)
+
+
+def test_a_panel_member_never_gets_the_builder_for_a_job_before_publishing(api, w):
+    w.jp.state = "approved"
+    w.jp.save()
+    row = next(r for r in find(api(w.panel_user), TOKEN) if r["id"] == str(w.jp.pk))
+    assert row["to"] == "/c/vdtc/applicants"
+
+
+def test_interviews_view_alone_is_not_a_panel_seat(api, w, monkeypatch):
+    """A role key ``interviews.view`` without ``jobs.view`` and without a real seat on the panel
+    must not produce a /jobs/<id> link that the job page would refuse."""
+    monkeypatch.setattr(
+        "apps.search.selectors.job_permissions", lambda ctx, job: frozenset({"interviews.view"})
+    )
+    rows = find(api(w.hr), TOKEN)
+    for row in (r for r in rows if r["kind"] == "job" and r["id"] != str(w.jp.pk)):
+        assert row["to"] == "/c/vdtc/applicants", row
+    # w.hr is not on the panel of jp, so even there no job page link
+    jp_row = next(r for r in rows if r["id"] == str(w.jp.pk))
+    assert jp_row["to"] == "/c/vdtc/applicants"
+
+
+def test_a_real_panel_seat_opens_the_job_page_for_a_staff_user_without_jobs_view(
+    api, w, monkeypatch
+):
+    w.jp.panel.add(w.hr)
+    monkeypatch.setattr(
+        "apps.search.selectors.job_permissions", lambda ctx, job: frozenset({"interviews.view"})
+    )
+    rows = find(api(w.hr), TOKEN)
+    jp_row = next(r for r in rows if r["id"] == str(w.jp.pk))
+    assert jp_row["to"] == f"/c/vdtc/jobs/{w.jp.pk}"
+    j1_row = next(r for r in rows if r["id"] == str(w.j1.pk))
+    assert j1_row["to"] == "/c/vdtc/applicants"

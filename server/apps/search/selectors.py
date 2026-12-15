@@ -14,7 +14,8 @@ logged, not put in an event and not echoed back.
 from __future__ import annotations
 
 from apps.applications.selectors import Viewer, readable_applications
-from apps.jobs.scoping import job_permissions, visible_jobs
+from apps.jobs.models import JobPost
+from apps.jobs.scoping import job_permissions, panel_jobs, visible_jobs
 from core.errors import ValidationFailed
 
 MIN_LENGTH = 2
@@ -59,6 +60,31 @@ def _application_rows(ctx, term: str) -> list[dict]:
     ]
 
 
+# Jobs people work on after publishing open the job page; the rest open the builder (U51).
+LIVE_STATES = frozenset(
+    {
+        JobPost.STATE_PUBLISHED,
+        JobPost.STATE_PAUSED,
+        JobPost.STATE_CLOSED,
+        JobPost.STATE_ARCHIVED,
+    }
+)
+
+
+def _job_route(ctx, job: JobPost, *, on_panel: bool) -> str:
+    """Where a job result leads. A live job opens its page for anyone with ``jobs.view`` on it or
+    a real seat on its panel (``on_panel``); the builder needs ``jobs.view`` on the job and is where
+    drafts, jobs in review and approved ones belong; anyone else goes to the applicants. A role
+    that merely holds ``interviews.view`` never gets a link the page would refuse."""
+    can_view = "jobs.view" in job_permissions(ctx, job)
+    base = f"/c/{ctx.company.slug}"
+    if job.state in LIVE_STATES and (can_view or on_panel):
+        return f"{base}/jobs/{job.pk}"
+    if can_view:
+        return f"{base}/jobs/{job.pk}/build"
+    return f"{base}/applicants"
+
+
 def _job_rows(ctx, term: str) -> list[dict]:
     found = (
         visible_jobs(ctx)
@@ -66,19 +92,16 @@ def _job_rows(ctx, term: str) -> list[dict]:
         .select_related("department")
         .order_by("title")[:LIMIT]
     )
+    on_panel = set(panel_jobs(ctx).values_list("pk", flat=True))
     rows = []
     for job in found:
-        # The builder needs jobs.view on the job; a panel-only member goes to the applicants grid.
-        builder = "jobs.view" in job_permissions(ctx, job)
         rows.append(
             {
                 "kind": "job",
                 "id": str(job.pk),
                 "title": job.title,
                 "subtitle": f"{job.department.name} · {job.get_state_display()}",
-                "to": f"/c/{ctx.company.slug}/jobs/{job.pk}/build"
-                if builder
-                else f"/c/{ctx.company.slug}/applicants",
+                "to": _job_route(ctx, job, on_panel=job.pk in on_panel),
             }
         )
     return rows

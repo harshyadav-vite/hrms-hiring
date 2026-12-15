@@ -44,12 +44,28 @@ def co_b(other_company):
 def co_a_objects(co_a, department):
     """One real row of every kind a W1 detail endpoint can name, all in company A."""
     from apps.companies.models import SenderAddress
-    from apps.masters.models import EmploymentType, Location, RejectionReason
+    from apps.masters.models import (
+        AnswerList,
+        EmploymentType,
+        Location,
+        Qualification,
+        ReasonOption,
+        RejectionReason,
+        Signatory,
+        Skill,
+    )
     from core.models import Document, DocumentBlob
 
     location = Location.objects.create(company=co_a, name="Head office", code="HO")
     employment = EmploymentType.objects.create(company=co_a, name="Full-time")
     reason = RejectionReason.objects.create(company=co_a, label="Not a fit")
+    skill = Skill.objects.create(company=co_a, name="MS Excel")
+    qualification = Qualification.objects.create(company=co_a, name="B.Com")
+    answer_list = AnswerList.objects.create(company=co_a, name="Notice period")
+    reason_option = ReasonOption.objects.create(
+        company=co_a, category="offer_decline", label="Found another job"
+    )
+    signatory = Signatory.objects.create(company=co_a, name="Anita Rao", title="Director, HR")
     sender = SenderAddress.objects.create(
         company=co_a,
         from_name="VDTC Careers",
@@ -74,6 +90,11 @@ def co_a_objects(co_a, department):
         "locations": str(location.pk),
         "employment-types": str(employment.pk),
         "rejection-reasons": str(reason.pk),
+        "skills": str(skill.pk),
+        "qualifications": str(qualification.pk),
+        "answer-lists": str(answer_list.pk),
+        "reasons": str(reason_option.pk),
+        "signatories": str(signatory.pk),
         "senders": str(sender.pk),
         "documents": str(logo.pk),
     }
