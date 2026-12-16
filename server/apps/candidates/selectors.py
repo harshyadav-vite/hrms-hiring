@@ -22,6 +22,7 @@ from apps.accounts.models import CompanyMembership
 from apps.candidates.access import issue_form_token
 from apps.companies.models import Company
 from apps.companies.selectors import logo_url
+from apps.forms.option_sources import public_schema
 from apps.forms.selectors import published_version
 from apps.jobs.models import JobPost
 from apps.masters.models import Location
@@ -313,7 +314,7 @@ def public_job_payload(job: JobPost) -> dict:
             "company": public_company_payload(company),
             "apply_url": _job_url(company, job, "/apply"),
             "not_accepting_message": None if accepting else NOT_ACCEPTING_MESSAGE,
-            "form_schema": version.schema if version else None,
+            "form_schema": public_schema(version.schema) if version else None,
             "form_version_id": str(version.pk) if version else None,
             "form_token": issue_form_token(job.pk) if accepting else None,
         }

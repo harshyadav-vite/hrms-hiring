@@ -20,6 +20,10 @@ from core.errors import ValidationFailed
 
 QUALIFICATIONS = "qualifications"
 ANSWER_LIST = "answerList"
+# The Qualifications master is one list per company, so there is no row to name: its source id
+# is the nil UUID (the client sends the same constant). Any other id, a company's included, is
+# refused.
+QUALIFICATIONS_SOURCE_ID = uuid.UUID(int=0)
 
 
 def _sources(schema: dict) -> list[tuple[str, dict]]:
@@ -38,9 +42,10 @@ def _sources(schema: dict) -> list[tuple[str, dict]]:
 def check_company_sources(schema: dict, company) -> None:
     """Refuse (400, ``fieldErrors`` keyed by path) an ``optionSource`` of another company.
 
-    For ``qualifications`` the id is the company's own id (there is one Qualifications list per
-    company); for ``answerList`` it is the id of an answer list that must belong to ``company``
-    (active or not: a list switched off later must not break saving an old draft).
+    For ``qualifications`` the id must be ``QUALIFICATIONS_SOURCE_ID`` (the list is always the
+    company's own, read by the builder through company-scoped endpoints); for ``answerList`` it is
+    the id of an answer list that must belong to ``company`` (active or not: a list switched off
+    later must not break saving an old draft).
     """
     found = _sources(schema)
     if not found:
@@ -52,7 +57,9 @@ def check_company_sources(schema: dict, company) -> None:
                 wanted.add(uuid.UUID(str(source.get("id"))))
             except ValueError:
                 pass
-    own = set(AnswerList.objects.filter(company=company, pk__in=wanted).values_list("pk", flat=True))
+    own = set(
+        AnswerList.objects.filter(company=company, pk__in=wanted).values_list("pk", flat=True)
+    )
     errors: dict[str, list[str]] = {}
     for path, source in found:
         ok = False
@@ -62,7 +69,7 @@ def check_company_sources(schema: dict, company) -> None:
             ref = None
         if ref is not None:
             if source.get("type") == QUALIFICATIONS:
-                ok = ref == company.pk
+                ok = ref == QUALIFICATIONS_SOURCE_ID
             elif source.get("type") == ANSWER_LIST:
                 ok = ref in own
         if not ok:
