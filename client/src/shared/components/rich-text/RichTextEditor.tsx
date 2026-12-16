@@ -239,14 +239,14 @@ export default function RichTextEditor(props: RichTextEditorProps) {
     },
     {
       key: "h3",
-      label: "Heading",
+      label: "H3 heading",
       content: "H3",
       pressed: state.h3,
       run: () => chain().toggleHeading({ level: 3 }).run(),
     },
     {
       key: "h4",
-      label: "Subheading",
+      label: "H4 subheading",
       content: "H4",
       pressed: state.h4,
       run: () => chain().toggleHeading({ level: 4 }).run(),
@@ -254,14 +254,14 @@ export default function RichTextEditor(props: RichTextEditorProps) {
     {
       key: "bullet",
       label: "Bulleted list",
-      content: "• List",
+      content: "Bulleted",
       pressed: state.bullet,
       run: () => chain().toggleBulletList().run(),
     },
     {
       key: "ordered",
       label: "Numbered list",
-      content: "1. List",
+      content: "Numbered",
       pressed: state.ordered,
       run: () => chain().toggleOrderedList().run(),
     },
