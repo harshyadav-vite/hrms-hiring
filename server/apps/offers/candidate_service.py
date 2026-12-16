@@ -29,6 +29,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.applications.kernel import lock_application, move_stage
+from apps.masters import selectors as masters
 from apps.notifications.selectors import users_with_permission
 from apps.notifications.services.notify import notify
 from apps.offers.models import OfferLetter
@@ -275,6 +276,9 @@ def decline(application, *, reason: str = "", request=None) -> dict[str, Any]:
                 "reference_no": letter.reference_no,
                 "application_id": str(locked.pk),
                 "has_reason": bool(clean),
+                "reason_source": (
+                    masters.reason_source(locked.company, "offer_decline", clean) if clean else None
+                ),
             },
         )
         notify(

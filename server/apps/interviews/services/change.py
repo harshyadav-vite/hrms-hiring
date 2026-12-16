@@ -19,6 +19,7 @@ from apps.applications.models import Application
 from apps.interviews import emails, selectors
 from apps.interviews.models import Interview
 from apps.interviews.services import common
+from apps.masters import selectors as masters
 from core.base_models import check_unchanged, diff_changed, snapshot
 from core.errors import StateNotAllowed, ValidationFailed
 from core.events import record_event
@@ -48,11 +49,18 @@ def _lock(ctx, interview_id) -> tuple[Interview, Application]:
     return interview, application
 
 
+def _too_long() -> ValidationFailed:
+    message = f"Use {MAX_REASON} characters or fewer."
+    return ValidationFailed(message, field_errors={"reason": [message]})
+
+
 def _reason(text: str) -> str:
     cleaned = " ".join((text or "").split())
     if not cleaned:
         raise ValidationFailed("Enter the reason.", field_errors={"reason": ["Enter the reason."]})
-    return cleaned[:MAX_REASON]
+    if len(cleaned) > MAX_REASON:
+        raise _too_long()  # never cut a reason short without telling the person (U54)
+    return cleaned
 
 
 def _reset_response(interview: Interview) -> None:
@@ -206,7 +214,14 @@ def postpone_interview(
             request=request,
         )
         _event(
-            "postponed", ctx, interview, before, request, reason=reason, message_id=str(message.pk)
+            "postponed",
+            ctx,
+            interview,
+            before,
+            request,
+            reason=reason,
+            reason_source=masters.reason_source(ctx.company, "interview_postpone", reason),
+            message_id=str(message.pk),
         )
     return interview
 
@@ -248,7 +263,14 @@ def cancel_interview(
             request=request,
         )
         _event(
-            "cancelled", ctx, interview, before, request, reason=reason, message_id=str(message.pk)
+            "cancelled",
+            ctx,
+            interview,
+            before,
+            request,
+            reason=reason,
+            reason_source=masters.reason_source(ctx.company, "interview_cancel", reason),
+            message_id=str(message.pk),
         )
     return interview
 
@@ -258,7 +280,9 @@ def set_response(ctx, interview_id, *, response: str, reason: str = "", request=
     Only while the interview is Scheduled. The same answer again changes nothing."""
     if response not in ("confirmed", "declined"):
         raise ValidationFailed("Choose Confirmed or Declined.")
-    reason = " ".join((reason or "").split())[:MAX_REASON]
+    reason = " ".join((reason or "").split())
+    if len(reason) > MAX_REASON:
+        raise _too_long()
     if response == "declined" and not reason:
         raise ValidationFailed(
             "Enter the reason the candidate gave.",
@@ -294,6 +318,11 @@ def set_response(ctx, interview_id, *, response: str, reason: str = "", request=
                     snapshot(interview, (*TRACKED, "response_reason", "response_source")),
                 ),
                 "application_id": str(interview.application_id),
+                "reason_source": (
+                    masters.reason_source(ctx.company, "interview_cant_attend", reason)
+                    if reason
+                    else None
+                ),
             },
         )
     return interview

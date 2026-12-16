@@ -5,7 +5,14 @@ from __future__ import annotations
 from django.db.models import Count, QuerySet
 
 from apps.masters.kinds import Kind
-from apps.masters.models import Department, EmploymentType, Location, RejectionReason
+from apps.masters.models import (
+    CANDIDATE_REASON_CATEGORIES,
+    Department,
+    EmploymentType,
+    Location,
+    ReasonOption,
+    RejectionReason,
+)
 from core.filters import EnumFilter, FilterSpec
 
 STATUSES = ("active", "inactive")
@@ -86,6 +93,39 @@ def active_employment_types(company) -> QuerySet:
 
 def active_rejection_reasons(company) -> QuerySet:
     return RejectionReason.objects.filter(company=company, status="active").order_by("label")
+
+
+# --- reason lists for consumers (U54) ---------------------------------------------------------
+
+
+def reason_source(company, category: str, text: str) -> str:
+    """``"list"`` when ``text`` is (ignoring case and extra spaces) the label of an active option of
+    this company and category, else ``"other"``. Worked out on the server from the stored text, so
+    the event can be trusted whatever the client sent. Never raises on odd input."""
+    cleaned = " ".join(str(text or "").split())
+    if not cleaned or len(cleaned) > 200:
+        return "other"
+    found = ReasonOption.objects.filter(
+        company=company, category=category, status="active", label__iexact=cleaned
+    ).exists()
+    return "list" if found else "other"
+
+
+def public_reason_options(company) -> dict[str, list[str]]:
+    """The labels a candidate may be offered on public pages: active options of the candidate
+    categories only (``CANDIDATE_REASON_CATEGORIES``), labels as text, no ids. Every candidate
+    category is present (possibly empty) so the page can tell "no list" from "not loaded"."""
+    result: dict[str, list[str]] = {category: [] for category in CANDIDATE_REASON_CATEGORIES}
+    rows = (
+        ReasonOption.objects.filter(
+            company=company, status="active", category__in=CANDIDATE_REASON_CATEGORIES
+        )
+        .order_by("category", "position", "label")
+        .values_list("category", "label")
+    )
+    for category, label in rows:
+        result[category].append(label)
+    return result
 
 
 # --- skills used on jobs that are not in the list yet -----------------------------------------

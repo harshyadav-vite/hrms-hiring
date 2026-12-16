@@ -16,6 +16,7 @@ from apps.applications.kernel import lock_application
 from apps.applications.scoping import get_application_for
 from apps.documents import common, request_service
 from apps.documents.models import DocumentRequest, DocumentSubmission
+from apps.masters import selectors as masters
 from core.errors import NotFound, StateNotAllowed, ValidationFailed
 from core.events import record_event
 from core.messaging import send_email
@@ -161,7 +162,10 @@ def send_back_item(ctx, submission_id, *, reason: str, request=None) -> Document
             {"state": "uploaded"},
             {"state": "needs_reupload"},
             request,
-            {"reason": reason},
+            {
+                "reason": reason,
+                "reason_source": masters.reason_source(ctx.company, "document_reupload", reason),
+            },
         )
     return doc_request
 

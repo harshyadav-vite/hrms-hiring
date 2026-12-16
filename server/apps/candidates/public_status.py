@@ -11,6 +11,10 @@
       "timeline": [{"label", "at"}],     # StageMove rows through CANDIDATE_LABELS; consecutive
                                          #   duplicate labels are shown once (G08 dates)
       "sections": {"<id>": {...}},       # registered ``status_sections`` providers, by ``order``
+      "reason_options": {"offer_decline": [str], "candidate_withdraw": [str],
+                         "interview_cant_attend": [str]},
+                                         # active labels of the candidate-facing reason lists
+                                         #   (U54): text only, no ids, no staff categories
       "branding": {"primary", "accent", "headingFont", "bodyFont", "logoUrl"},
     }
 
@@ -36,6 +40,7 @@ from django.db import transaction
 from apps.applications.kernel import candidate_label
 from apps.applications.models import Application, StageMove
 from apps.candidates.selectors import public_branding
+from apps.masters.selectors import public_reason_options
 from core.registries import status_sections
 
 log = structlog.get_logger("hrms.candidates.status")
@@ -128,5 +133,6 @@ def public_status_payload(application: Application) -> dict:
         },
         "timeline": timeline_for(application),
         "sections": sections_for(application),
+        "reason_options": public_reason_options(company),
         "branding": public_branding(company),
     }

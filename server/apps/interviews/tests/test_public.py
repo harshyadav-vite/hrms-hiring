@@ -339,3 +339,22 @@ def test_ics_download_of_a_cancelled_interview_is_a_cancellation(cand):
     cand.iv.save()
     text = cand.api.get(f"{base(cand)}/ics").content.decode()
     assert "METHOD:CANCEL" in text and "STATUS:CANCELLED" in text and "SEQUENCE:3" in text
+
+
+# --- reason lists (U54) ---------------------------------------------------------------------
+
+
+def test_decline_over_500_characters_is_a_400_not_a_cut(cand):
+    body = assert_problem(answer(cand, "decline", {"reason": "z" * 501}), 400, "VALIDATION_ERROR")
+    assert "reason" in body["fieldErrors"]
+    assert Interview.objects.get(pk=cand.iv.pk).candidate_response == "awaiting"
+    assert answer(cand, "decline", {"reason": "z" * 500}).status_code == 200
+
+
+def test_decline_event_records_reason_source(company, cand):
+    from apps.masters.models import ReasonOption
+
+    ReasonOption.objects.create(company=company, category="interview_cant_attend", label="Unwell")
+    answer(cand, "decline", {"reason": "Unwell"})
+    event = Event.objects.get(event_type="interviews.interview.candidate_responded")
+    assert event.payload["reason_source"] == "list"

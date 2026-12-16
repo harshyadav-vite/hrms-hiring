@@ -43,6 +43,7 @@ from apps.applications.models import Application
 from apps.applications.scoping import get_application_for
 from apps.companies.models import SenderAddress
 from apps.documents import selectors as document_selectors
+from apps.masters import selectors as masters
 from apps.offers import merge_fields, salary_words, services
 from apps.offers.models import OfferLetter, OfferPreview, OfferTemplate
 from apps.offers.selectors import job_offer_template
@@ -694,6 +695,7 @@ def revise_letter(
                     "state": "released",
                 },
                 "reason": reason,
+                "reason_source": masters.reason_source(ctx.company, "offer_revise", reason),
                 "application_id": str(application.pk),
             },
         )
@@ -727,6 +729,7 @@ def withdraw_letter(*, ctx, letter_id, reason, request=None) -> OfferLetter:
             source="offers.withdraw",
             ctx=ctx,
             reason=reason,
+            reason_source=masters.reason_source(ctx.company, "offer_withdraw", reason),
             request=request,
         )
         record_event(
@@ -738,6 +741,7 @@ def withdraw_letter(*, ctx, letter_id, reason, request=None) -> OfferLetter:
                 "before": {"stage": "offer", "offer": "released"},
                 "after": {"stage": "documents", "offer": "withdrawn"},
                 "reason": reason,
+                "reason_source": masters.reason_source(ctx.company, "offer_withdraw", reason),
                 "reference_no": letter.reference_no,
                 "application_id": str(application.pk),
             },
