@@ -13,16 +13,18 @@ function aDialogIsOpen(): boolean {
  */
 export function useApplicantKeys(options: {
   company: string;
+  /** Params the grid pins (job page: job, stage): J / K stay inside that grid's own list. */
+  scope?: Record<string, string>;
   currentId: string | undefined;
   go(id: string): void;
   close?: () => void;
 }): { onNext: (() => void) | null; onPrevious: (() => void) | null } {
-  const { company, currentId, go, close } = options;
+  const { company, scope, currentId, go, close } = options;
   const qc = useQueryClient();
   const enabled = Boolean(currentId);
 
   const step = (delta: 1 | -1): string | null =>
-    neighbour(readGridOrder(qc, company), currentId, delta);
+    neighbour(readGridOrder(qc, company, scope), currentId, delta);
 
   useShortcut(
     {
