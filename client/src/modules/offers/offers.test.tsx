@@ -202,6 +202,102 @@ describe("ReleaseDialog", () => {
     expect(posts[1]?.body).toEqual({ previewId: "pre-1" });
   });
 
+  function mockSignatories() {
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/signatories", () =>
+        HttpResponse.json({
+          results: [
+            { id: "sig-1", name: "Anita Rao", title: "Chief People Officer", status: "active" },
+            { id: "sig-2", name: "Vikram Seth", title: "Partner", status: "active" },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    );
+  }
+
+  it("signed by: sends the chosen signatory, remembers it for the next letter, default sends none", async () => {
+    window.localStorage.removeItem("hrms.offer.signatory.vdtc");
+    const posts = mockStaff(letters());
+    mockSignatories();
+    const first = wrap(
+      <ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />,
+      HM,
+    );
+    let dialog = await screen.findByRole("dialog");
+    const select = await within(dialog).findByLabelText(/Signed by/);
+    await waitFor(() =>
+      expect(within(dialog).getByRole("option", { name: /Anita Rao/ })).toBeVisible(),
+    );
+    expect(within(select).getAllByRole("option")[0]).toHaveTextContent("Default (sender name)");
+    let user = await fill(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    await within(dialog).findByTestId("viewer");
+    expect(posts[0]?.body).toMatchObject({ signatoryId: null });
+    first.unmount();
+
+    posts.length = 0;
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    dialog = await screen.findByRole("dialog");
+    user = await fill(dialog);
+    await user.selectOptions(await within(dialog).findByLabelText(/Signed by/), "sig-2");
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    await within(dialog).findByTestId("viewer");
+    expect(posts[0]?.body).toMatchObject({ signatoryId: "sig-2" });
+    // changing who signs after the preview makes it stale
+    await user.selectOptions(within(dialog).getByLabelText(/Signed by/), "sig-1");
+    expect(
+      await within(dialog).findByText(/You changed the details after the preview/),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Release letter" })).toBeDisabled();
+    expect(window.localStorage.getItem("hrms.offer.signatory.vdtc")).toBe("sig-2");
+  });
+
+  it("signed by: the dialog has no serious or critical axe issues", async () => {
+    mockStaff(letters());
+    mockSignatories();
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByLabelText(/Signed by/);
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("signed by: pre-selects the last choice while that signatory is still in the list", async () => {
+    window.localStorage.setItem("hrms.offer.signatory.vdtc", "sig-2");
+    mockStaff(letters());
+    mockSignatories();
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText(/Signed by/)).toHaveValue("sig-2"));
+  });
+
+  it("signed by: forgets a remembered signatory that is no longer active", async () => {
+    window.localStorage.setItem("hrms.offer.signatory.vdtc", "sig-gone");
+    mockStaff(letters());
+    mockSignatories();
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText(/Signed by/)).toHaveValue(""));
+  });
+
+  it("signed by: shows a server refusal of the signatory on the field", async () => {
+    mockStaff(letters());
+    mockSignatories();
+    server.use(
+      http.post("*/api/v1/c/vdtc/applications/:id/offer-letter/preview", () =>
+        problem("VALIDATION_ERROR", 400, "Choose one of the company's signatories.", {
+          fieldErrors: { signatoryId: ["Choose a signatory from the list."] },
+        }),
+      ),
+    );
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    const user = await fill(dialog);
+    await user.selectOptions(await within(dialog).findByLabelText(/Signed by/), "sig-1");
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(await within(dialog).findByText("Choose a signatory from the list.")).toBeVisible();
+  });
+
   it("refuses a past joining date before calling the server", async () => {
     const posts = mockStaff(letters());
     wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
@@ -340,9 +436,11 @@ describe("ReleaseDialog", () => {
       code: "ECONNABORTED",
     });
     const realPost = api.post.bind(api);
-    const post = vi.spyOn(api, "post").mockImplementation((url, ...rest) =>
-      url.endsWith("/offer-letter/preview") ? Promise.reject(timeout) : realPost(url, ...rest),
-    );
+    const post = vi
+      .spyOn(api, "post")
+      .mockImplementation((url, ...rest) =>
+        url.endsWith("/offer-letter/preview") ? Promise.reject(timeout) : realPost(url, ...rest),
+      );
     wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
     const dialog = await screen.findByRole("dialog", { name: "Release offer letter" });
     const user = await fill(dialog);
