@@ -147,6 +147,12 @@ export function NewJobDialog({ company, open, onClose, onCreated }: NewJobDialog
               placeholder={eligible.isLoading ? "Loading…" : "Choose an approved requisition"}
               disabled={noneEligible}
             />
+            {chosen?.reason === "rehire" ? (
+              <Alert severity="info" data-testid="rehire-defaults-note">
+                Rehire defaults will be applied: its own stage template, Link only visibility, a
+                shorter application form and no test set. You can change these in the job.
+              </Alert>
+            ) : null}
             <TextField<NewJobValues>
               name="title"
               label="Job title"
@@ -159,7 +165,11 @@ export function NewJobDialog({ company, open, onClose, onCreated }: NewJobDialog
               required
               inputMode="numeric"
               maxLength={String(MAX_OPENINGS).length}
-              hint={remaining !== undefined ? `Up to ${remaining} still free on this requisition.` : undefined}
+              hint={
+                remaining !== undefined
+                  ? `Up to ${remaining} still free on this requisition.`
+                  : undefined
+              }
             />
           </DialogContent>
           <DialogActions>

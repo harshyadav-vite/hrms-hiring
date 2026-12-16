@@ -80,7 +80,14 @@ export type JobDetail = {
   title: string;
   slug: string;
   state: JobState;
-  requisition: { id: string; number: string | null; roleTitle: string; openings: number } | null;
+  requisition: {
+    id: string;
+    number: string | null;
+    roleTitle: string;
+    openings: number;
+    /** new_role | replacement | rehire (v1.6); hidden, like the whole object, for panel-only users. */
+    reason?: string;
+  } | null;
   department: { id: string; name: string };
   locations: Array<{ id: string; name: string }>;
   employmentType: { id: string; name: string } | null;
@@ -156,6 +163,8 @@ export interface EligibleRequisition {
   departmentName: string;
   openings: number;
   remaining: number;
+  /** new_role | replacement | rehire: a rehire job starts with the rehire defaults (U57). */
+  reason?: string;
 }
 
 export interface CompanyPerson {
@@ -167,6 +176,7 @@ export interface CompanyPerson {
 export const jobKeys = {
   detail: (company: string, id: string) => ["jobs", company, "detail", id] as const,
   eligible: (company: string) => ["jobs", company, "relation", "/jobs/eligible-requisitions"] as const,
+  rehireDefaults: (company: string) => ["jobs", company, "rehire-defaults"] as const,
   people: (company: string) => ["jobs", company, "relation", "/jobs/people"] as const,
   reviews: (company: string, id: string) => ["jobs", company, "detail", id, "reviews"] as const,
 };
@@ -390,4 +400,68 @@ export async function fetchJobQr(
     responseType: "blob",
   });
   return res.data;
+}
+
+// --- Rehire defaults (U57): `GET/PUT settings/rehire-defaults`, jobs.defaults.manage ---
+
+export interface RehireDefaultsOption {
+  id: string;
+  name: string;
+}
+
+export interface RehireDefaults {
+  stageTemplate: RehireDefaultsOption | null;
+  formTemplate: RehireDefaultsOption | null;
+  visibility: JobVisibility;
+  updatedAt: string;
+  options: { stageTemplates: RehireDefaultsOption[]; formTemplates: RehireDefaultsOption[] };
+  noTestSet: boolean;
+}
+
+export interface RehireDefaultsInput {
+  stageTemplateId: string | null;
+  formTemplateId: string | null;
+  visibility: JobVisibility;
+  expectedUpdatedAt?: string;
+}
+
+export function useRehireDefaults(company: string, enabled = true): UseQueryResult<RehireDefaults> {
+  return useQuery<RehireDefaults>({
+    queryKey: jobKeys.rehireDefaults(company),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await api.get<RehireDefaults>(cpath(company, "/settings/rehire-defaults"), { signal })).data,
+  });
+}
+
+export function useSaveRehireDefaults(company: string) {
+  const qc = useQueryClient();
+  return useIdempotentMutation<RehireDefaultsInput, RehireDefaults>({
+    mutationFn: async (input, ctx) =>
+      (
+        await api.put<RehireDefaults>(cpath(company, "/settings/rehire-defaults"), input, {
+          idempotencyKey: ctx.idempotencyKey,
+        })
+      ).data,
+    onSuccess: (data) => qc.setQueryData(jobKeys.rehireDefaults(company), data),
+  });
+}
+
+/** Makes the "Rehire - short form" template (once) and selects it. */
+export function useCreateStandardRehireForm(company: string) {
+  const qc = useQueryClient();
+  return useIdempotentMutation<void, RehireDefaults>({
+    mutationFn: async (_input, ctx) =>
+      (
+        await api.post<RehireDefaults>(
+          cpath(company, "/settings/rehire-defaults/standard-form"),
+          {},
+          { idempotencyKey: ctx.idempotencyKey },
+        )
+      ).data,
+    onSuccess: (data) => {
+      qc.setQueryData(jobKeys.rehireDefaults(company), data);
+      void qc.invalidateQueries({ queryKey: ["form-templates", company] });
+    },
+  });
 }

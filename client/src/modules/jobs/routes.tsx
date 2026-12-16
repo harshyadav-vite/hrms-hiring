@@ -17,6 +17,13 @@ export const routes: ModuleRoute[] = [
     load: () => import("./pages/JobBuilderPage"),
   },
   {
+    path: "settings/rehire-defaults",
+    area: "company",
+    permission: "jobs.defaults.manage",
+    title: "Rehire defaults",
+    load: () => import("./pages/RehireDefaultsPage"),
+  },
+  {
     // Company comes from ?company=<slug>: print routes live outside /c/:company. The server checks
     // jobs.view on every request the page makes.
     path: "/print/jobs/:id/poster",

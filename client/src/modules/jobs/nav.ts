@@ -11,4 +11,14 @@ export const navItems: NavItem[] = [
     icon: "Briefcase",
     permission: "jobs.view",
   },
+  {
+    id: "rehire-defaults",
+    label: "Rehire defaults",
+    to: "settings/rehire-defaults",
+    area: "company",
+    section: "Setup",
+    order: 26,
+    icon: "RefreshCw",
+    permission: "jobs.defaults.manage",
+  },
 ];

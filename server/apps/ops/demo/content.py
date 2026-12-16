@@ -33,7 +33,10 @@ COMPANIES = {
             "b": ("Tax Consultant", "Direct and indirect tax compliance, notices and assessments."),
             "c": ("Office Coordinator", "Front office, vendors, travel and records."),
         },
-        "req_depts": {"approved": "AUD", "draft": "TAX", "submitted": "TAX", "returned": "ADM"},
+        "req_depts": {
+            "approved": "AUD", "draft": "TAX", "submitted": "TAX", "returned": "ADM",
+            "rehire": "AUD",
+        },
         "designation": "Audit Associate",
         "sign": ("Rahul Verma", "Partner, Human Resources"),
     },
@@ -56,7 +59,10 @@ COMPANIES = {
             "b": ("Support Executive", "First-line support for customers using our products."),
             "c": ("Admin Assistant", "Office administration, courier and asset tracking."),
         },
-        "req_depts": {"approved": "ENG", "draft": "SUP", "submitted": "SUP", "returned": "ADM"},
+        "req_depts": {
+            "approved": "ENG", "draft": "SUP", "submitted": "SUP", "returned": "ADM",
+            "rehire": "ENG",
+        },
         "designation": "Software Engineer",
         "sign": ("Neha Kapoor", "Head, People Operations"),
     },

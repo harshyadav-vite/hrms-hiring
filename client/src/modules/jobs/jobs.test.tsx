@@ -688,3 +688,75 @@ describe("jobs grid", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("rehire defaults in the job screens (U57)", () => {
+  const rehireRow = {
+    id: "r2",
+    number: "REQ-VDTC-2026-0002",
+    roleTitle: "Returning Auditor",
+    departmentName: "Audit",
+    openings: 1,
+    remaining: 1,
+    reason: "rehire",
+  };
+  const newRoleRow = { ...rehireRow, id: "r3", number: "REQ-VDTC-2026-0003", reason: "new_role" };
+
+  async function openDialog() {
+    server.use(
+      http.get(`${BASE}/jobs`, () =>
+        HttpResponse.json({ results: [], nextCursor: null, prevCursor: null, count: 0 }),
+      ),
+      http.get(`${BASE}/jobs/eligible-requisitions`, () =>
+        HttpResponse.json({ results: [rehireRow, newRoleRow] }),
+      ),
+    );
+    renderWithProviders(<JobsPage />, {
+      me: makeMe({ companies: [makeCompany({ permissions: PERMS })] }),
+      route: "/c/vdtc/jobs",
+      path: "/c/:company/jobs",
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New job" }));
+    const dialog = await screen.findByRole("dialog", { name: "New job post" });
+    const select = await within(dialog).findByRole("combobox", { name: /Requisition/ });
+    return { user, dialog, select };
+  }
+
+  it("notes the rehire defaults only when a rehire requisition is picked", async () => {
+    const { user, dialog, select } = await openDialog();
+    expect(within(dialog).queryByTestId("rehire-defaults-note")).not.toBeInTheDocument();
+    await user.selectOptions(select, "r2");
+    const note = await within(dialog).findByTestId("rehire-defaults-note");
+    expect(note).toHaveTextContent(/Rehire defaults will be applied/);
+    expect(note).toHaveTextContent(/Link only/);
+    expect(note).toHaveTextContent(/no test set/);
+    expect(note).toHaveTextContent(/change these in the job/);
+    await user.selectOptions(select, "r3");
+    await waitFor(() =>
+      expect(within(dialog).queryByTestId("rehire-defaults-note")).not.toBeInTheDocument(),
+    );
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("shows a Rehire chip in the builder header for a rehire job only", async () => {
+    mockJob(
+      makeJob({
+        requisition: {
+          id: "r2",
+          number: "REQ-VDTC-2026-0002",
+          roleTitle: "Returning Auditor",
+          openings: 1,
+          reason: "rehire",
+        },
+      }),
+    );
+    mockLookups();
+    const view = renderBuilder([fake({ id: "details", tab: "details" })]);
+    expect(await screen.findByText("Rehire")).toBeInTheDocument();
+    view.unmount();
+    mockJob(makeJob());
+    renderBuilder([fake({ id: "details", tab: "details" })]);
+    await screen.findByRole("heading", { name: "Senior Auditor" });
+    expect(screen.queryByText("Rehire")).not.toBeInTheDocument();
+  });
+});

@@ -192,7 +192,7 @@ def test_small_seed_covers_every_stage_and_follows_the_number_rules(world):
         assert set(JobPost.objects.filter(company__slug=slug).values_list("state", flat=True)) == {
             "published", "in_review", "closed",
         }  # fmt: skip
-        assert Requisition.objects.filter(company__slug=slug).count() == 4
+        assert Requisition.objects.filter(company__slug=slug).count() == 5
     assert HiringRecord.objects.count() >= 2
     assert OfferLetter.objects.filter(state="accepted").count() >= 2
     assert OfferLetter.objects.filter(state="declined").exists()
@@ -309,7 +309,7 @@ def test_runs_twice_then_remove_touches_only_demo_data_then_seed_again(world, ma
     assert Skill.objects.filter(company__slug="vdtc", status="active").count() >= 30
     assert Signatory.objects.filter(company__slug="vdtc", status="active").count() == 2
     assert JobPost.objects.filter(company__slug="vdtc", state="published").count() == 1
-    assert Requisition.objects.filter(company__slug="vdtc").count() == 8  # 4 old + 4 new
+    assert Requisition.objects.filter(company__slug="vdtc").count() == 10  # 5 old + 5 new
     again = counts()
     third = world.seed("--size=small", "--company=vdtc")
     assert counts() == again

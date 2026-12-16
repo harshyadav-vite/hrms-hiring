@@ -17,6 +17,7 @@ from apps.companies.models import Company, SenderAddress, SmtpConfig
 from apps.companies.services import senders as sender_service
 from apps.companies.services import smtp_config
 from apps.companies.services.setup import compute_status
+from apps.jobs.models import RehireDefaults
 from apps.masters import services as masters
 from apps.masters.kinds import KINDS
 from apps.masters.models import Department, Location, RejectionReason
@@ -436,6 +437,15 @@ def _requisition_data(c: CompanyBundle, key: str, dept: Department, marker: str)
             "replacing_whom": "A colleague who is leaving",
             "justification": f"{marker} Demo requisition (returned): replacement for a leaver.",
         }
+    if key == "rehire":
+        return {
+            **base,
+            "openings": 1,
+            "reason": Requisition.REASON_REHIRE,
+            "former_employee_name": "Asha Rao",
+            "former_employee_id": "E0042",
+            "justification": f"{marker} Demo requisition (rehire): a former colleague returns.",
+        }
     return base
 
 
@@ -445,6 +455,7 @@ REQUISITION_FLOW = {
     "submitted": ("hm2", ("submit",)),
     "approved": ("hm1", ("submit", "approve")),
     "returned": ("hm2", ("submit", "return")),
+    "rehire": ("hm1", ("submit", "approve")),  # a job made from it gets the rehire defaults
 }
 
 
@@ -477,6 +488,19 @@ def ensure_requisitions(c: CompanyBundle, tally: Tally) -> None:
         req.refresh_from_db()
         c.requisitions[key] = req
         (tally.created if created else tally.existing)(c.slug, "requisitions")
+
+
+def ensure_rehire_defaults(c: CompanyBundle, tally: Tally) -> None:
+    """The Rehire defaults page of a demo company: the standard short form, link only, and the
+    company's default pipeline. Settings, not demo rows: they are left in place on removal."""
+    from apps.forms.rehire import create_standard_form
+
+    row = RehireDefaults.objects.filter(company=c.company).first()
+    if row is not None and row.form_template_id:
+        tally.existing(c.slug, "rehire defaults")
+        return
+    create_standard_form(c.ctx("hr"))
+    tally.created(c.slug, "rehire defaults")
 
 
 # --- the offer letter template ---
