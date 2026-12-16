@@ -7,10 +7,14 @@ PERMISSIONS: list[tuple[str, str]] = [
     ("jobs.submit_review", "Submit a job post for review"),
     ("jobs.approve", "Approve a job post or send it back"),
     ("jobs.publish", "Publish, pause, close, reopen and archive job posts"),
+    (
+        "jobs.defaults.manage",
+        "Choose the defaults a job made from a rehire requisition starts with",
+    ),
 ]
 _AUTHOR = {"jobs.view", "jobs.create", "jobs.submit_review"}
 ROLE_GRANTS: dict[str, set[str]] = {
-    "hr_admin": {*_AUTHOR, "jobs.approve", "jobs.publish"},
+    "hr_admin": {*_AUTHOR, "jobs.approve", "jobs.publish", "jobs.defaults.manage"},
     "recruiter": set(_AUTHOR),
     "hiring_manager": set(_AUTHOR),
 }

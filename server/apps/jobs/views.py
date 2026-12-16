@@ -32,11 +32,13 @@ from apps.jobs.serializers import (
     JobDetailsSerializer,
     JobPanelSerializer,
     JobSettingsSerializer,
+    RehireDefaultsSerializer,
     changes_of,
 )
 from apps.jobs.services.clone_job import clone_job
 from apps.jobs.services.create_job import create_job
 from apps.jobs.services.qr import render_qr
+from apps.jobs.services.rehire_defaults import update_rehire_defaults
 from apps.jobs.services.review_actions import bulk_row, run_action
 from apps.jobs.services.set_panel import set_panel, set_settings
 from apps.jobs.services.update_job import update_job
@@ -88,6 +90,33 @@ class EligibleRequisitionsView(CompanyAPIView):
 
     def get(self, request, company):
         return Response({"results": selectors.eligible_requisitions(request.ctx)})
+
+
+class RehireDefaultsView(CompanyAPIView):
+    """``GET/PUT settings/rehire-defaults``: what a job made from a rehire requisition starts
+    with. Needs ``jobs.defaults.manage`` (HR admin, technical admin)."""
+
+    permission_classes = [
+        *CompanyAPIView.permission_classes,
+        require_permission("jobs.defaults.manage"),
+    ]
+
+    def get(self, request, company):
+        return Response(selectors.rehire_defaults_payload(request.ctx))
+
+    def put(self, request, company):
+        data = RehireDefaultsSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        row = update_rehire_defaults(
+            request.ctx,
+            stage_template_id=v["stage_template_id"],
+            form_template_id=v["form_template_id"],
+            visibility=v["visibility"],
+            expected_updated_at=v.get("expected_updated_at"),
+            request=request,
+        )
+        return Response(selectors.rehire_defaults_payload(request.ctx, row))
 
 
 class PeopleView(CompanyAPIView):

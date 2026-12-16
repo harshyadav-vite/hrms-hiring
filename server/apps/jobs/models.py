@@ -207,3 +207,28 @@ class JobReview(BaseModel, AppendOnlyModel):
                 name="jobreview_sent_back_has_comment",
             ),
         ]
+
+
+class RehireDefaults(BaseModel, CompanyOwned):
+    """What a job made from a rehire requisition starts with (v1.6, U57). One row per company,
+    created on first read. Every value is only a starting point: the HR user can change it on the
+    job. pii: none. The "no test set" default needs no column: no job gets a test set by itself."""
+
+    stage_template = models.ForeignKey(
+        "stages.StageTemplate", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    form_template = models.ForeignKey(  # kind must be "application" (checked by the service)
+        "forms.FormTemplate", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    visibility = models.CharField(
+        max_length=10, choices=JobPost.VISIBILITY_CHOICES, default="link_only"
+    )
+
+    class Meta:
+        verbose_name_plural = "rehire defaults"
+        constraints = [
+            models.UniqueConstraint(fields=["company"], name="rehiredefaults_one_per_company"),
+            models.CheckConstraint(
+                condition=Q(visibility__in=JOB_VISIBILITIES), name="rehiredefaults_visibility_valid"
+            ),
+        ]

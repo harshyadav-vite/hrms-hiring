@@ -89,3 +89,12 @@ def changes_of(serializer: serializers.Serializer) -> dict:
     data = dict(serializer.validated_data)
     data.pop("expected_updated_at", None)
     return data
+
+
+class RehireDefaultsSerializer(StampedSerializer):
+    """PUT replaces all three values (explicit fields only). An id the company does not own is
+    judged by the service (400)."""
+
+    stage_template_id = serializers.UUIDField(allow_null=True)
+    form_template_id = serializers.UUIDField(allow_null=True)
+    visibility = serializers.ChoiceField(choices=["public", "link_only", "internal"])

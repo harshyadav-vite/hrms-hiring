@@ -18,6 +18,7 @@ from apps.jobs.kernel import LIVE_STATES, approval_blocked_reason, job_readiness
 from apps.jobs.models import JOB_STATES, JobPost, JobReview
 from apps.jobs.scoping import job_permissions, staff_jobs, visible_jobs
 from apps.requisitions.models import Requisition
+from apps.stages.selectors import company_templates
 from core.errors import Forbidden, NotFound
 from core.filters import (
     DateRangeFilter,
@@ -141,9 +142,42 @@ def eligible_requisitions(ctx) -> list[dict]:
                 "department_name": req.department.name,
                 "openings": req.openings,
                 "remaining": remaining,
+                "reason": req.reason,  # the dialog shows the rehire defaults note (U57)
             }
         )
     return rows
+
+
+def rehire_defaults_payload(ctx, row=None) -> dict:
+    """The Rehire defaults settings page: the three values, the companies' own templates to pick
+    from (names only) and a note that no test set is added. Every query is company-scoped."""
+    from apps.jobs.services.rehire_defaults import form_template_model, get_rehire_defaults
+
+    row = row or get_rehire_defaults(ctx.company, actor=ctx.actor)
+    stage_templates = list(
+        company_templates(ctx.company).order_by("name").values("pk", "name")[:200]
+    )
+    form_templates = list(
+        form_template_model()
+        .objects.filter(company=ctx.company, kind="application")
+        .order_by("name")
+        .values("pk", "name")[:200]
+    )
+
+    def ref(obj):
+        return {"id": str(obj.pk), "name": obj.name} if obj is not None else None
+
+    return {
+        "stage_template": ref(row.stage_template),
+        "form_template": ref(row.form_template),
+        "visibility": row.visibility,
+        "updated_at": row.updated_at,
+        "options": {
+            "stage_templates": [{"id": str(t["pk"]), "name": t["name"]} for t in stage_templates],
+            "form_templates": [{"id": str(t["pk"]), "name": t["name"]} for t in form_templates],
+        },
+        "no_test_set": True,
+    }
 
 
 def company_people(ctx) -> list[dict]:

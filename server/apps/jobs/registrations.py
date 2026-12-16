@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from apps.jobs.services.rehire_defaults import apply_rehire_defaults
 from core import registries
 
 MIN_PANEL = 2
@@ -14,3 +15,4 @@ def panel_ready(job) -> list[str]:
 
 
 registries.job_readiness.register("jobs", panel_ready)
+registries.job_create_hooks.register("jobs", apply_rehire_defaults)

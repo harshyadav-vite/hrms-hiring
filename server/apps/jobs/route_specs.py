@@ -42,6 +42,16 @@ ROUTE_SPECS: list[RouteSpec] = [
         "jobs:eligible-requisitions", ("GET",), access="permission", permission="jobs.create"
     ),
     RouteSpec("jobs:people", ("GET",), access="permission", permission="jobs.create"),
+    RouteSpec(
+        "jobs:rehire-defaults", ("GET",), access="permission", permission="jobs.defaults.manage"
+    ),
+    RouteSpec(
+        "jobs:rehire-defaults",
+        ("PUT",),
+        access="permission",
+        permission="jobs.defaults.manage",
+        body={"stageTemplateId": None, "formTemplateId": None, "visibility": "link_only"},
+    ),
     RouteSpec("jobs:bulk-close", ("POST",), access="permission", permission="jobs.publish"),
     RouteSpec("jobs:bulk-pause", ("POST",), access="permission", permission="jobs.publish"),
     RouteSpec(

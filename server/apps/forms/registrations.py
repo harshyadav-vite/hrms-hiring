@@ -6,6 +6,7 @@ import copy
 
 from apps.forms import drafts
 from apps.forms.models import Form
+from apps.forms.rehire import apply_rehire_form
 from core import registries
 from core.events import record_event
 
@@ -34,3 +35,4 @@ def clone_form(*, source_job, new_job, ctx) -> None:
 
 
 registries.job_clone_hooks.register("forms", clone_form)
+registries.job_create_hooks.register("forms", apply_rehire_form)
