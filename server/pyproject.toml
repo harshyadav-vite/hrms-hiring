@@ -213,6 +213,21 @@ ignore_imports = [
     "apps.ops.** -> apps.ops.events",
 ]
 
+# U57 (L1): the forms app imports jobs, so jobs must never import forms (a cycle at import time).
+# Jobs reaches the form template model through a foreign key and the create-hook registry.
+[[tool.importlinter.contracts]]
+name = "Jobs does not import forms"
+type = "forbidden"
+source_modules = ["apps.jobs"]
+forbidden_modules = ["apps.forms"]
+allow_indirect_imports = true
+unmatched_ignore_imports_alerting = "none"
+ignore_imports = [
+    "apps.jobs.**.tests.** -> apps.forms.**",
+    "apps.jobs.tests.** -> apps.forms.**",
+    "apps.jobs.factories -> apps.forms.**",
+]
+
 # CONTRACTS section 0.5 / ADR-U01-02: core knows only the tenant models. Anything else it needs from
 # an app arrives through a registry (core.registries), filled by that app's registrations.py. The
 # test harness may build departments; test modules may import anything.

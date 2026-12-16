@@ -2,6 +2,7 @@
 
 import pytest
 
+from apps.assessments.models import Assessment
 from apps.forms.factories import FormTemplateFactory
 from apps.forms.models import Form, FormTemplate
 from apps.jobs.models import JobPost, RehireDefaults
@@ -148,9 +149,7 @@ def test_other_company_template_ids_are_400(company, other_company, hr_admin, ap
         format="json",
     )
     assert_problem(r, 400, "VALIDATION_ERROR")
-    assert not RehireDefaults.objects.filter(
-        company=company, stage_template__isnull=False
-    ).exists()
+    assert not RehireDefaults.objects.filter(company=company, stage_template__isnull=False).exists()
     assert not RehireDefaults.objects.filter(company=company, form_template__isnull=False).exists()
     assert client.put(URL, put_body(form=mine_form), format="json").status_code == 200
 
@@ -248,7 +247,7 @@ def test_rehire_job_gets_the_defaults(company, department, hr_admin, api):
     job = JobPost.objects.get(pk=resp.json()["id"])
     assert job.visibility == "link_only" and job.stage_template == stage
     assert Form.objects.get(job_post=job).draft_schema["sections"][0]["id"] == "sdefault"
-    assert not job.assessments.exists() if hasattr(job, "assessments") else True
+    assert not Assessment.objects.filter(job_post=job).exists()  # no test set, ever
     ev = Event.objects.get(event_type="jobs.job.rehire_defaults_applied")
     assert ev.payload["after"]["stage_template_id"] == str(stage.pk)
     assert_event("forms.form.rehire_default_applied", subject=Form.objects.get(job_post=job))

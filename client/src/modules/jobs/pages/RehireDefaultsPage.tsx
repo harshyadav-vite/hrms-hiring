@@ -7,7 +7,7 @@ import {
   Radio,
   RadioGroup,
 } from "@mui/material";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { normalizeError, toastApiError } from "@/api/errors";
@@ -49,10 +49,16 @@ export default function RehireDefaultsPage() {
   const form = useForm<Values>({
     defaultValues: { stageTemplateId: "", formTemplateId: "", visibility: "link_only" },
   });
-  const { reset } = form;
+  const { reset, setValue } = form;
   const data = query.data;
+  // Fill the form once, when the page first loads. Later answers (a save, the standard form) set
+  // only what they changed, so unsaved choices in the other fields are kept.
+  const filled = useRef(false);
   useEffect(() => {
-    if (data) reset(toValues(data));
+    if (data && !filled.current) {
+      filled.current = true;
+      reset(toValues(data));
+    }
   }, [data, reset]);
 
   const visibility = form.watch("visibility");
@@ -60,12 +66,13 @@ export default function RehireDefaultsPage() {
   const submit = form.handleSubmit(async (values) => {
     setProblem(null);
     try {
-      await save.mutateAsync({
+      const saved = await save.mutateAsync({
         stageTemplateId: values.stageTemplateId || null,
         formTemplateId: values.formTemplateId || null,
         visibility: values.visibility,
         ...(data ? { expectedUpdatedAt: data.updatedAt } : {}),
       });
+      reset(toValues(saved));
       toast.success("Rehire defaults saved");
     } catch (e) {
       const err = normalizeError(e);
@@ -75,7 +82,9 @@ export default function RehireDefaultsPage() {
 
   const makeStandard = async () => {
     try {
-      await standard.mutateAsync();
+      const updated = await standard.mutateAsync();
+      // Only the form choice changes: the stage template and visibility may hold unsaved edits.
+      setValue("formTemplateId", updated.formTemplate?.id ?? "", { shouldDirty: true });
       toast.success("The short form is ready and selected");
     } catch (e) {
       toastApiError(e);

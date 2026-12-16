@@ -492,14 +492,18 @@ def ensure_requisitions(c: CompanyBundle, tally: Tally) -> None:
 
 def ensure_rehire_defaults(c: CompanyBundle, tally: Tally) -> None:
     """The Rehire defaults page of a demo company: the standard short form, link only, and the
-    company's default pipeline. Settings, not demo rows: they are left in place on removal."""
+    company's default pipeline. Skipped when the company already has a defaults row, so an HR
+    admin's deliberate choice (even "no form template") is never overwritten. The settings row is
+    not a demo row; the "Rehire - short form" template this creates is marked, so demo removal
+    reports it among the rows that stay (form templates have no retire path)."""
     from apps.forms.rehire import create_standard_form
 
-    row = RehireDefaults.objects.filter(company=c.company).first()
-    if row is not None and row.form_template_id:
+    if RehireDefaults.objects.filter(company=c.company).exists():
         tally.existing(c.slug, "rehire defaults")
         return
-    create_standard_form(c.ctx("hr"))
+    row, template_created = create_standard_form(c.ctx("hr"))
+    if template_created and row.form_template is not None:
+        marks.mark_created(row.form_template, company=c.company, key="rehire short form")
     tally.created(c.slug, "rehire defaults")
 
 

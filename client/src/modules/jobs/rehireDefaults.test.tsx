@@ -113,4 +113,37 @@ describe("rehire defaults page", () => {
       expect(screen.getByRole("combobox", { name: /Application form/ })).toHaveValue("ft2"),
     );
   });
+
+  it("keeps unsaved stage and visibility choices when the standard form is created", async () => {
+    setup();
+    server.use(
+      http.post(`${URL}/standard-form`, () =>
+        HttpResponse.json(
+          defaults({
+            formTemplate: { id: "ft2", name: "Rehire - short form" },
+            options: {
+              stageTemplates: [{ id: "st1", name: "Rehire flow" }],
+              formTemplates: [
+                { id: "ft1", name: "Short form" },
+                { id: "ft2", name: "Rehire - short form" },
+              ],
+            },
+          }),
+          { status: 201 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: /Stage template/ }),
+      "st1",
+    );
+    await user.click(screen.getByRole("radio", { name: /Internal/ }));
+    await user.click(screen.getByRole("button", { name: "Create a standard short form" }));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: /Application form/ })).toHaveValue("ft2"),
+    );
+    expect(screen.getByRole("combobox", { name: /Stage template/ })).toHaveValue("st1");
+    expect(screen.getByRole("radio", { name: /Internal/ })).toBeChecked();
+  });
 });
