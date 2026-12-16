@@ -33,10 +33,7 @@ interface Mocks {
   listCalls: URL[];
 }
 
-function mockApi(
-  lists: Record<string, unknown[]> = {},
-  unlisted: unknown = UNLISTED,
-): Mocks {
+function mockApi(lists: Record<string, unknown[]> = {}, unlisted: object = UNLISTED): Mocks {
   const mocks: Mocks = { lists, unlisted: { calls: 0 }, listCalls: [] };
   server.use(
     http.get("*/api/v1/c/vdtc/masters/skills/unlisted", () => {
@@ -46,7 +43,12 @@ function mockApi(
     http.get("*/api/v1/c/vdtc/masters/:kind", ({ params, request }) => {
       mocks.listCalls.push(new URL(request.url));
       const results = lists[String(params["kind"])] ?? [];
-      return HttpResponse.json({ results, nextCursor: null, prevCursor: null, count: results.length });
+      return HttpResponse.json({
+        results,
+        nextCursor: null,
+        prevCursor: null,
+        count: results.length,
+      });
     }),
   );
   return mocks;
@@ -117,7 +119,10 @@ describe("extra fields", () => {
     server.use(
       http.post("*/api/v1/c/vdtc/masters/locations", async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ ...base, id: "l2", name: "Noida", code: "", address: "x" }, { status: 201 });
+        return HttpResponse.json(
+          { ...base, id: "l2", name: "Noida", code: "", address: "x" },
+          { status: 201 },
+        );
       }),
     );
     setup(MANAGER, "locations");
@@ -128,9 +133,12 @@ describe("extra fields", () => {
     await user.type(within(dialog).getByLabelText(/^Name/), "Noida");
     await user.type(within(dialog).getByLabelText(/^Address/), "Sector 62, Noida");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(body).toEqual({ name: "Noida", code: "", address: "Sector 62, Noida" }), {
-      timeout: 8000,
-    });
+    await waitFor(
+      () => expect(body).toEqual({ name: "Noida", code: "", address: "Sector 62, Noida" }),
+      {
+        timeout: 8000,
+      },
+    );
   });
 
   it("requires a title on a signatory and shows server errors on it", async () => {
@@ -163,7 +171,10 @@ describe("extra fields", () => {
     server.use(
       http.post("*/api/v1/c/vdtc/masters/reasons", async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ ...base, id: "r2", label: "x", category: "offer_withdraw", position: 2 }, { status: 201 });
+        return HttpResponse.json(
+          { ...base, id: "r2", label: "x", category: "offer_withdraw", position: 2 },
+          { status: 201 },
+        );
       }),
     );
     setup(MANAGER, "reasons");
@@ -191,7 +202,9 @@ describe("skills not in the list", () => {
   it("shows the count and a badge to a manager, and lists the names behind a toggle", async () => {
     mockApi({ skills: [{ ...base, id: "k1", name: "MS Excel" }] });
     setup(MANAGER, "skills");
-    expect(await screen.findByText("3 skills used on jobs are not in the list yet")).toBeInTheDocument();
+    expect(
+      await screen.findByText("3 skills used on jobs are not in the list yet"),
+    ).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Master lists" });
     expect(within(nav).getByRole("link", { name: /Skills/ })).toHaveTextContent("3");
     expect(screen.queryByText("Tally Prime")).not.toBeInTheDocument();
@@ -227,9 +240,9 @@ describe("skills not in the list", () => {
 
   it("asks before Add all and sends every name in batches of at most 100", async () => {
     const many = {
-      count: 130,
+      count: 105,
       truncated: false,
-      results: Array.from({ length: 130 }, (_, i) => ({
+      results: Array.from({ length: 105 }, (_, i) => ({
         name: `Skill ${i}`,
         jobs: 1,
         lastUsedAt: "2026-12-01T09:00:00Z",
@@ -253,17 +266,22 @@ describe("skills not in the list", () => {
     setup(MANAGER, "skills");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("switch", { name: "Not in the list" }));
-    await user.click(await screen.findByRole("button", { name: "Add all" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add all skills" });
+    await user.click(await screen.findByRole("button", { name: "Add all" }, { timeout: 10_000 }));
+    // Querying by role walks the whole 130-row table in jsdom (slow); find the title by text.
+    const title = await screen.findByText("Add all skills", {}, { timeout: 10_000 });
+    const dialog = title.closest<HTMLElement>('[role="alertdialog"]');
+    if (!dialog) throw new Error("No dialog");
     expect(sizes).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Add all" }));
-    await waitFor(() => expect(sizes).toEqual([100, 30]), { timeout: 8000 });
+    await waitFor(() => expect(sizes).toEqual([100, 5]), { timeout: 8000 });
   });
 
   it("shows only the count to a viewer: no toggle, no names, no Add buttons", async () => {
     mockApi({ skills: [] }, { count: 3, truncated: false, results: [] });
     setup(["masters.view"], "skills");
-    expect(await screen.findByText("3 skills used on jobs are not in the list yet")).toBeInTheDocument();
+    expect(
+      await screen.findByText("3 skills used on jobs are not in the list yet"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Not in the list" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add/ })).not.toBeInTheDocument();
     expect(screen.getByText(/An HR admin can add them/)).toBeInTheDocument();
@@ -311,4 +329,3 @@ describe("accessibility", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 });
-

@@ -29,12 +29,22 @@ const ITEMS = {
 
 function setup(lists: unknown[] = [LIST]) {
   server.use(
+    http.get("*/api/v1/c/vdtc/masters/skills/unlisted", () =>
+      HttpResponse.json({ count: 0, truncated: false, results: [] }),
+    ),
     http.get("*/api/v1/c/vdtc/masters/answer-lists/:id/items", () => HttpResponse.json(ITEMS)),
     http.get("*/api/v1/c/vdtc/masters/:kind", () =>
-      HttpResponse.json({ results: lists, nextCursor: null, prevCursor: null, count: lists.length }),
+      HttpResponse.json({
+        results: lists,
+        nextCursor: null,
+        prevCursor: null,
+        count: lists.length,
+      }),
     ),
   );
-  const me = makeMe({ companies: [makeCompany({ permissions: ["masters.view", "masters.manage"] })] });
+  const me = makeMe({
+    companies: [makeCompany({ permissions: ["masters.view", "masters.manage"] })],
+  });
   return renderWithProviders(<MastersPage />, {
     me,
     route: "/c/vdtc/settings/masters/answer-lists",
@@ -52,6 +62,10 @@ async function openEdit() {
   await user.click(await screen.findByText("Notice period"));
   const dialog = await screen.findByRole("dialog", { name: "Edit answer list" });
   await waitFor(() => expect(labels(dialog)).toEqual(["Immediate", "15 days", "30 days"]), {
+    timeout: 8000,
+  });
+  // The dialog moves focus to Name when its open transition ends; wait for that before typing.
+  await waitFor(() => expect(within(dialog).getByLabelText(/^Name/)).toHaveFocus(), {
     timeout: 8000,
   });
   return { user, dialog };
@@ -153,7 +167,9 @@ describe("AnswerListDialog", () => {
     expect(within(dialog).getByText("Same as item 1")).toBeInTheDocument();
     expect(second).toHaveAttribute("aria-invalid", "true");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await within(dialog).findByText("Fix the items marked in red first.")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("Fix the items marked in red first."),
+    ).toBeInTheDocument();
     expect(puts).toBe(0);
   });
 
@@ -163,7 +179,11 @@ describe("AnswerListDialog", () => {
       http.get("*/api/v1/c/vdtc/masters/answer-lists/:id/items", () =>
         HttpResponse.json({
           ...ITEMS,
-          items: Array.from({ length: 100 }, (_, i) => ({ id: `u${i}`, label: `Opt ${i}`, position: i })),
+          items: Array.from({ length: 100 }, (_, i) => ({
+            id: `u${i}`,
+            label: `Opt ${i}`,
+            position: i,
+          })),
         }),
       ),
     );
@@ -184,7 +204,10 @@ describe("AnswerListDialog", () => {
     server.use(
       http.post("*/api/v1/c/vdtc/masters/answer-lists", async ({ request }) => {
         calls.push(`POST ${JSON.stringify(await request.json())}`);
-        return HttpResponse.json({ ...LIST, id: "new1", name: "Experience", updatedAt: "2026-12-02T09:00:00Z" }, { status: 201 });
+        return HttpResponse.json(
+          { ...LIST, id: "new1", name: "Experience", updatedAt: "2026-12-02T09:00:00Z" },
+          { status: 201 },
+        );
       }),
       http.put("*/api/v1/c/vdtc/masters/answer-lists/new1/items", async ({ request }) => {
         calls.push("PUT");
@@ -224,7 +247,11 @@ describe("AnswerListDialog", () => {
         puts += 1;
         if (puts === 1) {
           return HttpResponse.json(
-            { code: "VALIDATION_ERROR", title: "Invalid", fieldErrors: { items: ["Item 1 is empty."] } },
+            {
+              code: "VALIDATION_ERROR",
+              title: "Invalid",
+              fieldErrors: { items: ["Item 1 is empty."] },
+            },
             { status: 400 },
           );
         }
@@ -237,7 +264,9 @@ describe("AnswerListDialog", () => {
     await user.type(within(dialog).getByLabelText(/^Name/), "Experience");
     await user.type(within(dialog).getByLabelText("Item 1"), "Fresher");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await within(dialog).findByText(/The list was saved, but its items were not/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/The list was saved, but its items were not/),
+    ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
       timeout: 8000,

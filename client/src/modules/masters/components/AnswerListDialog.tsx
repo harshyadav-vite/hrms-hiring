@@ -1,4 +1,12 @@
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  OutlinedInput,
+} from "@mui/material";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { normalizeError } from "@/api/errors";
@@ -27,9 +35,6 @@ export interface AnswerListDialogProps {
   open: boolean;
   onClose(): void;
 }
-
-const inputClass =
-  "rounded-ui border border-line-strong bg-surface px-2 font-normal focus-visible:outline-2 focus-visible:outline-focus";
 
 /**
  * Create or edit an answer list: name, description and the ordered items. The list row and its
@@ -173,29 +178,35 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
           ) : null}
           <FieldShell label="Name" id={nameId} required error={nameError ?? undefined}>
             {(a11y) => (
-              <input
+              <OutlinedInput
                 id={a11y.id}
-                aria-describedby={a11y["aria-describedby"]}
-                aria-invalid={a11y["aria-invalid"]}
-                aria-required={a11y["aria-required"]}
                 value={name}
-                maxLength={NAME_MAX}
                 autoComplete="off"
+                fullWidth
+                error={Boolean(nameError)}
                 onChange={(e) => setName(e.target.value)}
-                className={`h-10 w-full ${inputClass}`}
+                inputProps={{
+                  maxLength: NAME_MAX,
+                  "aria-describedby": a11y["aria-describedby"],
+                  "aria-invalid": a11y["aria-invalid"],
+                  "aria-required": a11y["aria-required"],
+                }}
               />
             )}
           </FieldShell>
           <FieldShell label="Description" hint="Optional. Helps form builders pick the right list.">
             {(a11y) => (
-              <textarea
+              <OutlinedInput
                 id={a11y.id}
-                aria-describedby={a11y["aria-describedby"]}
                 value={description}
-                maxLength={DESCRIPTION_MAX}
+                multiline
                 rows={2}
+                fullWidth
                 onChange={(e) => setDescription(e.target.value)}
-                className={`w-full py-1.5 ${inputClass}`}
+                inputProps={{
+                  maxLength: DESCRIPTION_MAX,
+                  "aria-describedby": a11y["aria-describedby"],
+                }}
               />
             )}
           </FieldShell>

@@ -1,5 +1,5 @@
-import { Alert, Button, Switch } from "@mui/material";
-import { useId, useState } from "react";
+import { Alert, Button, FormControlLabel, Switch } from "@mui/material";
+import { useState } from "react";
 import { toast } from "sonner";
 import { toastApiError } from "@/api/errors";
 import {
@@ -28,7 +28,6 @@ export function UnlistedSkillsBanner({
   showing: boolean;
   onToggle(next: boolean): void;
 }) {
-  const switchId = useId();
   if (!data || data.count === 0) return null;
   const text = `${plural(data.count, "skill", "skills")} used on jobs ${
     data.count === 1 ? "is" : "are"
@@ -45,15 +44,13 @@ export function UnlistedSkillsBanner({
           </p>
         </div>
         {canManage ? (
-          <label htmlFor={switchId} className="flex items-center gap-1 text-sm font-medium">
-            Not in the list
-            <Switch
-              id={switchId}
-              size="small"
-              checked={showing}
-              onChange={(e) => onToggle(e.target.checked)}
-            />
-          </label>
+          <FormControlLabel
+            label="Not in the list"
+            labelPlacement="start"
+            control={
+              <Switch size="small" checked={showing} onChange={(e) => onToggle(e.target.checked)} />
+            }
+          />
         ) : null}
       </div>
     </Alert>
