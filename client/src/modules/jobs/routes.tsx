@@ -10,6 +10,16 @@ export const routes: ModuleRoute[] = [
     load: () => import("./pages/JobsPage"),
   },
   {
+    // The job page: applicants, interviews and details of one post. Panel members (interviews.view)
+    // reach it from Interviews and from notifications; the server decides per job (a post outside
+    // the user's scope answers 404, which the page shows as "not found").
+    path: "jobs/:id",
+    area: "company",
+    permission: ["jobs.view", "interviews.view"],
+    title: "Job",
+    load: () => import("./job-page/JobPage"),
+  },
+  {
     path: "jobs/:id/build",
     area: "company",
     permission: "jobs.view",

@@ -57,9 +57,10 @@ export const assessmentKeys = {
 
 const base = (company: string, jobId: string) => cpath(company, `/jobs/${jobId}/assessment`);
 
-export function useTestSet(company: string, jobId: string) {
+export function useTestSet(company: string, jobId: string, enabled = true) {
   return useQuery({
     queryKey: assessmentKeys.job(company, jobId),
+    enabled,
     queryFn: async ({ signal }) => (await api.get<TestSet>(base(company, jobId), { signal })).data,
   });
 }
