@@ -107,7 +107,7 @@ describe("rehire defaults page", () => {
     const user = userEvent.setup();
     await screen.findByRole("combobox", { name: /Stage template/ });
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/stage templates/);
+    expect(await screen.findByText("Choose one of your stage templates.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create a standard short form" }));
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: /Application form/ })).toHaveValue("ft2"),

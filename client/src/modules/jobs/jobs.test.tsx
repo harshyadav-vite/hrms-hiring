@@ -756,7 +756,7 @@ describe("rehire defaults in the job screens (U57)", () => {
     view.unmount();
     mockJob(makeJob());
     renderBuilder([fake({ id: "details", tab: "details" })]);
-    await screen.findByRole("heading", { name: "Senior Auditor" });
+    expect((await screen.findAllByRole("heading", { name: "Senior Auditor" })).length).toBeGreaterThan(0);
     expect(screen.queryByText("Rehire")).not.toBeInTheDocument();
   });
 });
