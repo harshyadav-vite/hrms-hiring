@@ -53,9 +53,9 @@ function summary(overrides: Partial<PublicJobSummary> = {}): PublicJobSummary {
 function detail(overrides: Partial<PublicJob> = {}): PublicJob {
   return {
     ...summary(),
-    description: "Join the audit team.\nWork on statutory audits.",
-    responsibilities: "Lead field work.",
-    requirements: "CA inter.",
+    description: "<p>Join the audit team.</p><p>Work on statutory audits.</p>",
+    responsibilities: "<ul><li>Lead field work.</li></ul>",
+    requirements: "<h3>Must have</h3><p>CA inter.</p>",
     skills: ["Audit", "Tally"],
     company,
     applyUrl: "http://localhost:5215/careers/vdtc/jobs/audit-associate/apply",
@@ -293,12 +293,46 @@ describe("job detail", () => {
     );
   });
 
-  it("shows job text as text, never as markup", async () => {
-    serveJob(detail({ description: "<img src=x onerror=alert(1)> <b>bold</b>" }));
+  it("renders the job texts as formatted text: headings, lists, bold, safe links", async () => {
+    serveJob(
+      detail({
+        description:
+          '<p>Join <strong>us</strong> and <em>grow</em> <u>fast</u>.</p><p><a href="https://example.com/team">Meet the team</a></p>',
+      }),
+    );
+    renderApp(registry, { route: "/careers/vdtc/jobs/audit-associate" });
+    await screen.findByRole("heading", { level: 1, name: "Audit Associate" });
+    expect(screen.getByText("us").tagName).toBe("STRONG");
+    expect(screen.getByRole("list")).toBeInTheDocument();
+    expect(screen.getByText("Lead field work.").closest("li")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 3, name: "Must have" })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Meet the team" });
+    expect(link).toHaveAttribute("href", "https://example.com/team");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("never runs markup in a job text, even if the server sent it (second pass, SEC-V16-01)", async () => {
+    serveJob(
+      detail({
+        description:
+          '<p>safe</p><img src=x onerror=alert(1)><script>alert(1)</script><a href="javascript:alert(1)">bad</a>' +
+          '<svg onload=alert(1)></svg><p style="color:red" onclick="x()">styled</p><iframe src="//evil.test"></iframe>',
+      }),
+    );
     const { container } = renderApp(registry, { route: "/careers/vdtc/jobs/audit-associate" });
-    expect(await screen.findByText(/<img src=x onerror=alert\(1\)>/)).toBeInTheDocument();
-    expect(container.querySelector("img[src='x']")).toBeNull();
-    expect(container.querySelector("b")).toBeNull();
+    await screen.findByText("safe");
+    expect(container.querySelector("img, script, svg, iframe")).toBeNull();
+    expect(container.querySelector("[onclick], [onerror], [onload], [style]")).toBeNull();
+    expect(screen.getByText("bad").closest("a")?.hasAttribute("href")).toBe(false);
+    expect(container.innerHTML).not.toMatch(/javascript:/i);
+  });
+
+  it("shows no section for a text that shows nothing", async () => {
+    serveJob(detail({ responsibilities: "<p></p><p><br></p>" }));
+    renderApp(registry, { route: "/careers/vdtc/jobs/audit-associate" });
+    await screen.findByRole("heading", { level: 1, name: "Audit Associate" });
+    expect(screen.queryByRole("heading", { level: 2, name: "Responsibilities" })).toBeNull();
   });
 
   it("tells the visitor when the job is gone", async () => {

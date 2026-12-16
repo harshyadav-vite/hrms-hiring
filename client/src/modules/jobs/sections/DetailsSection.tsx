@@ -20,6 +20,7 @@ import {
   TextField,
   focusFirstInvalid,
 } from "@/shared/components/fields";
+import { RichTextField } from "@/shared/components/rich-text/RichTextField";
 import { useConfirm } from "@/shared/components/confirm";
 import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { formatDateLong } from "@/shared/utils/format";
@@ -391,28 +392,22 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
             />
             <p className="m-0 text-xs text-ink-3">Off by default. The range stays internal while this is off.</p>
           </div>
-          <TextField<DetailsFormValues>
+          <RichTextField<DetailsFormValues>
             name="description"
             label="Description"
-            multiline
-            rows={6}
-            disabled={ro}
+            readOnly={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />
-          <TextField<DetailsFormValues>
+          <RichTextField<DetailsFormValues>
             name="responsibilities"
             label="Responsibilities"
-            multiline
-            rows={4}
-            disabled={ro}
+            readOnly={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />
-          <TextField<DetailsFormValues>
+          <RichTextField<DetailsFormValues>
             name="requirements"
             label="Requirements"
-            multiline
-            rows={4}
-            disabled={ro}
+            readOnly={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />
           <ChipsField<DetailsFormValues>

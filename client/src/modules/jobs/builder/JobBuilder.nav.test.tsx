@@ -1,6 +1,6 @@
 import { ThemeProvider } from "@mui/material/styles";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { RouterProvider, createMemoryRouter, useLocation } from "react-router";
@@ -38,7 +38,7 @@ function makeJob(over: Partial<JobDetail> = {}): JobDetail {
     salaryMin: 600000,
     salaryMax: 900000,
     showSalary: false,
-    description: "Lead audits.",
+    description: "<p>Lead audits.</p>",
     responsibilities: "",
     requirements: "",
     skills: ["Audit"],
@@ -511,5 +511,110 @@ describe("gatedChanges", () => {
       "title",
       "salary",
     ]);
+  });
+});
+
+describe("rich text description (U48)", () => {
+  const STORED = "<h3>About</h3><ul><li>Audit</li><li><p>Tax</p></li></ul><p>Hi <strong>there</strong></p>";
+
+  // jsdom has no layout; ProseMirror asks for rectangles when it scrolls the cursor into view.
+  beforeAll(() => {
+    const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    Range.prototype.getBoundingClientRect = () => ({ ...rect, toJSON: () => rect });
+    Range.prototype.getClientRects = () =>
+      ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
+    Document.prototype.elementFromPoint = () => null;
+  });
+
+  async function editorOf(name: RegExp) {
+    const box = await screen.findByRole("textbox", { name });
+    await waitFor(() => expect((box as unknown as { editor?: unknown }).editor).toBeTruthy());
+    return (box as unknown as { editor: Editor }).editor;
+  }
+
+  it("opening a published post and leaving the tab is not an edit: no review banner, no prompt, no save", async () => {
+    mockJob({ ...publishedJob(), description: STORED });
+    mockLookups();
+    const patches = trackPatches();
+    renderBuilder(REAL);
+    const user = userEvent.setup();
+    await editorOf(/^Description/);
+    expect(screen.queryByText(/sends this post back to review/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next: Application form" }));
+    expect(await screen.findByText("component of form")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(patches).toHaveLength(0);
+  });
+
+  it("the server's own rewriting of the markup is not an edit either", async () => {
+    // Stored as the server's sanitiser writes it; the editor reads it as <li><p>..</p></li>.
+    mockJob({ ...publishedJob(), requirements: "<ul><li>One</li></ul>" });
+    mockLookups();
+    const patches = trackPatches();
+    renderBuilder(REAL);
+    await editorOf(/^Requirements/);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText(/sends this post back to review/)).not.toBeInTheDocument();
+    expect(patches).toHaveLength(0);
+  });
+
+  it("editing the description of a published post is gated: banner, then one confirmed save with the HTML", async () => {
+    mockJob({ ...publishedJob(), description: STORED });
+    mockLookups();
+    const patches = trackPatches();
+    renderBuilder(REAL);
+    const user = userEvent.setup();
+    const editor = await editorOf(/^Description/);
+    act(() => {
+      editor.chain().focus("end").insertContent("<p>More</p>").run();
+    });
+    expect(await screen.findByText(/Changing the description sends this post back to review/)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(patches).toHaveLength(0); // gated edits are never autosaved
+    await user.click(screen.getByRole("button", { name: "Save and send back to review" }));
+    const dialog = await screen.findByRole("alertdialog", { name: /^Save changes to/ });
+    await user.click(within(dialog).getByRole("button", { name: "Save and send back to review" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(String(patches[0]?.description)).toContain("<p>More</p>");
+    expect(String(patches[0]?.description)).not.toMatch(/<script|onerror|style=/i);
+  });
+
+  it("a draft autosaves the description as HTML", async () => {
+    mockJob(makeJob({ description: STORED }));
+    mockLookups();
+    const patches = trackPatches();
+    renderBuilder(REAL);
+    const editor = await editorOf(/^Description/);
+    act(() => {
+      editor.chain().focus("end").insertContent("<p>Autosaved</p>").run();
+    });
+    await waitFor(() => expect(patches.length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(String(patches.at(-1)?.description)).toContain("<p>Autosaved</p>");
+  });
+
+  it("warns inline when the text is over the limit, and does not autosave it", async () => {
+    mockJob(makeJob({ description: STORED }));
+    mockLookups();
+    const patches = trackPatches();
+    renderBuilder(REAL);
+    const editor = await editorOf(/^Description/);
+    act(() => {
+      editor.commands.setContent(`<p>${"a".repeat(20_001)}</p>`, { emitUpdate: true });
+    });
+    expect(await screen.findAllByText("Keep this under 20,000 characters.")).not.toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(patches).toHaveLength(0);
+  });
+
+  it("the builder preview shows the formatted text, cleaned", async () => {
+    mockJob(makeJob({ description: STORED + "<script>alert(1)</script>" }));
+    mockLookups();
+    renderBuilder(REAL);
+    await editorOf(/^Description/);
+    const aside = screen.getByRole("complementary", { name: "Candidate preview" });
+    expect(within(aside).getByText("there").tagName).toBe("STRONG");
+    expect(within(aside).getByText("Audit").closest("ul")).not.toBeNull();
+    expect(aside.querySelector("script")).toBeNull();
   });
 });
