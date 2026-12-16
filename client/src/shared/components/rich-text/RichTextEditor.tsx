@@ -208,7 +208,7 @@ export default function RichTextEditor(props: RichTextEditorProps) {
 
   if (!editor || !state) {
     return (
-      <div role="status" className="p-3 text-sm text-ink-3">
+      <div aria-busy="true" className="p-3 text-sm text-ink-3">
         Loading editor…
       </div>
     );

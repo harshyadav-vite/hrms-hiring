@@ -103,11 +103,32 @@ function makePurifier(policy: HtmlPolicy, linkAttrs: boolean) {
   return (html: string) => purify.sanitize(html, config);
 }
 
+// What the server stores never comes near these (60,000 characters, 3,000 tags, 100 lists, depth 12);
+// the guard is twice its caps. Text over them is not parsed at all (nested markup this deep is slow
+// in every DOM): it is shown as plain escaped text, as the server does on read.
+const GUARD_CHARS = 120_000;
+const GUARD_TAGS = 6_000;
+const GUARD_LISTS = 200;
+
+function tooComplex(html: string): boolean {
+  if (html.length > GUARD_CHARS) return true;
+  return (
+    (html.match(/<[A-Za-z]/g)?.length ?? 0) > GUARD_TAGS ||
+    (html.match(/<(?:ul|ol)/gi)?.length ?? 0) > GUARD_LISTS
+  );
+}
+
+function asPlainText(html: string): string {
+  const text = html.slice(0, GUARD_CHARS).replace(/<[^<>]*>/g, " ");
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 const renderers = new Map<string, (html: string) => string>();
 const comparers = new Map<string, (html: string) => string>();
 
 /** `html` limited to the policy, with links set to open safely in a new tab. For display. */
 export function sanitizeHtml(html: string, policy: HtmlPolicy): string {
+  if (policy.name === "job" && tooComplex(html)) return asPlainText(html);
   let run = renderers.get(policy.name);
   if (!run) {
     run = makePurifier(policy, true);
@@ -118,6 +139,7 @@ export function sanitizeHtml(html: string, policy: HtmlPolicy): string {
 
 /** `html` limited to the policy, links exactly as stored (no rel or target). For comparing. */
 export function sanitizeStored(html: string, policy: HtmlPolicy): string {
+  if (policy.name === "job" && tooComplex(html)) return asPlainText(html);
   let run = comparers.get(policy.name);
   if (!run) {
     run = makePurifier(policy, false);

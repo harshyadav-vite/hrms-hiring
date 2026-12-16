@@ -72,7 +72,6 @@ export function LinkDialog(props: LinkDialogProps) {
               size="small"
               margin="dense"
               fullWidth
-              autoFocus
             />
           ) : null}
           <TextField
@@ -87,7 +86,6 @@ export function LinkDialog(props: LinkDialogProps) {
             size="small"
             margin="dense"
             fullWidth
-            autoFocus={!props.askText}
             slotProps={{ htmlInput: { inputMode: "url", autoComplete: "off" } }}
           />
         </DialogContent>

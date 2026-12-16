@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { RouterProvider, createMemoryRouter, useLocation } from "react-router";
+import type { Editor } from "@tiptap/react";
 import type { JobDetail } from "@/api/hooks/jobs";
 import type { JobBuilderSection } from "@/app/registry-types";
 import { createQueryClient, setQueryClient } from "@/app/queryClient";
@@ -614,7 +615,7 @@ describe("rich text description (U48)", () => {
     await editorOf(/^Description/);
     const aside = screen.getByRole("complementary", { name: "Candidate preview" });
     expect(within(aside).getByText("there").tagName).toBe("STRONG");
-    expect(within(aside).getByText("Audit").closest("ul")).not.toBeNull();
+    expect(within(aside).getByText("Tax").closest("ul")).not.toBeNull();
     expect(aside.querySelector("script")).toBeNull();
   });
 });

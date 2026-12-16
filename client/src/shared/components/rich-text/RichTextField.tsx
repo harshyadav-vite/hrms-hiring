@@ -120,7 +120,7 @@ export function RichTextField<T extends FieldValues>(props: RichTextFieldProps<T
       <Suspense
         fallback={
           <div
-            role="status"
+            aria-busy="true"
             className="min-h-32 rounded border border-line bg-surface-2 p-3 text-sm text-ink-3"
           >
             Loading editor…
@@ -158,7 +158,7 @@ export function RichTextField<T extends FieldValues>(props: RichTextFieldProps<T
         </FormHelperText>
       ) : null}
       {/* Spoken once when the text nears the limit, and when an edit is refused. */}
-      <span role="status" className="sr-only">
+      <span aria-live="polite" className="sr-only">
         {refused
           ? "That edit was refused: the text would be far too large."
           : near
