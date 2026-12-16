@@ -26,6 +26,16 @@ ANSWER_LIST = "answerList"
 QUALIFICATIONS_SOURCE_ID = uuid.UUID(int=0)
 
 
+def option_id_for(row_id) -> str:
+    """Option id of a master row: ``"o"`` + the last 12 hex digits of its id.
+
+    Twin of ``listOptionId`` in ``client/src/form-engine/builder/optionSource.ts``: the same row
+    always gives the same option id, so a refresh keeps the ids of unchanged items. (The first
+    digits of a UUIDv7 are a timestamp, so the random tail is used.)
+    """
+    return "o" + uuid.UUID(str(row_id)).hex[-12:]
+
+
 def _sources(schema: dict) -> list[tuple[str, dict]]:
     """``(path, optionSource)`` of every question that has one (shape already checked)."""
     found: list[tuple[str, dict]] = []
