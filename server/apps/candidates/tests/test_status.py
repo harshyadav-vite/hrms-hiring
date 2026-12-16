@@ -170,7 +170,7 @@ def test_the_payload_is_exactly_the_documented_shape_and_nothing_internal(
     resp = trusted(populated).get(f"{BASE}/{token_for(populated)}")
     assert resp.status_code == 200, resp.content
     body = resp.json()
-    assert set(body) == {"application", "timeline", "sections", "branding"}
+    assert set(body) == {"application", "timeline", "sections", "reasonOptions", "branding"}
     assert set(body["application"]) == {
         "number",
         "jobTitle",

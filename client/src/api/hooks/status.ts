@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
+import type { PublicReasonOptions } from "@/app/registry-types";
 
 // Candidate status page API (U20, CONTRACTS 8.2). The status token is in the path and nowhere else;
 // it is never stored by the page. A browser that is not trusted for the candidate's email gets
@@ -36,6 +37,8 @@ export interface StatusPayload {
   timeline: TimelineEntry[];
   /** Section data by id, from the registered providers (interviews, documents, offer). */
   sections: Record<string, unknown>;
+  /** Labels of the candidate-facing reason lists (U54). Empty lists mean a plain text box. */
+  reasonOptions?: PublicReasonOptions;
   branding: StatusBranding;
 }
 

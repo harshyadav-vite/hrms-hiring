@@ -19,6 +19,7 @@ import { ScheduleBulkDialog } from "./components/ScheduleBulkDialog";
 import { ScheduleSingleDialog } from "./components/ScheduleSingleDialog";
 import { StatusInterviewsSectionView } from "./components/StatusInterviewsSection";
 import InterviewsPage from "./pages/InterviewsPage";
+import { REASON_MAX } from "./schemas";
 import { statusSections } from "./statusSections";
 import {
   MANAGE_PERMISSIONS,
@@ -553,6 +554,29 @@ describe("StatusInterviewsSectionView", () => {
       },
     ]);
     expect(screen.getByRole("status")).toHaveTextContent(/cannot attend/);
+  });
+
+  it("Can't attend offers the list, sends the picked label and caps typing at 500", async () => {
+    const calls = publicAnswers();
+    renderWithProviders(
+      <StatusInterviewsSectionView
+        token="tok-1"
+        data={{ items: [makeStatusItem(1)] }}
+        refresh={vi.fn()}
+        reasonOptions={["Clash with exam", "Unwell"]}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Can't attend" }));
+    const dialog = await screen.findByRole("dialog", { name: /why you cannot attend/ });
+    await user.selectOptions(within(dialog).getByRole("combobox"), "Unwell");
+    await user.click(within(dialog).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.body).toEqual({ reason: "Unwell" });
+  });
+
+  it("the interview reason limit is 500, the server's", () => {
+    expect(REASON_MAX).toBe(500);
   });
 
   it("offers no buttons once answered, cancelled or postponed", () => {

@@ -15,7 +15,7 @@ export function splitAddresses(text: string): string[] {
 export const VENUE_MAX = 300;
 export const URL_MAX = 500;
 export const NOTE_MAX = 1000;
-export const REASON_MAX = 1000;
+export const REASON_MAX = 500;
 
 const mailShape = {
   senderId: z.string(),
