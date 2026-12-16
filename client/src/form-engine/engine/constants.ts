@@ -93,6 +93,11 @@ export const MAX_CONDITIONS = 20;
 export const MAX_IN_VALUES = 50;
 export const MAX_LABEL = 500;
 export const MAX_HELP = 2000;
+/** A master list name (U55). */
+export const MAX_OPTION_SOURCE_NAME = 120;
+/** Education question: degree names offered as suggestions (U55). */
+export const MAX_DEGREE_SUGGESTIONS = 100;
+export const OPTION_SOURCE_TYPES = ["qualifications", "answerList"] as const;
 
 /** Error codes of answers (CONTRACTS section 7). */
 export const ANSWER_CODES = [
@@ -146,6 +151,7 @@ export const SCHEMA_CODES = [
   "options_required",
   "validation_invalid",
   "invalid_pattern",
+  "option_source",
   "schema_too_large",
   "text_too_long",
 ] as const;
