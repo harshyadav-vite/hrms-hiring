@@ -6,12 +6,14 @@ import type {
   ConditionGroup,
   FormSchema,
   Option,
+  OptionSource,
   Question,
   QuestionType,
   Section,
 } from "../schema";
 import { DEFAULT_SECTION_ID, makeQuestion, makeSection } from "./defaults";
 import { newId } from "./ids";
+import { optionsFromItems, canFillFromList, type ListItem } from "./optionSource";
 import { optionRoom, questionCount, questionRoom, ruleRefusal, sectionRoom } from "./limits";
 import { convertQuestion, LIMITS, opIsValidFor, typesFor, valueKind, type FormKind } from "./rules";
 import { repairWithEngine, sanitizeSections, sanitizeTemplate } from "./sanitize";
@@ -130,12 +132,19 @@ function cloneQuestionWith(q: Question, id: string, taken: Set<string>, maps: Cl
   delete copy.locked;
   if (q.options) {
     copy.options = q.options.map((o) => {
+      if (q.optionSource) {
+        // filled from a list: the ids come from the master rows, so a copy keeps them (Refresh stays a no-op)
+        maps.options.set(o.id, o.id);
+        return { ...o };
+      }
       const oid = newId("o", taken);
       taken.add(oid);
       maps.options.set(o.id, oid);
       return { ...o, id: oid };
     });
   }
+  if (q.optionSource) copy.optionSource = { ...q.optionSource };
+  if (q.degreeSuggestions) copy.degreeSuggestions = [...q.degreeSuggestions];
   if (q.validation) {
     copy.validation = {
       ...q.validation,
@@ -366,7 +375,10 @@ export function moveQuestion(schema: FormSchema, id: string, toSectionId: string
 
 /** Patch of the fields a user edits; type changes go through `changeQuestionType`. */
 export type QuestionPatch = Partial<
-  Pick<Question, "label" | "help" | "required" | "options" | "allowOther" | "validation" | "conditions" | "knockout" | "pii">
+  Pick<
+    Question,
+    "label" | "help" | "required" | "options" | "allowOther" | "validation" | "conditions" | "knockout" | "pii" | "optionSource" | "degreeSuggestions"
+  >
 >;
 
 const DECLARATION_ALLOWED: ReadonlyArray<keyof QuestionPatch> = ["label"];
@@ -377,6 +389,9 @@ export function updateQuestion(schema: FormSchema, id: string, patch: QuestionPa
   const tooMany = ruleRefusal(patch.conditions, patch.knockout);
   if (tooMany) return refuse(tooMany);
   if (patch.options && patch.options.length > LIMITS.options) return refuse(`A question can have at most ${LIMITS.options} options.`);
+  if (patch.degreeSuggestions && patch.degreeSuggestions.length > LIMITS.options) {
+    return refuse(`At most ${LIMITS.options} degree suggestions can be kept.`);
+  }
   if (isLockedQuestion(found.question)) {
     const keys = Object.keys(patch) as Array<keyof QuestionPatch>;
     const allowed = found.question.system === "declaration" ? DECLARATION_ALLOWED : [];
@@ -392,6 +407,10 @@ export function updateQuestion(schema: FormSchema, id: string, patch: QuestionPa
     ok: true,
     schema: mapQuestion(schema, id, (q) => {
       const next: Question = { ...q, ...patch };
+      // editing the options by hand (anything that sets options without naming a source) unlinks the list
+      if (patch.options !== undefined && !("optionSource" in patch)) delete next.optionSource;
+      if (next.optionSource === undefined) delete next.optionSource;
+      if (next.degreeSuggestions && next.degreeSuggestions.length === 0) delete next.degreeSuggestions;
       if (next.help === "" || next.help === undefined) delete next.help;
       if (next.type === "compensation") next.pii = "sensitive_pii";
       if (next.conditions && next.conditions.all.length === 0) next.conditions = null;
@@ -483,6 +502,43 @@ export function moveOption(schema: FormSchema, questionId: string, from: number,
 function updateWith<T extends object>(schema: FormSchema, id: string, patch: QuestionPatch, extra: T): Result<T> {
   const res = updateQuestion(schema, id, patch);
   return res.ok ? { ...res, ...extra } : res;
+}
+
+/**
+ * Fill a choice question from a master list: its options become `options` (derived ids), `optionSource`
+ * records where they came from. Used for "Fill from a list" and for Refresh (same call, same ids).
+ */
+export function fillFromList(schema: FormSchema, questionId: string, source: OptionSource, items: readonly ListItem[]): Result<{ added: number; removed: number; renamed: number }> {
+  const found = findQuestion(schema, questionId);
+  if (!found) return refuse("That question no longer exists.");
+  if (!canFillFromList(found.question)) return refuse("Only choice questions can be filled from a list.");
+  if (items.length === 0) return refuse("That list has no items yet.");
+  const options = optionsFromItems(items);
+  const before = new Map((found.question.options ?? []).map((o) => [o.id, o.label]));
+  const after = new Map(options.map((o) => [o.id, o.label]));
+  const res = updateQuestion(schema, questionId, { options, optionSource: { ...source } });
+  if (!res.ok) return res;
+  return {
+    ...res,
+    added: options.filter((o) => !before.has(o.id)).length,
+    removed: [...before.keys()].filter((id) => !after.has(id)).length,
+    renamed: options.filter((o) => before.has(o.id) && before.get(o.id) !== o.label).length,
+  };
+}
+
+/** Forget the list but keep the copied options. */
+export function unlinkList(schema: FormSchema, questionId: string): Result {
+  const found = findQuestion(schema, questionId);
+  if (!found) return refuse("That question no longer exists.");
+  if (!found.question.optionSource) return { ok: true, schema };
+  return {
+    ok: true,
+    schema: mapQuestion(schema, questionId, (q) => {
+      const { optionSource: _gone, ...rest } = q;
+      void _gone;
+      return rest;
+    }),
+  };
 }
 
 // ---- whole-form ----------------------------------------------------------------------------------

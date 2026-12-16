@@ -225,7 +225,10 @@ export function convertQuestion(q: Question, to: QuestionType): Conversion {
   if (!OPTION_TYPES.has(to)) {
     if (q.options && q.options.some((o) => o.label.trim() !== "")) lost.push("the answer options");
     delete next.options;
+    delete next.optionSource;
   }
+  if (to !== "education" && q.degreeSuggestions && q.degreeSuggestions.length > 0) lost.push("the degree suggestions");
+  if (to !== "education") delete next.degreeSuggestions;
   if (to !== "multiple_choice" && q.allowOther) {
     lost.push('the "Other" option');
     delete next.allowOther;

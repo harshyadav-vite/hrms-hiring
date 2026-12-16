@@ -222,3 +222,30 @@ describe("FormRenderer: education and experience", () => {
     ]);
   });
 });
+
+describe("FormRenderer: degree suggestions (U55)", () => {
+  const withSuggestions = schemaWith([
+    q({ id: "qeduc0001", type: "education", label: "Education", degreeSuggestions: ["B.Com", "M.Com", "MBA"] }),
+  ]);
+
+  it("offers the suggested degrees on the degree field and still takes free text", async () => {
+    const u = user();
+    const { container } = setup({ schema: withSuggestions, initial: { qresume: RESUME } });
+    await u.click(screen.getByRole("button", { name: "Add education" }));
+    const field = screen.getByLabelText("Degree or course");
+    const listId = field.getAttribute("list");
+    expect(listId).toBeTruthy();
+    const options = Array.from(document.querySelectorAll(`#${listId} option`)).map((o) => o.getAttribute("value"));
+    expect(options).toEqual(["B.Com", "M.Com", "MBA"]);
+    await u.type(field, "Diploma in Taxation");
+    expect(harness.last.qeduc0001).toEqual([{ degree: "Diploma in Taxation", institute: "", year: null, score: "" }]);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("has no list when the question has no suggestions", async () => {
+    const u = user();
+    setup({ schema: schemaWith([q({ id: "qeduc0001", type: "education", label: "Education" })]), initial: { qresume: RESUME } });
+    await u.click(screen.getByRole("button", { name: "Add education" }));
+    expect(screen.getByLabelText("Degree or course")).not.toHaveAttribute("list");
+  });
+});
