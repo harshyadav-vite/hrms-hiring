@@ -3,15 +3,45 @@ import { api, cpath } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
 import type { BulkResult } from "@/shared/components/bulk/types";
 import { useListQuery, type ListResponse } from "@/shared/hooks/useListQuery";
+import { MASTER_LIMITS, REASON_CATEGORIES } from "./masterLists";
 
-// Masters API (U09). kind: departments | locations | employment-types | rejection-reasons.
-// Query keys follow AS-43: ["masters", company, "list", endpoint, params]; every write invalidates
-// ["masters", company]. Other units use `useMasterOptions` for pickers (active rows only).
+// Masters API (U09, extended by U45 for the v1.6 kinds). Query keys follow AS-43:
+// ["masters", company, "list", endpoint, params]; every write invalidates ["masters", company].
+// Other units use `useMasterOptions` for pickers (active rows only); the new kinds also have
+// purpose-built pickers in `masterLists.ts` (U44).
 
-export type MasterKind = "departments" | "locations" | "employment-types" | "rejection-reasons";
+export type MasterKind =
+  | "departments"
+  | "locations"
+  | "employment-types"
+  | "rejection-reasons"
+  | "skills"
+  | "qualifications"
+  | "answer-lists"
+  | "reasons"
+  | "signatories";
+
+/** Navigation groups on the Masters screen, in display order. */
+export const MASTER_GROUPS = ["Organisation", "Hiring lists", "Reasons", "Offers"] as const;
+export type MasterGroup = (typeof MASTER_GROUPS)[number];
+
+/** A field a kind has besides its label and code (mirrors `ExtraField` in apps/masters/kinds.py). */
+export interface MasterFieldConfig {
+  /** Wire key. */
+  key: "address" | "title" | "description" | "category" | "position";
+  label: string;
+  type: "text" | "multiline" | "choice" | "int";
+  required?: boolean;
+  /** Text length cap, or the largest number for an `int`. */
+  max: number;
+  hint?: string;
+  options?: readonly { value: string; label: string }[];
+}
 
 export interface MasterKindConfig {
   kind: MasterKind;
+  /** Navigation group. */
+  group: MasterGroup;
   /** Plural, as in headings: "Departments". */
   title: string;
   /** Lower-case singular, used in sentences: "department". */
@@ -20,46 +50,165 @@ export interface MasterKindConfig {
   labelKey: "name" | "label";
   /** Column / form field label. */
   labelHeader: string;
+  /** Longest label the server accepts. */
+  labelMax: number;
   hasCode: boolean;
   codeRequired: boolean;
+  /** Extra fields, shown as columns and in the form. */
+  fields: readonly MasterFieldConfig[];
 }
+
+const REASON_CATEGORY_OPTIONS = REASON_CATEGORIES.map(({ value, label }) => ({ value, label }));
 
 export const MASTER_KINDS: readonly MasterKindConfig[] = [
   {
     kind: "departments",
+    group: "Organisation",
     title: "Departments",
     singular: "department",
     labelKey: "name",
     labelHeader: "Name",
+    labelMax: 120,
     hasCode: true,
     codeRequired: true,
+    fields: [],
   },
   {
     kind: "locations",
+    group: "Organisation",
     title: "Locations",
     singular: "location",
     labelKey: "name",
     labelHeader: "Name",
+    labelMax: 120,
     hasCode: true,
     codeRequired: false,
+    fields: [
+      {
+        key: "address",
+        label: "Address",
+        type: "multiline",
+        max: MASTER_LIMITS.locationAddress,
+        hint: "Optional. Offered as the venue when you schedule interviews.",
+      },
+    ],
   },
   {
     kind: "employment-types",
+    group: "Organisation",
     title: "Employment types",
     singular: "employment type",
     labelKey: "name",
     labelHeader: "Name",
+    labelMax: 80,
     hasCode: false,
     codeRequired: false,
+    fields: [],
+  },
+  {
+    kind: "skills",
+    group: "Hiring lists",
+    title: "Skills",
+    singular: "skill",
+    labelKey: "name",
+    labelHeader: "Skill",
+    labelMax: MASTER_LIMITS.skillName,
+    hasCode: false,
+    codeRequired: false,
+    fields: [],
+  },
+  {
+    kind: "qualifications",
+    group: "Hiring lists",
+    title: "Qualifications",
+    singular: "qualification",
+    labelKey: "name",
+    labelHeader: "Qualification",
+    labelMax: 120,
+    hasCode: false,
+    codeRequired: false,
+    fields: [],
+  },
+  {
+    kind: "answer-lists",
+    group: "Hiring lists",
+    title: "Answer lists",
+    singular: "answer list",
+    labelKey: "name",
+    labelHeader: "Name",
+    labelMax: 120,
+    hasCode: false,
+    codeRequired: false,
+    fields: [
+      {
+        key: "description",
+        label: "Description",
+        type: "multiline",
+        max: 300,
+        hint: "Optional. Helps form builders pick the right list.",
+      },
+    ],
   },
   {
     kind: "rejection-reasons",
+    group: "Reasons",
     title: "Rejection reasons",
     singular: "rejection reason",
     labelKey: "label",
     labelHeader: "Reason",
+    labelMax: 200,
     hasCode: false,
     codeRequired: false,
+    fields: [],
+  },
+  {
+    kind: "reasons",
+    group: "Reasons",
+    title: "Reason lists",
+    singular: "reason",
+    labelKey: "label",
+    labelHeader: "Reason",
+    labelMax: MASTER_LIMITS.reasonLabel,
+    hasCode: false,
+    codeRequired: false,
+    fields: [
+      {
+        key: "category",
+        label: "Used for",
+        type: "choice",
+        required: true,
+        max: 40,
+        options: REASON_CATEGORY_OPTIONS,
+      },
+      {
+        key: "position",
+        label: "Position",
+        type: "int",
+        max: 9999,
+        hint: "Optional. Lower numbers are listed first.",
+      },
+    ],
+  },
+  {
+    kind: "signatories",
+    group: "Offers",
+    title: "Signatories",
+    singular: "signatory",
+    labelKey: "name",
+    labelHeader: "Name",
+    labelMax: 120,
+    hasCode: false,
+    codeRequired: false,
+    fields: [
+      {
+        key: "title",
+        label: "Title",
+        type: "text",
+        required: true,
+        max: 120,
+        hint: "Printed under the name on the offer letter, for example Director, HR.",
+      },
+    ],
   },
 ];
 
@@ -72,6 +221,16 @@ export interface MasterRow {
   name?: string;
   label?: string;
   code?: string;
+  /** Locations. */
+  address?: string;
+  /** Signatories. */
+  title?: string;
+  /** Answer lists. */
+  description?: string;
+  itemCount?: number;
+  /** Reason lists. */
+  category?: string;
+  position?: number;
   status: "active" | "inactive";
   deactivatedAt: string | null;
   deactivationReason: string;
@@ -146,6 +305,11 @@ export interface MasterInput {
   name?: string;
   label?: string;
   code?: string;
+  address?: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  position?: number;
 }
 
 export function useSaveMaster(company: string, kind: MasterKind) {
