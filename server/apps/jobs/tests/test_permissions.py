@@ -6,11 +6,25 @@ from apps.jobs import permissions
 from core.permissions import registry
 
 EXPECTED_ROLE_GRANTS = {
-    "hr_admin": {"jobs.approve", "jobs.create", "jobs.publish", "jobs.submit_review", "jobs.view"},
+    "hr_admin": {
+        "jobs.approve",
+        "jobs.create",
+        "jobs.defaults.manage",
+        "jobs.publish",
+        "jobs.submit_review",
+        "jobs.view",
+    },
     "recruiter": {"jobs.create", "jobs.submit_review", "jobs.view"},
     "hiring_manager": {"jobs.create", "jobs.submit_review", "jobs.view"},
 }
-EXPECTED_KEYS = {"jobs.approve", "jobs.create", "jobs.publish", "jobs.submit_review", "jobs.view"}
+EXPECTED_KEYS = {
+    "jobs.approve",
+    "jobs.create",
+    "jobs.defaults.manage",
+    "jobs.publish",
+    "jobs.submit_review",
+    "jobs.view",
+}
 EXPECTED_PANEL = set()
 EXPECTED_PANEL_ALSO = set()
 
