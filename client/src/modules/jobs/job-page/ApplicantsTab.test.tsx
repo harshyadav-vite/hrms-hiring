@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useLocation } from "react-router";
 import type { ApplicationRow } from "@/api/hooks/applications";
+import { axeViolations } from "@/test/axe";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
@@ -255,6 +256,15 @@ describe("Applicants tab", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("layout=board");
     await user.click(screen.getByRole("button", { name: "List" }));
     expect(await screen.findByRole("tablist", { name: "Applicant stages" })).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations, with the drawer open", async () => {
+    setup();
+    const user = userEvent.setup();
+    await screen.findByRole("tab", { name: "Shortlisted (3)" });
+    await user.click(await screen.findByText("Candidate 1"));
+    await screen.findByRole("complementary", { name: "Applicant details" });
+    expect(await axeViolations(document.body)).toEqual([]);
   });
 
   it("offers no Board switch without applications.read", async () => {

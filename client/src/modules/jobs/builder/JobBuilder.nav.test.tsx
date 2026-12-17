@@ -131,6 +131,7 @@ function renderBuilder(sections: JobBuilderSection[], route = "/c/vdtc/jobs/j1/b
         ),
       },
       { path: "/c/:company/jobs", element: <p>Jobs list page</p> },
+      { path: "/c/:company/jobs/:id", element: <p>Job page</p> },
     ],
     { initialEntries: [route] },
   );
@@ -214,6 +215,30 @@ describe("Back / Next bar", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Done" }));
     expect(await screen.findByText("Jobs list page")).toBeInTheDocument();
+  });
+
+  it.each(["published", "paused", "closed", "archived"] as const)(
+    "Done goes to the job page for a %s post, and the breadcrumb links to it",
+    async (state) => {
+      mockJob(makeJob({ state, actions: [] }));
+      const { router } = renderBuilder(FAKES.concat(fake("details", "details")));
+      void router.navigate("/c/vdtc/jobs/j1/build?tab=offer-settings", { replace: true });
+      const user = userEvent.setup();
+      const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+      expect(within(crumbs).getByRole("link", { name: "Job page" })).toHaveAttribute(
+        "href",
+        "/c/vdtc/jobs/j1",
+      );
+      await user.click(await screen.findByRole("button", { name: "Done" }));
+      expect(await screen.findByText("Job page")).toBeInTheDocument();
+    },
+  );
+
+  it("has no Job page breadcrumb for a draft", async () => {
+    mockJob(makeJob());
+    renderBuilder(FAKES.concat(fake("details", "details")));
+    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).queryByRole("link", { name: "Job page" })).not.toBeInTheDocument();
   });
 
   it("moves focus into the new tab's panel after Next", async () => {
