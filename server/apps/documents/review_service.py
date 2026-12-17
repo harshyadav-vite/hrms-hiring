@@ -134,7 +134,7 @@ def verify_item(ctx, submission_id, *, request=None) -> DocumentRequest:
 
 
 def send_back_item(ctx, submission_id, *, reason: str, request=None) -> DocumentRequest:
-    reason = (reason or "").strip()
+    reason = " ".join((reason or "").split())  # one line, like every other reason (U54)
     if not reason:
         raise ValidationFailed(
             "Tell the candidate what to fix.", field_errors={"reason": ["This is required."]}

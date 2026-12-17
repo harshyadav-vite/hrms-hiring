@@ -318,10 +318,14 @@ def set_response(ctx, interview_id, *, response: str, reason: str = "", request=
                     snapshot(interview, (*TRACKED, "response_reason", "response_source")),
                 ),
                 "application_id": str(interview.application_id),
-                "reason_source": (
-                    masters.reason_source(ctx.company, "interview_cant_attend", reason)
+                **(
+                    {
+                        "reason_source": masters.reason_source(
+                            ctx.company, "interview_cant_attend", reason
+                        )
+                    }
                     if reason
-                    else None
+                    else {}
                 ),
             },
         )

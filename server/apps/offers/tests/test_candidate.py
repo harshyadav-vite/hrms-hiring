@@ -357,3 +357,9 @@ def test_decline_event_records_reason_source(o, company):
     assert decline(o, reason="Better offer").status_code == 200
     event = Event.objects.get(event_type="offers.letter.declined")
     assert event.payload["reason_source"] == "list"
+
+
+def test_decline_without_a_reason_leaves_reason_source_out(o):
+    assert decline(o).status_code == 200
+    event = Event.objects.get(event_type="offers.letter.declined")
+    assert "reason_source" not in event.payload and event.payload["has_reason"] is False

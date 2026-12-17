@@ -461,6 +461,24 @@ describe("OfferTab", () => {
     expect(posts[0]).toMatchObject({ body: { reason: "Budget frozen" } });
   });
 
+  it("someone without masters.view never asks for the reason list and gets a plain text box", async () => {
+    const asked: string[] = [];
+    mockStaff(letters({ mode: "revise", letters: [letter()] }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/reasons", ({ request }) => {
+        asked.push(request.url);
+        return HttpResponse.json({ results: [], nextCursor: null });
+      }),
+    );
+    wrap(<OfferTab company="vdtc" application={app} />, HM);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Withdraw" }));
+    const dialog = await screen.findByRole("alertdialog", { name: /Withdraw offer VDTC/ });
+    expect(within(dialog).getByRole("textbox")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
   it("hides Revise and Withdraw from someone without offers.release", async () => {
     mockStaff(letters({ mode: null, canRelease: false, letters: [letter()] }));
     wrap(<OfferTab company="vdtc" application={app} />, ["offers.view"]);

@@ -92,10 +92,14 @@ def candidate_respond(
                 "application_id": str(application.pk),
                 "response": response,
                 "reason": reason,
-                "reason_source": (
-                    masters.reason_source(application.company, "interview_cant_attend", reason)
+                **(
+                    {
+                        "reason_source": masters.reason_source(
+                            application.company, "interview_cant_attend", reason
+                        )
+                    }
                     if reason
-                    else None
+                    else {}
                 ),
                 "responded_at": now.isoformat(),
             },

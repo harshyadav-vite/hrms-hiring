@@ -62,6 +62,27 @@ describe("ReasonPicker", () => {
     expect(screen.getByLabelText(/^Your reason/)).toHaveValue("Typed before");
   });
 
+  it("text typed before the list arrives stays visible in Other mode when it loads", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Harness />);
+    await user.type(screen.getByLabelText(/^Reason/), "Fire drill");
+    rerender(<Harness options={["A", "B"]} />);
+    expect(screen.getByLabelText(/^Your reason/)).toHaveValue("Fire drill");
+    expect(screen.getByTestId("value")).toHaveTextContent("Fire drill");
+    expect(screen.getByRole("combobox")).toHaveDisplayValue("Other (type it)");
+  });
+
+  it("a list label that is literally __other__ or Other is an ordinary option", async () => {
+    const user = userEvent.setup();
+    render(<Harness options={["__other__", "Other"]} />);
+    await user.selectOptions(screen.getByLabelText(/^Reason/), "Other");
+    expect(screen.getByTestId("value")).toHaveTextContent("Other");
+    expect(screen.queryByLabelText(/^Your reason/)).toBeNull();
+    await user.selectOptions(screen.getByLabelText(/^Reason/), "__other__");
+    expect(screen.getByTestId("value")).toHaveTextContent("__other__");
+    expect(screen.queryByLabelText(/^Your reason/)).toBeNull();
+  });
+
   it("stops typing at the limit and shows the count", async () => {
     const user = userEvent.setup();
     render(<Harness maxLength={10} />);

@@ -276,8 +276,11 @@ def decline(application, *, reason: str = "", request=None) -> dict[str, Any]:
                 "reference_no": letter.reference_no,
                 "application_id": str(locked.pk),
                 "has_reason": bool(clean),
-                "reason_source": (
-                    masters.reason_source(locked.company, "offer_decline", clean) if clean else None
+                # no reason given: the key is left out (AS-274)
+                **(
+                    {"reason_source": masters.reason_source(locked.company, "offer_decline", clean)}
+                    if clean
+                    else {}
                 ),
             },
         )

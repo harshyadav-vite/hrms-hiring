@@ -358,3 +358,9 @@ def test_decline_event_records_reason_source(company, cand):
     answer(cand, "decline", {"reason": "Unwell"})
     event = Event.objects.get(event_type="interviews.interview.candidate_responded")
     assert event.payload["reason_source"] == "list"
+
+
+def test_confirm_event_has_no_reason_source_key(cand):
+    assert answer(cand, "confirm").status_code == 200
+    event = Event.objects.get(event_type="interviews.interview.candidate_responded")
+    assert "reason_source" not in event.payload

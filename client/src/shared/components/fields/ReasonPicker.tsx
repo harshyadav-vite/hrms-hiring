@@ -4,7 +4,8 @@ import { useId, useState, type Ref } from "react";
 /** The longest reason any screen or the server accepts (stored as a text snapshot). */
 export const REASON_TEXT_MAX = 500;
 
-const OTHER = "__other__";
+// Select values are option positions ("0", "1", ...) or this word: a label can never collide with it.
+const OTHER = "other";
 
 export interface ReasonPickerProps {
   /** Visible label of the whole control. */
@@ -50,10 +51,13 @@ export function ReasonPicker({
 }: ReasonPickerProps) {
   const id = useId();
   const hasList = options.length > 0;
-  // Starting with text that is not on the list (a draft, an edit) means "Other".
-  const [other, setOther] = useState(() => value !== "" && !options.includes(value));
+  // "Other" was chosen, or the text is not on the list (typed before the list arrived, a draft, an
+  // edit). Derived on every render so a list that loads late never hides text already typed.
+  const [pickedOther, setPickedOther] = useState(false);
+  const other = pickedOther || (value !== "" && !options.includes(value));
   const showText = !hasList || other;
-  const selectValue = other ? OTHER : options.includes(value) ? value : "";
+  const position = options.indexOf(value);
+  const selectValue = other ? OTHER : position >= 0 ? String(position) : "";
   const errId = `${id}-err`;
   const countId = `${id}-count`;
   const describedBy = [error ? errId : null, showText ? countId : null].filter(Boolean).join(" ");
@@ -82,17 +86,17 @@ export function ReasonPicker({
             onChange={(e) => {
               const next = e.target.value;
               if (next === OTHER) {
-                setOther(true);
+                setPickedOther(true);
                 onChange("");
               } else {
-                setOther(false);
-                onChange(next);
+                setPickedOther(false);
+                onChange(next === "" ? "" : (options[Number(next)] ?? ""));
               }
             }}
           >
             <option value="">Select a reason…</option>
-            {options.map((o) => (
-              <option key={o} value={o}>
+            {options.map((o, i) => (
+              <option key={o} value={String(i)}>
                 {o}
               </option>
             ))}
