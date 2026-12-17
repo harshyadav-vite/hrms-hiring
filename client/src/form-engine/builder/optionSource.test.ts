@@ -202,3 +202,34 @@ describe("degree suggestions", () => {
     expect(res.ok).toBe(false);
   });
 });
+
+describe("templates and imports drop the link but keep the options (AS-279)", () => {
+  const linkedSection = () => {
+    const { schema, id } = withQuestion();
+    const res = ops.fillFromList(schema, id, SRC, ITEMS);
+    if (!res.ok) throw new Error(res.reason);
+    const found = ops.findQuestion(res.schema, id);
+    if (!found) throw new Error("gone");
+    return { section: found.section, id };
+  };
+
+  it("a template's questions come back without optionSource, with their options", () => {
+    const { section } = linkedSection();
+    const template = { kind: "application", settings: { layout: "single" }, sections: [section] };
+    const res = ops.replaceWithTemplate(defaultApplicationSchema("I declare."), template);
+    if (!res.ok) throw new Error(res.reason);
+    const loaded = ops.flatQuestions(res.schema).find((q) => q.label === "Notice period");
+    expect(loaded?.options?.map((o) => o.label)).toEqual(["Immediate", "15 days", "30 days"]);
+    expect(loaded?.optionSource).toBeUndefined();
+  });
+
+  it("an Excel import (appendSections) does the same", () => {
+    const { section } = linkedSection();
+    const res = ops.appendSections(defaultApplicationSchema("I declare."), [section]);
+    if (!res.ok) throw new Error(res.reason);
+    const added = ops.flatQuestions(res.schema).find((q) => q.label === "Notice period");
+    expect(added?.options?.map((o) => o.label)).toEqual(["Immediate", "15 days", "30 days"]);
+    expect(added?.optionSource).toBeUndefined();
+    expect(validateSchemaAs(res.schema, "application")).toEqual([]);
+  });
+});
