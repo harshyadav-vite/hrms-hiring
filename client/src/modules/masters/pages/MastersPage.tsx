@@ -189,7 +189,13 @@ function MasterGrid({ config, company }: { config: MasterKindConfig; company: st
   const [showUnlisted, setShowUnlisted] = useState(false);
   // The unlisted count reads job rows on the server, so load it only where it is shown: the badge
   // (HR admins, on this screen) and the Skills tab (everyone who can see it).
-  const unlisted = useUnlistedSkills(company, { enabled: canManage || config.kind === "skills" });
+  const unlisted = useUnlistedSkills(company, {
+    enabled: canManage || config.kind === "skills",
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  // Once the last unlisted skill is added the banner (and its switch) go away, so the table must too.
+  const unlistedShown = showUnlisted && canManage && (unlisted.data?.count ?? 0) > 0;
 
   const refresh = useCallback(
     () => void qc.invalidateQueries({ queryKey: ["masters", company] }),
@@ -252,11 +258,15 @@ function MasterGrid({ config, company }: { config: MasterKindConfig; company: st
             <UnlistedSkillsBanner
               data={unlisted.data}
               canManage={canManage}
-              showing={showUnlisted}
-              onToggle={setShowUnlisted}
+              showing={unlistedShown}
+              onToggle={(on) => {
+                setShowUnlisted(on);
+                // The list may have changed since the count was read (bulk switch-offs, other users).
+                if (on) void unlisted.refetch();
+              }}
             />
           ) : null}
-          {config.kind === "skills" && showUnlisted && canManage && unlisted.data ? (
+          {config.kind === "skills" && unlistedShown && unlisted.data ? (
             <UnlistedSkillsTable company={company} data={unlisted.data} />
           ) : (
             <DataTable<MasterRow>

@@ -165,7 +165,6 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
                   {...(f.type === "int"
                     ? { inputMode: "numeric" as const, maxLength: 4 }
                     : { maxLength: f.max })}
-                  {...(f.type === "multiline" ? { multiline: true, rows: 3 } : {})}
                   {...(f.hint ? { hint: f.hint } : {})}
                 />
               ),

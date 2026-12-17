@@ -62,15 +62,26 @@ export function UnlistedSkillsTable({ company, data }: { company: string; data: 
   const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
 
-  const summarise = (r: AddSkillsResult) =>
-    r.created + r.reactivated > 0
-      ? `Added ${plural(r.created + r.reactivated, "skill", "skills")} to the list`
-      : "Nothing to add: those skills are already in the list";
+  const summarise = (r: AddSkillsResult) => {
+    const added = r.created + r.reactivated;
+    const parts = [
+      added > 0
+        ? `Added ${plural(added, "skill", "skills")} to the list`
+        : r.invalid === 0
+          ? "Nothing to add: those skills are already in the list"
+          : "",
+      r.invalid > 0
+        ? `${plural(r.invalid, "name was", "names were")} not added (blank or over ${MASTER_LIMITS.skillName} characters)`
+        : "",
+    ].filter(Boolean);
+    return parts.join(". ");
+  };
 
   const addOne = async (name: string) => {
     setBusy(name);
     try {
-      toast.success(summarise(await add.mutateAsync({ names: [name] })));
+      const r = await add.mutateAsync({ names: [name] });
+      (r.invalid > 0 ? toast.warning : toast.success)(summarise(r));
     } catch (e) {
       toastApiError(e, "Could not add the skill");
     } finally {
@@ -88,12 +99,16 @@ export function UnlistedSkillsTable({ company, data }: { company: string; data: 
     if (!ok) return;
     setBusy("*");
     let added = 0;
+    let invalid = 0;
     try {
       for (let i = 0; i < names.length; i += MASTER_LIMITS.bulkSkills) {
         const r = await add.mutateAsync({ names: names.slice(i, i + MASTER_LIMITS.bulkSkills) });
         added += r.created + r.reactivated;
+        invalid += r.invalid;
       }
-      toast.success(`Added ${plural(added, "skill", "skills")} to the list`);
+      (invalid > 0 ? toast.warning : toast.success)(
+        summarise({ created: added, reactivated: 0, exists: 0, invalid, results: [] }),
+      );
     } catch (e) {
       toastApiError(
         e,

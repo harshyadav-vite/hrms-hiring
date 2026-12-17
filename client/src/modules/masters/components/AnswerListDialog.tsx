@@ -10,7 +10,11 @@ import {
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { normalizeError } from "@/api/errors";
-import { useAnswerListItems, useSaveAnswerListItems } from "@/api/hooks/masterLists";
+import {
+  useAnswerListItems,
+  useSaveAnswerListItems,
+  type ItemInput,
+} from "@/api/hooks/masterLists";
 import { useSaveMaster, type MasterKindConfig, type MasterRow } from "@/api/hooks/masters";
 import { FieldShell } from "@/shared/components/fields";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
@@ -36,10 +40,23 @@ export interface AnswerListDialogProps {
   onClose(): void;
 }
 
+/** What the server last held for this list, as far as this dialog knows (set once when it opens, then by its own saves). */
+interface Base {
+  id: string;
+  /** `updatedAt` to send with a row edit. */
+  rowStamp: string;
+  /** `updatedAt` to send with an items replace. */
+  itemsStamp: string;
+  name: string;
+  description: string;
+  items: ItemInput[];
+}
+
 /**
  * Create or edit an answer list: name, description and the ordered items. The list row and its
- * items are two calls; when the items call fails after the list was saved, the dialog stays open
- * on the saved list so Save retries only the items.
+ * items are two calls. Everything is compared with `base` (the state captured when the dialog
+ * opened, then advanced by this dialog's own saves), so when the items call fails after the row was
+ * saved, Save retries only what is still different, including a further edit of the name.
  */
 export function AnswerListDialog({ company, config, row, open, onClose }: AnswerListDialogProps) {
   const titleId = useId();
@@ -52,8 +69,8 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
   const [items, setItems] = useState<DraftItem[]>([]);
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  // The list as last saved by this dialog (after a create, or a save whose items step failed).
-  const [saved, setSaved] = useState<{ id: string; updatedAt: string } | null>(null);
+  const [base, setBase] = useState<Base | null>(null);
+  const [rowWasSaved, setRowWasSaved] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -63,13 +80,25 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
     setItems(row ? [] : [blankItem()]);
     setNameError(null);
     setFormError(null);
-    setSaved(null);
+    setBase(null);
+    setRowWasSaved(false);
     setReady(!row);
   }, [open, row]);
 
+  // Captured once: a later refetch of the items must not move the baseline (another user's change
+  // would then be overwritten without a STALE_WRITE).
   useEffect(() => {
     if (open && row && !ready && loaded.data) {
-      setItems(loaded.data.items.map((i) => ({ key: newItemKey(), id: i.id, label: i.label })));
+      const list = loaded.data.items.map((i) => ({ id: i.id, label: i.label }));
+      setBase({
+        id: row.id,
+        rowStamp: row.updatedAt,
+        itemsStamp: loaded.data.updatedAt,
+        name: row.name ?? "",
+        description: row.description ?? "",
+        items: list,
+      });
+      setItems(list.map((i) => ({ key: newItemKey(), ...i })));
       setReady(true);
     }
   }, [open, row, ready, loaded.data]);
@@ -77,6 +106,10 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
   const problems = itemProblems(items);
   const pending = saveRow.isPending || saveItems.isPending;
   const canSave = ready && !pending;
+  // Escape, the backdrop and Cancel do nothing while a save is running.
+  const close = () => {
+    if (!pending) onClose();
+  };
 
   const submit = async () => {
     if (!canSave) return;
@@ -90,42 +123,58 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
     }
     if (Object.keys(problems).length > 0) {
       setFormError("Fix the items marked in red first.");
+      const bad = Object.keys(problems)[0];
+      document
+        .querySelector<HTMLElement>(`[data-item-key="${bad}"] input[aria-invalid="true"]`)
+        ?.focus();
       return;
     }
-    let target =
-      saved ?? (row ? { id: row.id, updatedAt: loaded.data?.updatedAt ?? row.updatedAt } : null);
+    let cur = base;
+    let rowSaved = rowWasSaved;
     try {
-      const rowChanged =
-        !row || trimmed !== row.name || description.trim() !== (row.description ?? "");
-      if (!saved && rowChanged) {
-        const values = { name: trimmed, description: description.trim() };
+      const desc = description.trim();
+      if (!cur || trimmed !== cur.name || desc !== cur.description) {
+        const values = { name: trimmed, description: desc };
         const res = await saveRow.mutateAsync(
-          row ? { id: row.id, expectedUpdatedAt: row.updatedAt, values } : { values },
+          cur ? { id: cur.id, expectedUpdatedAt: cur.rowStamp, values } : { values },
         );
-        target = { id: res.id, updatedAt: res.updatedAt };
-        setSaved(target);
+        // The response is the newest state of the list, row and items alike.
+        cur = {
+          id: res.id,
+          rowStamp: res.updatedAt,
+          itemsStamp: res.updatedAt,
+          name: trimmed,
+          description: desc,
+          items: cur?.items ?? [],
+        };
+        setBase(cur);
+        setRowWasSaved(true);
+        rowSaved = true;
       }
-      if (!target) return;
+      if (!cur) return;
       const inputs = toInputs(items);
-      const before = loaded.data?.items.map((i) => ({ id: i.id, label: i.label })) ?? [];
-      if (inputs.length > 0 || before.length > 0) {
-        if (!row || saved || itemsChanged(before, items)) {
-          try {
-            await saveItems.mutateAsync({
-              listId: target.id,
-              items: inputs,
-              expectedUpdatedAt: target.updatedAt,
-            });
-          } catch (e) {
-            const err = normalizeError(e);
-            const msgs = err.fieldErrors["items"];
-            setFormError(
-              `${!row && target ? "The list was saved, but its items were not. " : ""}${
-                msgs?.length ? msgs.join(" ") : err.detail || err.title
-              }`,
-            );
-            return;
-          }
+      if (itemsChanged(cur.items, items)) {
+        try {
+          const res = await saveItems.mutateAsync({
+            listId: cur.id,
+            items: inputs,
+            expectedUpdatedAt: cur.itemsStamp,
+          });
+          setBase({
+            ...cur,
+            itemsStamp: res.updatedAt,
+            rowStamp: res.updatedAt,
+            items: res.items.map((i) => ({ id: i.id, label: i.label })),
+          });
+        } catch (e) {
+          const err = normalizeError(e);
+          const msgs = err.fieldErrors["items"];
+          setFormError(
+            `${rowSaved ? "The list was saved, but its items were not. " : ""}${
+              msgs?.length ? msgs.join(" ") : err.detail || err.title
+            }`,
+          );
+          return;
         }
       }
       toast.success(row ? `Saved ${config.singular}` : `Added ${config.singular}`);
@@ -150,7 +199,7 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={close}
       fullWidth
       maxWidth="sm"
       aria-labelledby={titleId}
@@ -194,13 +243,14 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
               />
             )}
           </FieldShell>
-          <FieldShell label="Description" hint="Optional. Helps form builders pick the right list.">
+          <FieldShell
+            label="Description"
+            hint="Optional, one line. Helps form builders pick the right list."
+          >
             {(a11y) => (
               <OutlinedInput
                 id={a11y.id}
                 value={description}
-                multiline
-                rows={2}
                 fullWidth
                 onChange={(e) => setDescription(e.target.value)}
                 inputProps={{
@@ -219,7 +269,7 @@ export function AnswerListDialog({ company, config, row, open, onClose }: Answer
           )}
         </DialogContent>
         <DialogActions>
-          <Button variant="text" onClick={onClose}>
+          <Button variant="text" disabled={pending} onClick={close}>
             Cancel
           </Button>
           <Button type="submit" variant="contained" disabled={!canSave}>

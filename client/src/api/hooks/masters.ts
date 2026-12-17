@@ -3,7 +3,7 @@ import { api, cpath } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
 import type { BulkResult } from "@/shared/components/bulk/types";
 import { useListQuery, type ListResponse } from "@/shared/hooks/useListQuery";
-import { MASTER_LIMITS, REASON_CATEGORIES } from "./masterLists";
+import { MASTER_LIMITS, REASON_CATEGORIES, unlistedSkillsKey } from "./masterLists";
 
 // Masters API (U09, extended by U45 for the v1.6 kinds). Query keys follow AS-43:
 // ["masters", company, "list", endpoint, params]; every write invalidates ["masters", company].
@@ -30,7 +30,7 @@ export interface MasterFieldConfig {
   /** Wire key. */
   key: "address" | "title" | "description" | "category" | "position";
   label: string;
-  type: "text" | "multiline" | "choice" | "int";
+  type: "text" | "choice" | "int";
   required?: boolean;
   /** Text length cap, or the largest number for an `int`. */
   max: number;
@@ -87,9 +87,9 @@ export const MASTER_KINDS: readonly MasterKindConfig[] = [
       {
         key: "address",
         label: "Address",
-        type: "multiline",
+        type: "text",
         max: MASTER_LIMITS.locationAddress,
-        hint: "Optional. Offered as the venue when you schedule interviews.",
+        hint: "Optional, one line. Offered as the venue when you schedule interviews.",
       },
     ],
   },
@@ -143,9 +143,9 @@ export const MASTER_KINDS: readonly MasterKindConfig[] = [
       {
         key: "description",
         label: "Description",
-        type: "multiline",
+        type: "text",
         max: 300,
-        hint: "Optional. Helps form builders pick the right list.",
+        hint: "Optional, one line. Helps form builders pick the right list.",
       },
     ],
   },
@@ -331,7 +331,10 @@ export function useSaveMaster(company: string, kind: MasterKind) {
       }
       return (await api.post<MasterRow>(cpath(company, masterEndpoint(kind)), values, opts)).data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["masters", company] }),
+    onSuccess: () => {
+      if (kind === "skills") void qc.invalidateQueries({ queryKey: unlistedSkillsKey(company) });
+      return qc.invalidateQueries({ queryKey: ["masters", company] });
+    },
   });
 }
 

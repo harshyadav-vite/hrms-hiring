@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
+import { getQueryClient } from "@/app/queryClient";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
@@ -279,5 +280,147 @@ describe("AnswerListDialog", () => {
     setup();
     const { dialog } = await openEdit();
     expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("sends an edited name again when the items step failed before (H1) and says the list was saved (M1)", async () => {
+    setup();
+    const patches: Array<{ name: string; expectedUpdatedAt: string }> = [];
+    let puts = 0;
+    const putStamps: Array<string | undefined> = [];
+    server.use(
+      http.patch("*/api/v1/c/vdtc/masters/answer-lists/al1", async ({ request }) => {
+        const body = (await request.json()) as { name: string; expectedUpdatedAt: string };
+        patches.push(body);
+        return HttpResponse.json({
+          ...LIST,
+          name: body.name,
+          updatedAt: `2026-12-02T09:00:0${patches.length}Z`,
+        });
+      }),
+      http.put("*/api/v1/c/vdtc/masters/answer-lists/al1/items", async ({ request }) => {
+        puts += 1;
+        putStamps.push(
+          ((await request.json()) as { expectedUpdatedAt?: string }).expectedUpdatedAt,
+        );
+        if (puts === 1) {
+          return HttpResponse.json(
+            { code: "VALIDATION_ERROR", title: "Invalid", fieldErrors: { items: ["Try again."] } },
+            { status: 400 },
+          );
+        }
+        return HttpResponse.json(ITEMS);
+      }),
+    );
+    const { user, dialog } = await openEdit();
+    const name = within(dialog).getByLabelText(/^Name/);
+    await user.clear(name);
+    await user.type(name, "Notice");
+    await user.click(within(dialog).getByRole("button", { name: "Move item 3 up" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText(/The list was saved, but its items were not\. Try again\./),
+    ).toBeInTheDocument();
+    await user.clear(name);
+    await user.type(name, "Notice v2");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
+      timeout: 8000,
+    });
+    expect(patches.map((p) => p.name)).toEqual(["Notice", "Notice v2"]);
+    expect(patches[0]?.expectedUpdatedAt).toBe("2026-12-01T09:00:00Z");
+    expect(patches[1]?.expectedUpdatedAt).toBe("2026-12-02T09:00:01Z");
+    expect(putStamps).toEqual(["2026-12-02T09:00:01Z", "2026-12-02T09:00:02Z"]);
+  });
+
+  it("keeps the baseline from when the dialog opened if the items are refetched meanwhile (M2)", async () => {
+    setup();
+    let stamp: string | undefined;
+    server.use(
+      http.put("*/api/v1/c/vdtc/masters/answer-lists/al1/items", async ({ request }) => {
+        stamp = ((await request.json()) as { expectedUpdatedAt?: string }).expectedUpdatedAt;
+        return HttpResponse.json(ITEMS);
+      }),
+    );
+    const { user, dialog } = await openEdit();
+    let refetched = 0;
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/answer-lists/:id/items", () => {
+        refetched += 1;
+        return HttpResponse.json({ ...ITEMS, updatedAt: "2026-12-03T10:00:00Z" });
+      }),
+    );
+    // Any masters write invalidates the ["masters", company] prefix, which refetches the open items.
+    await getQueryClient().invalidateQueries({ queryKey: ["masters", "vdtc"] });
+    await waitFor(() => expect(refetched).toBeGreaterThan(0), { timeout: 8000 });
+    await user.click(within(dialog).getByRole("button", { name: "Move item 3 up" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(stamp).toBeDefined(), { timeout: 8000 });
+    expect(stamp).toBe("2026-12-01T09:00:00Z");
+  });
+
+  it("marks an over-long item, focuses it and does not save (L5, L4)", async () => {
+    setup();
+    let puts = 0;
+    server.use(
+      http.put("*/api/v1/c/vdtc/masters/answer-lists/al1/items", () => {
+        puts += 1;
+        return HttpResponse.json(ITEMS);
+      }),
+    );
+    const { user, dialog } = await openEdit();
+    const second = within(dialog).getByLabelText("Item 2");
+    fireEvent.change(second, { target: { value: "x".repeat(201) } });
+    expect(within(dialog).getByText("Use 200 characters or fewer")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText("Fix the items marked in red first."),
+    ).toBeInTheDocument();
+    expect(second).toHaveFocus();
+    expect(puts).toBe(0);
+  });
+
+  it("cannot be cancelled while a save is running (L3)", async () => {
+    setup();
+    server.use(
+      http.put("*/api/v1/c/vdtc/masters/answer-lists/al1/items", async () => {
+        await delay(600);
+        return HttpResponse.json(ITEMS);
+      }),
+    );
+    const { user, dialog } = await openEdit();
+    await user.click(within(dialog).getByRole("button", { name: "Move item 3 up" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled(),
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Edit answer list" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
+      timeout: 8000,
+    });
+  });
+
+  it("moves focus to Add item when the last item is removed (L4)", async () => {
+    setup();
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/answer-lists/:id/items", () =>
+        HttpResponse.json({ ...ITEMS, items: [{ id: "i1", label: "Only", position: 0 }] }),
+      ),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Notice period"));
+    const dialog = await screen.findByRole("dialog", { name: "Edit answer list" });
+    await waitFor(() => expect(labels(dialog)).toEqual(["Only"]), { timeout: 8000 });
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Name/)).toHaveFocus(), {
+      timeout: 8000,
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Remove item 1" }));
+    expect(within(dialog).getByRole("button", { name: "Add item" })).toHaveFocus();
+  });
+
+  it("uses a single-line description (L1)", async () => {
+    setup();
+    const { dialog } = await openEdit();
+    expect(within(dialog).getByLabelText("Description").tagName).toBe("INPUT");
   });
 });

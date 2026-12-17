@@ -5,6 +5,7 @@ import {
   closestCenter,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
@@ -158,14 +159,21 @@ export function AnswerListItemsEditor({
   const inputs = useRef(new Map<string, HTMLInputElement | null>());
   const [announce, setAnnounce] = useState("");
   // What to focus after the next render: an input (new item) or a move button (kept on the row).
-  const [pending, setPending] = useState<{ key: string; target: "input" | "up" | "down" } | null>(
-    null,
-  );
+  const [pending, setPending] = useState<{
+    key: string;
+    target: "input" | "up" | "down" | "add";
+  } | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const problems = itemProblems(items);
   const full = items.length >= MASTER_LIMITS.answerListItems;
 
   useEffect(() => {
     if (!pending) return;
+    if (pending.target === "add") {
+      addButton.current?.focus();
+      setPending(null);
+      return;
+    }
     const row = document.querySelector<HTMLElement>(`[data-item-key="${pending.key}"]`);
     if (pending.target === "input") {
       inputs.current.get(pending.key)?.focus();
@@ -194,6 +202,20 @@ export function AnswerListItemsEditor({
     setPending({ key: fresh.key, target: "input" });
   };
 
+  // dnd-kit announces by id by default ("item-3"); say positions instead.
+  const place = (id: string | number | undefined) => items.findIndex((i) => i.key === id) + 1;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) =>
+      `Picked up item ${place(active.id)} of ${items.length}. Use the arrow keys to move it.`,
+    onDragOver: ({ active, over }) =>
+      over ? `Item ${place(active.id)} is over position ${place(over.id)} of ${items.length}.` : "",
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `Item ${place(active.id)} dropped at position ${place(over.id)} of ${items.length}.`
+        : `Item ${place(active.id)} dropped where it was.`,
+    onDragCancel: ({ active }) => `Move cancelled. Item ${place(active.id)} is back where it was.`,
+  };
+
   const onDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -212,7 +234,12 @@ export function AnswerListItemsEditor({
       {items.length === 0 ? (
         <p className="m-0 mb-2 text-sm text-ink-3">No items yet. Add the first one below.</p>
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={onDragEnd}
+          accessibility={{ announcements }}
+        >
           <SortableContext items={items.map((i) => i.key)} strategy={verticalListSortingStrategy}>
             <ol aria-label="Items in this list" className="m-0 flex list-none flex-col gap-1 p-0">
               {items.map((item, index) => (
@@ -231,7 +258,12 @@ export function AnswerListItemsEditor({
                     const neighbour = items[index + 1] ?? items[index - 1];
                     onChange(items.filter((i) => i.key !== item.key));
                     setAnnounce(`Item ${index + 1} removed.`);
-                    if (neighbour) setPending({ key: neighbour.key, target: "input" });
+                    // Keep focus inside the list: the next item, else the Add item button.
+                    setPending(
+                      neighbour
+                        ? { key: neighbour.key, target: "input" }
+                        : { key: item.key, target: "add" },
+                    );
                   }}
                   onEnter={() => addAfter(index)}
                   registerInput={(el) => {
@@ -245,6 +277,7 @@ export function AnswerListItemsEditor({
       )}
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <Button
+          ref={addButton}
           size="small"
           variant="outlined"
           disabled={disabled || full}

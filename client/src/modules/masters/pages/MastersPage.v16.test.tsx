@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { makeCompany, makeMe } from "@/test/fixtures";
@@ -274,6 +275,129 @@ describe("skills not in the list", () => {
     expect(sizes).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Add all" }));
     await waitFor(() => expect(sizes).toEqual([100, 5]), { timeout: 8000 });
+  });
+
+  it("goes back to the grid when Add all leaves nothing unlisted (M3)", async () => {
+    const mocks = mockApi({ skills: [{ ...base, id: "k1", name: "MS Excel" }] });
+    let added = false;
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/skills/unlisted", () => {
+        mocks.unlisted.calls += 1;
+        return HttpResponse.json(added ? { count: 0, truncated: false, results: [] } : UNLISTED);
+      }),
+      http.post("*/api/v1/c/vdtc/masters/skills/bulk-create", () => {
+        added = true;
+        return HttpResponse.json({
+          created: 3,
+          reactivated: 0,
+          exists: 0,
+          invalid: 0,
+          results: [],
+        });
+      }),
+    );
+    setup(MANAGER, "skills");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("switch", { name: "Not in the list" }));
+    await user.click(await screen.findByRole("button", { name: "Add all" }));
+    const title = await screen.findByText("Add all skills");
+    const dialog = title.closest<HTMLElement>('[role="alertdialog"]');
+    if (!dialog) throw new Error("No dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add all" }));
+    expect(await screen.findByText("MS Excel", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText(/not in the list yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing to show.")).not.toBeInTheDocument();
+  });
+
+  it("keeps going to the next batch's failure without losing the earlier batch (L5)", async () => {
+    const many = {
+      count: 105,
+      truncated: false,
+      results: Array.from({ length: 105 }, (_, i) => ({
+        name: `Skill ${i}`,
+        jobs: 1,
+        lastUsedAt: "2026-12-01T09:00:00Z",
+      })),
+    };
+    mockApi({}, many);
+    const sizes: number[] = [];
+    server.use(
+      http.post("*/api/v1/c/vdtc/masters/skills/bulk-create", async ({ request }) => {
+        const names = ((await request.json()) as { names: string[] }).names;
+        sizes.push(names.length);
+        if (sizes.length === 2) {
+          return HttpResponse.json(
+            { code: "SERVER_ERROR", title: "Something went wrong" },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json({
+          created: names.length,
+          reactivated: 0,
+          exists: 0,
+          invalid: 0,
+          results: [],
+        });
+      }),
+    );
+    setup(MANAGER, "skills");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("switch", { name: "Not in the list" }));
+    await user.click(await screen.findByRole("button", { name: "Add all" }, { timeout: 10_000 }));
+    const title = await screen.findByText("Add all skills", {}, { timeout: 10_000 });
+    const dialog = title.closest<HTMLElement>('[role="alertdialog"]');
+    if (!dialog) throw new Error("No dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add all" }));
+    await waitFor(() => expect(sizes).toEqual([100, 5]), { timeout: 8000 });
+    // The table stays and is usable again after the failure.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add all" })).toBeEnabled(), {
+      timeout: 8000,
+    });
+  });
+
+  it("reports names the server refused instead of saying they exist (L2)", async () => {
+    mockApi();
+    const warn = vi.spyOn(toast, "warning").mockImplementation(() => "");
+    server.use(
+      http.post("*/api/v1/c/vdtc/masters/skills/bulk-create", () =>
+        HttpResponse.json({
+          created: 0,
+          reactivated: 0,
+          exists: 0,
+          invalid: 1,
+          results: [{ name: "GST filing", outcome: "invalid", id: null }],
+        }),
+      ),
+    );
+    setup(MANAGER, "skills");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("switch", { name: "Not in the list" }));
+    await user.click(await screen.findByRole("button", { name: "Add to list: GST filing" }));
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/1 name was not added/)),
+    );
+    warn.mockRestore();
+  });
+
+  it("does not refetch the unlisted count when another master is saved (M4)", async () => {
+    const mocks = mockApi({ departments: [] });
+    server.use(
+      http.post("*/api/v1/c/vdtc/masters/departments", () =>
+        HttpResponse.json({ ...base, id: "d9", name: "Audit", code: "AUD" }, { status: 201 }),
+      ),
+    );
+    setup(MANAGER, "departments");
+    const user = userEvent.setup();
+    await waitFor(() => expect(mocks.unlisted.calls).toBe(1));
+    await user.click(await screen.findByRole("button", { name: "New department" }));
+    const dialog = await settledDialog("New department");
+    await user.type(within(dialog).getByLabelText(/^Name/), "Audit");
+    await user.type(within(dialog).getByLabelText(/^Code/), "AUD");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
+      timeout: 8000,
+    });
+    expect(mocks.unlisted.calls).toBe(1);
   });
 
   it("shows only the count to a viewer: no toggle, no names, no Add buttons", async () => {
