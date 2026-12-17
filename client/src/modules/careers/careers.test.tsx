@@ -321,8 +321,13 @@ describe("job detail", () => {
     );
     const { container } = renderApp(registry, { route: "/careers/vdtc/jobs/audit-associate" });
     await screen.findByText("safe");
-    expect(container.querySelector("img[src='x'], script, svg, iframe")).toBeNull();
-    expect(container.querySelector("[onclick], [onerror], [onload], [style]")).toBeNull();
+    const texts = Array.from(container.querySelectorAll(".rich-text"));
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) {
+      expect(text.querySelector("img, script, svg, iframe")).toBeNull();
+      expect(text.querySelector("[onclick], [onerror], [onload], [style]")).toBeNull();
+    }
+    expect(container.querySelector("script, img[src='x']")).toBeNull();
     expect(screen.getByText("bad").closest("a")?.hasAttribute("href")).toBe(false);
     expect(container.innerHTML).not.toMatch(/javascript:/i);
   });

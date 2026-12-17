@@ -23,8 +23,8 @@ const VECTORS = JSON.parse(readFileSync(vectorFile, "utf8")) as {
   vectors: Array<{ name: string; input: string }>;
 };
 
-// eslint-disable-next-line no-control-regex -- the point is to find control characters
 const compact = (value: string) =>
+  // eslint-disable-next-line no-control-regex -- the point is to find control characters
   value.replace(/[\s\u0000-\u0020\u200b-\u200f]+/g, "").toLowerCase();
 
 const KNOWN_PARSER_DIFFERENCES = ["<noscript><p title=", "<scr\u0000ipt>"];
