@@ -43,6 +43,7 @@ from apps.applications.models import Application
 from apps.applications.scoping import get_application_for
 from apps.companies.models import SenderAddress
 from apps.documents import selectors as document_selectors
+from apps.masters.models import Signatory
 from apps.offers import merge_fields, salary_words, services
 from apps.offers.models import OfferLetter, OfferPreview, OfferTemplate
 from apps.offers.selectors import job_offer_template
@@ -86,6 +87,9 @@ class LetterInputs:
     sender_id: str | None
     signatory_name: str
     signatory_title: str
+    # The master row the name and title were copied from (None for typed or default values). The
+    # name and title above are the snapshot: a later master edit never changes a letter.
+    signatory_id: str | None = None
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -95,6 +99,7 @@ class LetterInputs:
             "sender_id": self.sender_id,
             "signatory_name": self.signatory_name,
             "signatory_title": self.signatory_title,
+            "signatory_id": self.signatory_id,
         }
 
     @classmethod
@@ -106,6 +111,7 @@ class LetterInputs:
             sender_id=data.get("sender_id"),
             signatory_name=data["signatory_name"],
             signatory_title=data["signatory_title"],
+            signatory_id=data.get("signatory_id"),
         )
 
 
@@ -141,6 +147,35 @@ def clean_sender(ctx, sender_id) -> SenderAddress | None:
     return sender
 
 
+def clean_signatory(ctx, signatory_id) -> Signatory | None:
+    """The chosen signatory must be an active row of this company (SEC-V16-02: another company's
+    id and an unknown id give the same 400)."""
+    if signatory_id in (None, ""):
+        return None
+    try:
+        key = uuid.UUID(str(signatory_id))
+    except (ValueError, TypeError):
+        key = None
+    row = (
+        Signatory.objects.filter(pk=key, company_id=ctx.company.pk, status="active").first()
+        if key
+        else None
+    )
+    if row is None:
+        raise ValidationFailed(
+            "Choose one of the company's signatories.",
+            field_errors={"signatoryId": ["Choose a signatory from the list."]},
+        )
+    return row
+
+
+def _recheck_signatory(ctx, inputs: LetterInputs) -> None:
+    """A signatory switched off between preview and release is refused with the preview's own
+    400 on ``signatoryId``, so the user picks again and previews again."""
+    if inputs.signatory_id:
+        clean_signatory(ctx, inputs.signatory_id)
+
+
 def clean_inputs(ctx, raw: dict[str, Any]) -> tuple[LetterInputs, SenderAddress | None]:
     """Validate what the dialog sent. Dates must make sense in IST today."""
     today = ist_today()
@@ -161,13 +196,24 @@ def clean_inputs(ctx, raw: dict[str, Any]) -> tuple[LetterInputs, SenderAddress 
     elif joining is not None and joining < accept_by and "joiningDate" not in errors:
         errors["joiningDate"] = ["The joining date cannot be before the accept-by date."]
     sender = clean_sender(ctx, raw.get("sender_id"))
-    signatory_name = _one_line(raw.get("signatory_name")) or (
-        sender.from_name if sender else ctx.company.name
-    )
-    signatory_title = _one_line(raw.get("signatory_title")) or DEFAULT_SIGNATORY_TITLE
-    for key, value in (("signatoryName", signatory_name), ("signatoryTitle", signatory_title)):
-        if len(value) > SIGNATORY_MAX:
-            errors[key] = [f"Use {SIGNATORY_MAX} characters or fewer."]
+    chosen = None
+    try:
+        chosen = clean_signatory(ctx, raw.get("signatory_id"))
+    except ValidationFailed as exc:
+        errors.update(exc.field_errors or {})
+    if chosen is not None:
+        # a master row wins over typed text: name and title are copied now (snapshot)
+        signatory_name, signatory_title = chosen.name, chosen.title
+    else:
+        # the fallback name (sender or company) is cut to fit; typed text is refused when too long
+        signatory_name = (
+            _one_line(raw.get("signatory_name"))
+            or (sender.from_name if sender else ctx.company.name)[:SIGNATORY_MAX].strip()
+        )
+        signatory_title = _one_line(raw.get("signatory_title")) or DEFAULT_SIGNATORY_TITLE
+        for key, value in (("signatoryName", signatory_name), ("signatoryTitle", signatory_title)):
+            if len(value) > SIGNATORY_MAX:
+                errors[key] = [f"Use {SIGNATORY_MAX} characters or fewer."]
     if errors:
         raise ValidationFailed("Please correct the highlighted fields.", field_errors=errors)
     return (
@@ -178,6 +224,7 @@ def clean_inputs(ctx, raw: dict[str, Any]) -> tuple[LetterInputs, SenderAddress 
             sender_id=str(sender.pk) if sender else None,
             signatory_name=signatory_name,
             signatory_title=signatory_title,
+            signatory_id=str(chosen.pk) if chosen else None,
         ),
         sender,
     )
@@ -548,6 +595,7 @@ def release_letter(*, ctx, application_id, preview_id, request=None):
         application = lock_application(found.pk)
         _release_gate(application)
         template, inputs, offer_date = _verify_preview(application, preview)
+        _recheck_signatory(ctx, inputs)
         _consume_preview(preview)
         if template.is_draft_seed:
             raise Conflict(
@@ -595,6 +643,9 @@ def release_letter(*, ctx, application_id, preview_id, request=None):
                 "joining_date": letter.joining_date.isoformat(),
                 "accept_by": letter.accept_by.isoformat(),
                 "preview_id": str(preview.pk),
+                "signatory_id": inputs.signatory_id,
+                "signatory_name": inputs.signatory_name,
+                "signatory_title": inputs.signatory_title,
                 "warnings": warnings,
             },
         )
@@ -639,6 +690,7 @@ def revise_letter(
         locked_old = OfferLetter.objects.select_for_update().get(pk=old.pk)
         _revise_gate(application, locked_old)
         template, inputs, offer_date = _verify_preview(application, preview)
+        _recheck_signatory(ctx, inputs)
         _consume_preview(preview)
         if template.is_draft_seed:
             raise Conflict(
@@ -692,6 +744,9 @@ def revise_letter(
                     "joining_date": letter.joining_date.isoformat(),
                     "accept_by": letter.accept_by.isoformat(),
                     "state": "released",
+                    "signatory_id": inputs.signatory_id,
+                    "signatory_name": inputs.signatory_name,
+                    "signatory_title": inputs.signatory_title,
                 },
                 "reason": reason,
                 "application_id": str(application.pk),

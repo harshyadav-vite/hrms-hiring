@@ -11,6 +11,7 @@ import {
   type JobDetail,
   type JobDetailsChange,
 } from "@/api/hooks/jobs";
+import { useSkillSuggestions } from "@/api/hooks/masterLists";
 import { useMasterOptions } from "@/api/hooks/masters";
 import {
   DateField,
@@ -23,6 +24,8 @@ import {
 import { richTextProblem } from "@/shared/components/rich-text/limits";
 import { RichTextField } from "@/shared/components/rich-text/RichTextField";
 import { useConfirm } from "@/shared/components/confirm";
+import { usePermission } from "@/shared/auth";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { formatDateLong } from "@/shared/utils/format";
 import { useBuilder, useReportStatus, type PreviewDraft } from "../builder/BuilderContext";
@@ -48,6 +51,9 @@ export interface SectionProps {
   onDirtyChange(dirty: boolean): void;
   onBlockingChange?(reason: string | null): void;
 }
+
+/** Same tidy-up as the server (masters/services.py `_tidy`): one space, trimmed; compared ignoring case. */
+const skillKey = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** Tab 1. Drafts autosave; on an approved, published or paused post the changes that need a new
  * review (title, description, salary) wait for an explicit "Save and send back to review". */
@@ -185,6 +191,18 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
 
   // --- options ---
   const canPick = !readOnly;
+  // Skills: suggestions from the master (server search, debounced); free typing stays allowed and a
+  // chip that is not in the active list shows a quiet "new" marker. Jobs keep plain strings.
+  const [skillSearch, setSkillSearch] = useState("");
+  const canReadSkills = usePermission("masters.view") && !readOnly;
+  const skillSuggestions = useSkillSuggestions(company, useDebounce(skillSearch, 300), 20, {
+    enabled: canReadSkills,
+  });
+  const skillMaster = useMasterOptions(company, "skills", { enabled: canReadSkills });
+  const listedSkills = useMemo(
+    () => (skillMaster.data ? new Set(skillMaster.data.map((s) => skillKey(s.label))) : null),
+    [skillMaster.data],
+  );
   const locations = useMasterOptions(company, "locations");
   const employmentTypes = useMasterOptions(company, "employment-types");
   const people = useCompanyPeople(company, canPick);
@@ -419,7 +437,10 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
           <ChipsField<DetailsFormValues>
             name="skills"
             label="Skills"
-            hint="Type a skill and press Enter"
+            hint="Type a skill and press Enter, or pick one from the list. Skills not in the list are kept and shown to HR to add."
+            suggestions={skillSuggestions.data ?? []}
+            onSearch={setSkillSearch}
+            isNew={listedSkills ? (skill) => !listedSkills.has(skillKey(skill)) : undefined}
             disabled={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />

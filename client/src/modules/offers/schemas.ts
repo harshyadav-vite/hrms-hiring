@@ -20,6 +20,8 @@ export interface ReleaseFormValues {
   joiningDate: string;
   acceptBy: string;
   senderId: string;
+  /** A Signatories master row, or "" for the default (the sender's name). */
+  signatoryId: string;
   /** Only when revising. */
   reason: string;
 }
@@ -39,6 +41,7 @@ export function releaseSchema(revising: boolean) {
       joiningDate: z.string().min(1, "Choose the joining date"),
       acceptBy: z.string().min(1, "Choose the accept-by date"),
       senderId: z.string(),
+      signatoryId: z.string(),
       reason: revising
         ? z.string().trim().min(1, "Say why the letter is revised").max(REASON_MAX)
         : z.string(),

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { applyFieldErrors, normalizeError } from "@/api/errors";
 import type { ApplicationRow } from "@/api/hooks/applications";
 import { senderLabel, useSenders } from "@/api/hooks/companies";
+import { useSignatoryOptions } from "@/api/hooks/masterLists";
 import {
   usePreviewLetter,
   useReleaseLetter,
@@ -29,6 +30,25 @@ interface Props {
   revising?: OfferLetterRow;
   onDone(): void;
   onClose(): void;
+}
+
+const signatoryKey = (company: string) => `hrms.offer.signatory.${company}`;
+
+function storedSignatory(company: string): string {
+  try {
+    return window.localStorage.getItem(signatoryKey(company)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberSignatory(company: string, id: string) {
+  try {
+    if (id) window.localStorage.setItem(signatoryKey(company), id);
+    else window.localStorage.removeItem(signatoryKey(company));
+  } catch {
+    /* storage is only a convenience */
+  }
 }
 
 export const PREPARING_MESSAGE = "Preparing the letter. This can take up to a minute or two.";
@@ -56,6 +76,7 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
   const confirm = useConfirm();
   const canHistory = usePermission("messages.history.view");
   const senders = useSenders(company);
+  const signatories = useSignatoryOptions(company);
   const preview = usePreviewLetter(company, application.id);
   const release = useReleaseLetter(company, application.id);
   const revise = useReviseLetter(company);
@@ -72,6 +93,7 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
       joiningDate: revising?.joiningDate ?? "",
       acceptBy: revising?.acceptBy ?? defaultAcceptBy(),
       senderId: "",
+      signatoryId: "",
       reason: "",
     },
   });
@@ -80,10 +102,18 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
     if (defaultSender && !form.getValues("senderId")) form.setValue("senderId", defaultSender);
   }, [defaultSender, form]);
 
+  // "Signed by" remembers the last choice per company, but only while that person is still active.
+  const signatoryList = signatories.data;
+  useEffect(() => {
+    if (!signatoryList || form.getValues("signatoryId")) return;
+    const last = storedSignatory(company);
+    if (last && signatoryList.some((s) => s.id === last)) form.setValue("signatoryId", last);
+  }, [signatoryList, company, form]);
+
   // The preview describes exactly these inputs: any change makes it stale.
   const watched = useWatch({
     control: form.control,
-    name: ["designation", "joiningDate", "acceptBy", "senderId"],
+    name: ["designation", "joiningDate", "acceptBy", "senderId", "signatoryId"],
   });
   const reasonText = useWatch({ control: form.control, name: "reason" });
   const signature = JSON.stringify(watched);
@@ -114,7 +144,9 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
           joiningDate: values.joiningDate,
           acceptBy: values.acceptBy,
           senderId: values.senderId || null,
+          signatoryId: values.signatoryId || null,
         });
+        rememberSignatory(company, values.signatoryId);
         setMade(result);
         setMadeFor(signature);
       } catch (e) {
@@ -227,6 +259,18 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
                   }))}
                   placeholder="Company default"
                 />
+                {signatoryList && signatoryList.length > 0 ? (
+                  <SelectField<ReleaseFormValues>
+                    name="signatoryId"
+                    label="Signed by"
+                    options={signatoryList.map((s) => ({
+                      value: s.id,
+                      label: `${s.name}, ${s.title}`,
+                    }))}
+                    placeholder="Default (sender name)"
+                    hint="Printed under the signature. The name and title are copied into this letter."
+                  />
+                ) : null}
                 {revising ? (
                   <TextField<ReleaseFormValues>
                     name="reason"

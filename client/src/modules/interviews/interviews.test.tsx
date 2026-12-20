@@ -674,3 +674,152 @@ describe("InterviewsTab", () => {
     expect(await screen.findByText("No interview has been scheduled yet.")).toBeInTheDocument();
   });
 });
+
+describe("Venue picker (locations with an address)", () => {
+  const LOCATION = {
+    id: "loc-1",
+    name: "Head office",
+    code: "HO",
+    address: "12 Park Street, Kolkata",
+    status: "active",
+  };
+  function mockLocations() {
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/locations", () =>
+        HttpResponse.json({
+          results: [
+            LOCATION,
+            { id: "loc-2", name: "Branch", code: "BR", address: "", status: "active" },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    );
+  }
+  const single = () => (
+    <ScheduleSingleDialog
+      company="vdtc"
+      application={makeRow(1, { stage: "shortlisted" })}
+      onDone={vi.fn()}
+      onClose={vi.fn()}
+    />
+  );
+
+  it("offers only locations that have an address, and a pick fills the text it sends", async () => {
+    const log = mockInterviewApi({ rounds: [{ no: 1, name: "Technical" }] });
+    mockLocations();
+    renderWithProviders(single(), { ...opts, me: me() });
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: /Schedule interview/ });
+    await within(dialog).findByRole("option", { name: "Technical" });
+    await user.selectOptions(within(dialog).getByLabelText(/^Round/), "1");
+    await user.type(within(dialog).getByRole("textbox", { name: /^Date/ }), future());
+    await user.type(within(dialog).getByLabelText(/^Start time/), "10:15 AM");
+    const venue = within(dialog).getByRole("combobox", { name: /^Venue/ });
+    await user.click(venue);
+    const option = await screen.findByRole("option", {
+      name: "Head office: 12 Park Street, Kolkata",
+    });
+    expect(screen.queryByRole("option", { name: /Branch/ })).not.toBeInTheDocument();
+    await user.click(option);
+    expect(venue).toHaveValue("Head office: 12 Park Street, Kolkata");
+    await user.click(within(dialog).getByRole("button", { name: /Schedule and send/ }));
+    await waitFor(() =>
+      expect(lastWrite(log, "/applications/app-1/interviews").body).toMatchObject({
+        venue: "Head office: 12 Park Street, Kolkata",
+      }),
+    );
+  });
+
+  it("still takes free text, and a typed word filters the suggestions", async () => {
+    const log = mockInterviewApi({ rounds: [{ no: 1, name: "Technical" }] });
+    mockLocations();
+    renderWithProviders(single(), { ...opts, me: me() });
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: /Schedule interview/ });
+    await within(dialog).findByRole("option", { name: "Technical" });
+    await user.selectOptions(within(dialog).getByLabelText(/^Round/), "1");
+    await user.type(within(dialog).getByRole("textbox", { name: /^Date/ }), future());
+    await user.type(within(dialog).getByLabelText(/^Start time/), "10:15 AM");
+    const venue = within(dialog).getByRole("combobox", { name: /^Venue/ });
+    await user.type(venue, "zzz");
+    expect(screen.queryByRole("option", { name: /Head office/ })).not.toBeInTheDocument();
+    await user.clear(venue);
+    await user.type(venue, "Client site, Salt Lake");
+    await user.click(within(dialog).getByRole("button", { name: /Schedule and send/ }));
+    await waitFor(() =>
+      expect(lastWrite(log, "/applications/app-1/interviews").body).toMatchObject({
+        venue: "Client site, Salt Lake",
+      }),
+    );
+  });
+
+  it("works in the reschedule dialog and keeps the current venue as the start text", async () => {
+    mockInterviewApi();
+    mockLocations();
+    renderWithProviders(
+      <RescheduleDialog
+        company="vdtc"
+        interview={makeInterview(1, { response: "confirmed" })}
+        onDone={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { ...opts, me: me() },
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: /Reschedule/ });
+    const venue = within(dialog).getByRole("combobox", { name: /^Venue/ });
+    expect((venue as HTMLInputElement).value).not.toBe("");
+    await user.clear(venue);
+    await user.click(venue);
+    await user.click(await screen.findByRole("option", { name: /^Head office/ }));
+    expect(venue).toHaveValue("Head office: 12 Park Street, Kolkata");
+  });
+
+  it("works in the bulk dialog", async () => {
+    mockInterviewApi({ rounds: [{ no: 1, name: "Technical" }] });
+    mockLocations();
+    const rows = [1, 2].map((n) => makeRow(n, { stage: "shortlisted" }));
+    renderWithProviders(
+      <ScheduleBulkDialog
+        company="vdtc"
+        selection={{ mode: "ids", ids: rows.map((r) => r.id) }}
+        rows={rows}
+        onDone={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { ...opts, me: me() },
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: /Schedule interviews for 2/ });
+    const venue = within(dialog).getByRole("combobox", { name: /^Venue/ });
+    await user.click(venue);
+    await user.click(await screen.findByRole("option", { name: /^Head office/ }));
+    expect(venue).toHaveValue("Head office: 12 Park Street, Kolkata");
+  });
+
+  it("falls back to a plain text box when no location has an address", async () => {
+    mockInterviewApi({ rounds: [{ no: 1, name: "Technical" }] });
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/locations", () =>
+        HttpResponse.json({ results: [], nextCursor: null }),
+      ),
+    );
+    renderWithProviders(single(), { ...opts, me: me() });
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: /Schedule interview/ });
+    const venue = within(dialog).getByLabelText(/^Venue/);
+    await user.type(venue, "Head office");
+    expect(venue).toHaveValue("Head office");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("has no serious or critical axe issues", async () => {
+    mockInterviewApi({ rounds: [{ no: 1, name: "Technical" }] });
+    mockLocations();
+    renderWithProviders(single(), { ...opts, me: me() });
+    const dialog = await screen.findByRole("dialog", { name: /Schedule interview/ });
+    await within(dialog).findByRole("combobox", { name: /^Venue/ });
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+});

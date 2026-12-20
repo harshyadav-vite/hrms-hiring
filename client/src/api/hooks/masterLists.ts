@@ -127,9 +127,11 @@ export function useSkillSuggestions(
   company: string,
   search: string,
   limit = 20,
+  options: { enabled?: boolean } = {},
 ): UseQueryResult<string[]> {
   const term = search.trim();
   return useQuery<string[]>({
+    enabled: options.enabled ?? true,
     queryKey: ["masters", company, "skills-suggest", term, limit],
     queryFn: async ({ signal }) => {
       const res = await api.get<ListResponse<SkillRow>>(cpath(company, "/masters/skills"), {
@@ -300,6 +302,8 @@ export interface VenueOption {
   address: string;
 }
 
+const VENUE_TEXT_MAX = 300;
+
 /** Active locations that have an address, offered as interview venues. */
 export function useVenueOptions(company: string): UseQueryResult<VenueOption[]> {
   return useQuery<VenueOption[]>({
@@ -313,7 +317,13 @@ export function useVenueOptions(company: string): UseQueryResult<VenueOption[]> 
 
 /** The text a venue pick puts into the interview's venue field ("Name: address", at most 300). */
 export function venueText(option: VenueOption): string {
-  return `${option.name}: ${option.address}`.slice(0, 300);
+  const prefix = `${option.name}: `;
+  if (prefix.length + option.address.length <= VENUE_TEXT_MAX) return prefix + option.address;
+  // Too long: cut the address, never the name.
+  const room = VENUE_TEXT_MAX - prefix.length;
+  return room > 0
+    ? (prefix + option.address.slice(0, room)).trimEnd()
+    : option.name.slice(0, VENUE_TEXT_MAX);
 }
 
 // --- answer-list items --------------------------------------------------------------------------

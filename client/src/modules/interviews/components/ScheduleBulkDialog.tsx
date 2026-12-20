@@ -392,7 +392,7 @@ export function ScheduleBulkDialog({ company, selection, rows, onDone, onClose }
                 />
                 <DateField<BulkFormValues> name="date" label="Date" required />
               </div>
-              <PlaceFields withNote />
+              <PlaceFields company={company} withNote />
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TimeField<BulkFormValues> name="firstSlot" label="First slot" required />
                 <TextField<BulkFormValues>
