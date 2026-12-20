@@ -25,6 +25,12 @@ def _template(company) -> dict:
 EDIT = "forms.edit"
 
 ROUTE_SPECS: list[RouteSpec] = [
+    RouteSpec(
+        "forms:rehire-standard-form",
+        ("POST",),
+        access="permission",
+        permission="jobs.defaults.manage",
+    ),
     RouteSpec("forms:draft", ("GET", "PUT"), access="permission", permission=EDIT, url_kwargs=_job),
     RouteSpec(
         "forms:draft-from-template",

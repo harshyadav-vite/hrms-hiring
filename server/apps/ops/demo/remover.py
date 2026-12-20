@@ -193,3 +193,4 @@ def _left(report: Report) -> None:
     """Rows with no way to be retired: say how many stay."""
     report.left["candidates"] = len(marks.alive_ids("candidates.candidate"))
     report.left["offer templates"] = len(marks.alive_ids("offers.offertemplate"))
+    report.left["form templates"] = len(marks.alive_ids("forms.formtemplate"))

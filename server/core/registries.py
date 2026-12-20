@@ -140,6 +140,7 @@ file_rules = FileRulesRegistry()
 job_readiness = _Registry()  # name -> fn(job) -> list[str]
 job_clone_hooks = _Registry()  # name -> fn(*, source_job, new_job, ctx)
 company_initialisers = CompanyInitialiserRegistry()  # name -> fn(company, *, options, ctx, request)
+job_create_hooks = _Registry()  # name -> fn(*, job, requisition, ctx, request); run by create_job
 status_sections = StatusSectionRegistry()
 applicant_summary_fields = _Registry()  # name -> fn(application, ctx) -> dict
 history_subjects = _Registry()  # subject_type -> fn(ctx, subject_id) -> bool

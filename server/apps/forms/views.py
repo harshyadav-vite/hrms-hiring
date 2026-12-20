@@ -16,7 +16,7 @@ from __future__ import annotations
 from django.http import HttpResponse
 from rest_framework.response import Response
 
-from apps.forms import form_import, selectors, services
+from apps.forms import form_import, rehire, selectors, services
 from apps.forms.limits import BodyCapMixin
 from apps.forms.serializers import (
     DraftInputSerializer,
@@ -24,6 +24,7 @@ from apps.forms.serializers import (
     ImportKindSerializer,
     TemplateInputSerializer,
 )
+from apps.jobs import selectors as job_selectors
 from apps.jobs.scoping import get_job_for
 from core.errors import Forbidden, NotFound, ValidationFailed
 from core.permissions.drf import require_any_permission, require_permission
@@ -158,3 +159,19 @@ class FormImportParseView(_ImportView):
         if upload.size > form_import.MAX_FILE_BYTES:
             raise ValidationFailed("That file is larger than 5 MB.", code="FILE_TOO_LARGE")
         return Response(form_import.parse_questions(upload.name, upload.read(), kind))
+
+
+class RehireStandardFormView(CompanyAPIView):
+    """``POST settings/rehire-defaults/standard-form``: make the short rehire form template (once)
+    and select it as the rehire default. Needs ``jobs.defaults.manage``."""
+
+    permission_classes = [
+        *CompanyAPIView.permission_classes,
+        require_permission("jobs.defaults.manage"),
+    ]
+
+    def post(self, request, company):
+        row, created = rehire.create_standard_form(request.ctx, request=request)
+        return Response(
+            job_selectors.rehire_defaults_payload(request.ctx, row), status=201 if created else 200
+        )

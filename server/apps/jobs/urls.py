@@ -10,6 +10,11 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         views.EligibleRequisitionsView.as_view(),
         name="jobs:eligible-requisitions",
     ),
+    path(
+        "settings/rehire-defaults",
+        views.RehireDefaultsView.as_view(),
+        name="jobs:rehire-defaults",
+    ),
     path("jobs/people", views.PeopleView.as_view(), name="jobs:people"),
     path("jobs/bulk/close", views.BulkCloseView.as_view(), name="jobs:bulk-close"),
     path("jobs/bulk/pause", views.BulkPauseView.as_view(), name="jobs:bulk-pause"),

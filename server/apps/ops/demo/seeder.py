@@ -66,6 +66,7 @@ def seed_company(c: CompanyBundle, tally: Tally, size: str, index: int) -> None:
     foundation.ensure_users(c, tally, index)
     foundation.ensure_custom_stage(c, tally)
     foundation.ensure_requisitions(c, tally)
+    foundation.ensure_rehire_defaults(c, tally)
     foundation.ensure_offer_template(c, tally)
     posts = {key: jobs.ensure_job(c, key, tally) for key in ("a", "b", "c")}
     Pipeline(c, posts, tally).run(build_plan(c.slug, size))

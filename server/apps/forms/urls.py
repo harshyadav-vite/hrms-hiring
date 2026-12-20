@@ -10,6 +10,11 @@ company_urlpatterns: list = [  # mounted at /api/v1/c/<slug:company>/
         name="forms:draft-from-template",
     ),
     path("jobs/<uuid:job_id>/form/publish", views.FormPublishView.as_view(), name="forms:publish"),
+    path(
+        "settings/rehire-defaults/standard-form",
+        views.RehireStandardFormView.as_view(),
+        name="forms:rehire-standard-form",
+    ),
     path("form-templates", views.FormTemplateListCreateView.as_view(), name="forms:templates"),
     path(
         "form-templates/<uuid:template_id>",

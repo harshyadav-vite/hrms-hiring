@@ -11,6 +11,7 @@ from django.utils.text import slugify
 from apps.jobs.models import JobPost
 from apps.jobs.selectors import requisition_visible, used_openings
 from apps.requisitions.models import Requisition
+from core import registries
 from core.base_models import snapshot
 from core.errors import Conflict, Forbidden, NotFound, StateNotAllowed, ValidationFailed
 from core.events import record_event
@@ -130,4 +131,8 @@ def create_job(
             request=request,
             source=ctx.source,
         )
+        # Providers (jobs: rehire visibility and pipeline; forms: rehire form draft) run in this
+        # transaction, so a failure leaves no half-made job. Each one is idempotent.
+        for _name, hook in registries.job_create_hooks.items():
+            hook(job=job, requisition=req, ctx=ctx, request=request)
     return job

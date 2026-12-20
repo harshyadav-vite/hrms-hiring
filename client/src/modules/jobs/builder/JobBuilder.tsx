@@ -6,6 +6,7 @@ import { useJob } from "@/api/hooks/jobs";
 import { holdsPermission, useMe } from "@/shared/auth";
 import { ForbiddenPage, Icon, LoadingScreen, NotFoundPage } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
+import { ToneChip } from "@/shared/components/chips";
 import { normalizeError } from "@/api/errors";
 import { useStoredBoolean } from "@/shared/hooks/useStoredBoolean";
 import { formatTime } from "@/shared/utils/format";
@@ -306,6 +307,9 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {job.requisition?.reason === "rehire" ? (
+              <ToneChip tone="accent" label="Rehire" />
+            ) : null}
             <SaveIndicator statuses={statuses} dirty={anyDirty} savedAt={job.updatedAt} />
             {job.panelOnly ? null : (
               <>

@@ -52,6 +52,46 @@ describe("JobPage header", () => {
     expect(within(summary).getByText("Closing date 31-12-2026")).toBeInTheDocument();
   });
 
+  it("shows a Rehire chip next to the state chip for a job made from a rehire requisition", async () => {
+    setup(
+      makeLiveJob({
+        requisition: {
+          id: "r2",
+          number: "REQ-VDTC-2026-0002",
+          roleTitle: "Auditor",
+          openings: 1,
+          reason: "rehire",
+        },
+      }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Audit Associate" });
+    const summary = screen.getByRole("region", { name: "Job summary" });
+    expect(within(summary).getByText("Rehire")).toBeInTheDocument();
+    expect(within(summary).getByText("Published")).toBeInTheDocument();
+  });
+
+  it("shows no Rehire chip for other reasons, nor for a panel-only viewer (no requisition data)", async () => {
+    const view = setup(
+      makeLiveJob({
+        requisition: {
+          id: "r3",
+          number: "REQ-VDTC-2026-0003",
+          roleTitle: "Auditor",
+          openings: 1,
+          reason: "new_role",
+        },
+      }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Audit Associate" });
+    expect(screen.queryByText("Rehire")).not.toBeInTheDocument();
+    view.unmount();
+    setup(makeLiveJob({ panelOnly: true, requisition: null }), {
+      permissions: ["interviews.view"],
+    });
+    await screen.findByRole("heading", { level: 1, name: "Audit Associate" });
+    expect(screen.queryByText("Rehire")).not.toBeInTheDocument();
+  });
+
   it("offers Edit job to someone who holds jobs.view, pointing at the builder", async () => {
     setup(makeLiveJob());
     const edit = await screen.findByRole("link", { name: "Edit job" });

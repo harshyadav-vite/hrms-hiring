@@ -17,6 +17,7 @@ from apps.companies.models import Company, SenderAddress, SmtpConfig
 from apps.companies.services import senders as sender_service
 from apps.companies.services import smtp_config
 from apps.companies.services.setup import compute_status
+from apps.jobs.models import RehireDefaults
 from apps.masters import services as masters
 from apps.masters.kinds import KINDS
 from apps.masters.models import Department, Location, RejectionReason
@@ -459,6 +460,15 @@ def _requisition_data(c: CompanyBundle, key: str, dept: Department, marker: str)
             "replacing_whom": "A colleague who is leaving",
             "justification": f"{marker} Demo requisition (returned): replacement for a leaver.",
         }
+    if key == "rehire":
+        return {
+            **base,
+            "openings": 1,
+            "reason": Requisition.REASON_REHIRE,
+            "former_employee_name": "Asha Rao",
+            "former_employee_id": "E0042",
+            "justification": f"{marker} Demo requisition (rehire): a former colleague returns.",
+        }
     return base
 
 
@@ -468,6 +478,7 @@ REQUISITION_FLOW = {
     "submitted": ("hm2", ("submit",)),
     "approved": ("hm1", ("submit", "approve")),
     "returned": ("hm2", ("submit", "return")),
+    "rehire": ("hm1", ("submit", "approve")),  # a job made from it gets the rehire defaults
 }
 
 
@@ -500,6 +511,23 @@ def ensure_requisitions(c: CompanyBundle, tally: Tally) -> None:
         req.refresh_from_db()
         c.requisitions[key] = req
         (tally.created if created else tally.existing)(c.slug, "requisitions")
+
+
+def ensure_rehire_defaults(c: CompanyBundle, tally: Tally) -> None:
+    """The Rehire defaults page of a demo company: the standard short form, link only, and the
+    company's default pipeline. Skipped when the company already has a defaults row, so an HR
+    admin's deliberate choice (even "no form template") is never overwritten. The settings row is
+    not a demo row; the "Rehire - short form" template this creates is marked, so demo removal
+    reports it among the rows that stay (form templates have no retire path)."""
+    from apps.forms.rehire import create_standard_form
+
+    if RehireDefaults.objects.filter(company=c.company).exists():
+        tally.existing(c.slug, "rehire defaults")
+        return
+    row, template_created = create_standard_form(c.ctx("hr"))
+    if template_created and row.form_template is not None:
+        marks.mark_created(row.form_template, company=c.company, key="rehire short form")
+    tally.created(c.slug, "rehire defaults")
 
 
 # --- the offer letter template ---
