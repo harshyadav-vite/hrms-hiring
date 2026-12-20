@@ -142,6 +142,13 @@ export function useSkillSuggestions(
   });
 }
 
+/**
+ * Deliberately outside the ["masters", company] prefix: the server reads job rows for every call, so
+ * an unrelated masters write (a department, a location) must not refetch it. Writes that change
+ * skills invalidate it explicitly (`useAddSkills`, `useSaveMasterList`, `useSaveMaster`).
+ */
+export const unlistedSkillsKey = (company: string) => ["skills-unlisted", company] as const;
+
 export interface UnlistedSkill {
   name: string;
   /** Number of jobs (any state but archived) that use it. */
@@ -163,13 +170,17 @@ export interface UnlistedSkills {
  */
 export function useUnlistedSkills(
   company: string,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; staleTime?: number; refetchOnWindowFocus?: boolean } = {},
 ): UseQueryResult<UnlistedSkills> {
   return useQuery<UnlistedSkills>({
-    queryKey: ["masters", company, "skills-unlisted"],
+    queryKey: unlistedSkillsKey(company),
     queryFn: async ({ signal }) =>
       (await api.get<UnlistedSkills>(cpath(company, "/masters/skills/unlisted"), { signal })).data,
     enabled: options.enabled ?? true,
+    ...(options.staleTime !== undefined ? { staleTime: options.staleTime } : {}),
+    ...(options.refetchOnWindowFocus !== undefined
+      ? { refetchOnWindowFocus: options.refetchOnWindowFocus }
+      : {}),
   });
 }
 
@@ -195,7 +206,11 @@ export function useAddSkills(company: string) {
           { idempotencyKey: ctx.idempotencyKey },
         )
       ).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["masters", company] }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["masters", company] }),
+        qc.invalidateQueries({ queryKey: unlistedSkillsKey(company) }),
+      ]),
   });
 }
 
@@ -392,6 +407,9 @@ export function useSaveMasterList<Row = MasterBase>(company: string, kind: strin
       }
       return (await api.post<Row>(cpath(company, `/masters/${kind}`), values, opts)).data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["masters", company] }),
+    onSuccess: () => {
+      if (kind === "skills") void qc.invalidateQueries({ queryKey: unlistedSkillsKey(company) });
+      return qc.invalidateQueries({ queryKey: ["masters", company] });
+    },
   });
 }
