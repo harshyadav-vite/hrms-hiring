@@ -20,6 +20,8 @@ import {
   TextField,
   focusFirstInvalid,
 } from "@/shared/components/fields";
+import { richTextProblem } from "@/shared/components/rich-text/limits";
+import { RichTextField } from "@/shared/components/rich-text/RichTextField";
 import { useConfirm } from "@/shared/components/confirm";
 import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
 import { formatDateLong } from "@/shared/utils/format";
@@ -73,7 +75,12 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
     for (const key of RE_REVIEW_KEYS) delete copy[key];
     return copy;
   }, [fullPatch, isDraft]);
-  const valid = form.formState.isValid;
+  // The resolver answers a moment after a keystroke; the rich-text limits are known at once, so an
+  // over-long text is never sent in that moment.
+  const textsOk = [values.description, values.responsibilities, values.requirements].every(
+    (text) => richTextProblem(text) === null,
+  );
+  const valid = form.formState.isValid && textsOk;
 
   // Moves the baseline to what was sent, then lets the form adopt what the server normalised.
   const commit = async (patch: JobDetailsChange) => {
@@ -391,28 +398,22 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
             />
             <p className="m-0 text-xs text-ink-3">Off by default. The range stays internal while this is off.</p>
           </div>
-          <TextField<DetailsFormValues>
+          <RichTextField<DetailsFormValues>
             name="description"
             label="Description"
-            multiline
-            rows={6}
-            disabled={ro}
+            readOnly={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />
-          <TextField<DetailsFormValues>
+          <RichTextField<DetailsFormValues>
             name="responsibilities"
             label="Responsibilities"
-            multiline
-            rows={4}
-            disabled={ro}
+            readOnly={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />
-          <TextField<DetailsFormValues>
+          <RichTextField<DetailsFormValues>
             name="requirements"
             label="Requirements"
-            multiline
-            rows={4}
-            disabled={ro}
+            readOnly={ro}
             className="flex flex-col gap-1 md:col-span-2"
           />
           <ChipsField<DetailsFormValues>

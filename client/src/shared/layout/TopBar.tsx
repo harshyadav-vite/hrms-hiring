@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { apiUrl } from "@/api/apiBase";
 import { useCurrentCompany } from "@/shared/auth/permissions";
 import { Icon, IconAction } from "@/shared/components/feedback/Icon";
 import { useUiStore } from "@/shared/store/ui";
@@ -26,7 +27,7 @@ function useImageLoads(src: string | undefined): boolean {
 
 function CompanyMark() {
   const company = useCurrentCompany();
-  const logo = company?.branding.logoUrl;
+  const logo = apiUrl(company?.branding.logoUrl);
   const logoOk = useImageLoads(logo);
   return (
     <Link

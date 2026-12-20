@@ -50,6 +50,7 @@ function TextBox({
   invalid,
   inputMode,
   maxLength,
+  suggestions,
 }: {
   id: string;
   value: unknown;
@@ -59,19 +60,33 @@ function TextBox({
   invalid: boolean;
   inputMode?: "numeric";
   maxLength?: number;
+  /** Offered as a drop-down of suggestions; anything else can still be typed. */
+  suggestions?: readonly string[];
 }) {
+  const listId = suggestions && suggestions.length > 0 ? `${id}-suggestions` : undefined;
   return (
-    <OutlinedInput
-      id={id}
-      value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      readOnly={readOnly}
-      error={invalid}
-      fullWidth
-      sx={touch}
-      inputProps={{ "aria-invalid": invalid, inputMode, maxLength }}
-    />
+    <>
+      <OutlinedInput
+        id={id}
+        value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        readOnly={readOnly}
+        error={invalid}
+        fullWidth
+        sx={touch}
+        inputProps={{ "aria-invalid": invalid, inputMode, maxLength, list: listId }}
+      />
+      {listId ? (
+        <datalist id={listId}>
+          {suggestions?.map((s) => (
+            // a datalist entry is read out through the input it belongs to; it needs no label of its own
+            // eslint-disable-next-line jsx-a11y/control-has-associated-label
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      ) : null}
+    </>
   );
 }
 
@@ -206,6 +221,7 @@ export function EducationControl(props: ControlProps) {
               value={row.degree}
               onChange={(degree) => set({ degree })}
               invalid={invalid}
+              {...(props.q.degreeSuggestions ? { suggestions: props.q.degreeSuggestions } : {})}
               {...frozen}
             />
           </Field>
