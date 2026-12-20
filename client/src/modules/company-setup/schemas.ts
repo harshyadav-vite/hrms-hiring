@@ -68,6 +68,9 @@ export function checkOrigins(text: string): string | null {
       if (u.protocol !== "https:" && !(u.protocol === "http:" && u.hostname === "localhost")) {
         return `"${o}": only https origins are allowed (http only for localhost in development).`;
       }
+      if (u.username || u.password) {
+        return `"${o}": give only the origin, without a user name or password.`;
+      }
       if (u.pathname !== "/" || u.search || u.hash) {
         return `"${o}": give only the origin, for example https://vdtc.co.in.`;
       }
