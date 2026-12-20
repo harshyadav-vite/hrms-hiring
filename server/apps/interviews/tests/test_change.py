@@ -380,6 +380,11 @@ def test_postpone_with_own_words_is_other(w, api, iv, company):
 
 
 def test_a_confirmed_response_has_no_reason_source_key(w, api, iv):
-    post(api(w.rec), f"interviews/{iv.pk}/response", {"response": "confirmed"})
-    event = Event.objects.get(event_type="interviews.interview.response_set")
-    assert "reason_source" not in event.payload
+    client = api(w.rec)
+    post(client, f"interviews/{iv.pk}/response", {"response": "declined", "reason": "Unwell"})
+    post(client, f"interviews/{iv.pk}/response", {"response": "confirmed"})
+    last = Event.objects.filter(event_type="interviews.interview.response_set").latest(
+        "occurred_at"
+    )
+    assert last.payload["after"]["candidate_response"] == "confirmed"
+    assert "reason_source" not in last.payload
