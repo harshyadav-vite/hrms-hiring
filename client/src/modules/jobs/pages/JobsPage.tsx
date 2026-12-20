@@ -14,6 +14,7 @@ import { formatDate } from "@/shared/utils/format";
 import { NewJobDialog } from "../components/NewJobDialog";
 import { copyJobLink } from "../components/copyJobLink";
 import { JobStateChip, STATE_OPTIONS } from "../components/StateChip";
+import { jobBuildPath, jobHomePath } from "../jobPaths";
 
 const CLOSABLE = ["published", "paused"];
 
@@ -29,7 +30,7 @@ export default function JobsPage() {
   const clone = useCloneJob(slug);
   const [creating, setCreating] = useState(false);
 
-  const openBuilder = (id: string) => navigate(`/c/${slug}/jobs/${id}/build`);
+  const openBuilder = (id: string) => navigate(jobBuildPath(slug, id));
 
   const cloneRow = async (row: JobRow) => {
     const ok = await confirm({
@@ -177,7 +178,7 @@ export default function JobsPage() {
     <>
       <PageHeader
         title="Jobs"
-        subtitle="Job posts from draft to published. Open one to build it."
+        subtitle="Job posts from draft to published. Open a live post to see its applicants, or a draft to build it."
         actions={
           canCreate ? (
             <Button
@@ -203,7 +204,7 @@ export default function JobsPage() {
             : "No job posts yet",
           noMatch: "No job posts match your filters",
         }}
-        onRowOpen={(r) => openBuilder(r.id)}
+        onRowOpen={(r) => navigate(jobHomePath(slug, r))}
         exportScreen="Jobs"
         selectable={bulkActions.length > 0}
         getRowLabel={(r) => `Select job post ${r.title}`}

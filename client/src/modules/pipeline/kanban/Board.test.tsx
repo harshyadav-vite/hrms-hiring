@@ -2,13 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
-import type { BoardColumn, BoardPayload } from "@/api/hooks/applications";
+import { useBoard, type BoardColumn, type BoardPayload } from "@/api/hooks/applications";
 import { makeCompany, makeMe } from "@/test/fixtures";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
 import { applicantActions } from "../applicantActions";
-import JobBoardPage from "../pages/JobBoardPage";
 import { ALL_PERMISSIONS, makeRow, mockPipeline } from "../testData";
+import { Board } from "./Board";
 import { applyMove, canDrag, dropTarget, menuTargets, revertMove } from "./boardModel";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -96,11 +96,19 @@ describe("revertMove (L3)", () => {
   });
 });
 
+/** The board as the job page mounts it: the payload from `useBoard`, then `Board`. */
+function BoardHarness() {
+  const query = useBoard("vdtc", "job-1");
+  return query.data ? (
+    <Board company="vdtc" jobId="job-1" board={query.data} actions={applicantActions} />
+  ) : null;
+}
+
 function setup(board = makeBoard()) {
   const log = mockPipeline([]);
   server.use(http.get("*/api/v1/c/vdtc/applications/board/:jobId", () => HttpResponse.json(board)));
   const me = makeMe({ companies: [makeCompany({ permissions: ALL_PERMISSIONS })] });
-  renderWithProviders(<JobBoardPage actions={applicantActions} />, {
+  renderWithProviders(<BoardHarness />, {
     me,
     route: "/c/vdtc/jobs/job-1/board",
     path: "/c/:company/jobs/:id/board",
@@ -108,7 +116,7 @@ function setup(board = makeBoard()) {
   return log;
 }
 
-describe("JobBoardPage", () => {
+describe("Board", () => {
   it("shows the movable and the read-only columns with counts, and a drag handle only where allowed", async () => {
     setup();
     const applied = await screen.findByRole("region", { name: /Applied/ });
