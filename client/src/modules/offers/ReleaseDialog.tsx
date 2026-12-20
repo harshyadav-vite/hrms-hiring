@@ -16,9 +16,16 @@ import {
 } from "@/api/hooks/offers";
 import { usePermission } from "@/shared/auth";
 import { useConfirm } from "@/shared/components/confirm";
-import { DateField, SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
+import {
+  DateField,
+  ReasonPickerField,
+  SelectField,
+  TextField,
+  focusFirstInvalid,
+} from "@/shared/components/fields";
 import { SentHistoryIcon, useRepeatSendCheck } from "@/shared/components/sent-history";
 import { DocumentViewer, companyDocumentSource } from "@/shared/components/viewer";
+import { useReasonLabels } from "@/shared/hooks/useReasonLabels";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { formatDate } from "@/shared/utils/format";
 import { REASON_MAX, defaultAcceptBy, releaseSchema, type ReleaseFormValues } from "./schemas";
@@ -80,6 +87,7 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
   const preview = usePreviewLetter(company, application.id);
   const release = useReleaseLetter(company, application.id);
   const revise = useReviseLetter(company);
+  const reviseReasons = useReasonLabels(company, "offer_revise");
   const [made, setMade] = useState<LetterPreview | null>(null);
   const [madeFor, setMadeFor] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -191,7 +199,7 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
         await revise.mutateAsync({
           letterId: revising.id,
           previewId: made.previewId,
-          reason: reasonText.trim().slice(0, REASON_MAX),
+          reason: reasonText.trim(),
         });
         toast.success("Revised offer letter sent");
       } else {
@@ -272,11 +280,11 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
                   />
                 ) : null}
                 {revising ? (
-                  <TextField<ReleaseFormValues>
+                  <ReasonPickerField<ReleaseFormValues>
                     name="reason"
                     label="Why is the letter revised?"
                     required
-                    multiline
+                    options={reviseReasons}
                     rows={2}
                     maxLength={REASON_MAX}
                   />

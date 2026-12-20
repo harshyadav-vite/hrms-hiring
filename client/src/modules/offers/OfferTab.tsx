@@ -18,7 +18,7 @@ import { LoadingScreen } from "@/shared/components/feedback";
 import { SentHistoryIcon } from "@/shared/components/sent-history";
 import { DocumentViewer, companyDocumentSource, publicSource } from "@/shared/components/viewer";
 import { formatDate, formatDateTime } from "@/shared/utils/format";
-import { REASON_MAX } from "./schemas";
+import { useReasonLabels } from "@/shared/hooks/useReasonLabels";
 import { ReleaseDialog } from "./ReleaseDialog";
 
 export const LETTER_CHIP: Record<LetterState, { label: string; tone: Tone }> = {
@@ -48,6 +48,7 @@ export function OfferTab({ company, application }: Props) {
   const canRelease = usePermission("offers.release");
   const canHistory = usePermission("messages.history.view");
   const confirm = useConfirm();
+  const withdrawReasons = useReasonLabels(company, "offer_withdraw");
   const withdraw = useWithdrawLetter(company);
   const [dialog, setDialog] = useState<"release" | OfferLetterRow | null>(null);
   const [opened, setOpened] = useState<Opened>(null);
@@ -83,13 +84,18 @@ export function OfferTab({ company, application }: Props) {
       ),
       confirmLabel: "Withdraw offer",
       tone: "danger",
-      reason: { label: "Reason (kept for the team)", required: true, minLength: 1 },
+      reason: {
+        label: "Reason (kept for the team)",
+        required: true,
+        minLength: 1,
+        options: withdrawReasons,
+      },
     });
     if (!answer) return;
     try {
       await withdraw.mutateAsync({
         letterId: letter.id,
-        reason: (answer.reason ?? "").trim().slice(0, REASON_MAX),
+        reason: (answer.reason ?? "").trim(),
       });
       toast.success("Offer withdrawn");
     } catch (e) {

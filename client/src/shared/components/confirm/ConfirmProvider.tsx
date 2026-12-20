@@ -22,6 +22,7 @@ import {
   type ReactNode,
 } from "react";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
+import { REASON_TEXT_MAX, ReasonPicker } from "../fields/ReasonPicker";
 
 export interface ConfirmOptions {
   title: string;
@@ -36,7 +37,15 @@ export interface ConfirmOptions {
     label: string;
     required: boolean;
     minLength?: number;
+    /** Longest text accepted (default 500, the server limit); typing stops there. */
+    maxLength?: number;
+    /** Radio choices: one is picked and returned as `choice`. */
     choices?: { value: string; label: string }[];
+    /**
+     * Labels from a reason list (U54): a select with "Other (type it)" instead of the bare text
+     * box. The result is still the final `reason` text. Empty or missing: the plain text box.
+     */
+    options?: readonly string[];
   };
   /** The user must type this exactly before the action is allowed (names the object, e.g. a job title). */
   typeToConfirm?: string;
@@ -110,16 +119,20 @@ function ConfirmDialog({
   const [attempted, setAttempted] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const reasonRef = useRef<HTMLElement>(null);
   const typeRef = useRef<HTMLInputElement>(null);
   const choiceRef = useRef<HTMLInputElement>(null);
   const danger = options.tone === "danger";
+  const maxLength = reason?.maxLength ?? REASON_TEXT_MAX;
 
   const reasonError = (() => {
     if (!reason) return null;
     if (reason.choices) return reason.required && choice === "" ? "Choose one" : null;
     const trimmed = text.trim();
-    if (reason.required && trimmed === "") return "Enter a reason";
+    if (reason.required && trimmed === "") {
+      return reason.options?.length ? "Choose a reason or type one" : "Enter a reason";
+    }
+    if (trimmed.length > maxLength) return `Use ${maxLength} characters or fewer`;
     if (
       reason.minLength &&
       (reason.required || trimmed.length > 0) &&
@@ -209,35 +222,18 @@ function ConfirmDialog({
             ) : null}
           </div>
         ) : reason ? (
-          <div className="mt-3 flex flex-col gap-1">
-            <FormLabel
-              htmlFor={`${id}-reason`}
-              component="label"
-              error={attempted && Boolean(reasonError)}
-            >
-              {reason.label}
-              {reason.required ? <span className="sr-only"> (required)</span> : null}
-            </FormLabel>
-            <OutlinedInput
-              id={`${id}-reason`}
-              multiline
-              minRows={3}
-              fullWidth
+          <div className="mt-3">
+            <ReasonPicker
+              label={reason.label}
+              options={reason.options}
               value={text}
-              onChange={(e) => setText(e.target.value)}
-              error={attempted && Boolean(reasonError)}
+              onChange={setText}
+              maxLength={maxLength}
+              required={reason.required}
+              rows={3}
               inputRef={reasonRef}
-              inputProps={{
-                "aria-invalid": attempted && Boolean(reasonError),
-                "aria-describedby": attempted && reasonError ? `${id}-reason-err` : undefined,
-                "aria-required": reason.required || undefined,
-              }}
+              error={attempted ? reasonError : null}
             />
-            {attempted && reasonError ? (
-              <FormHelperText id={`${id}-reason-err`} error>
-                {reasonError}
-              </FormHelperText>
-            ) : null}
           </div>
         ) : null}
         {typeToConfirm !== undefined ? (

@@ -298,3 +298,15 @@ def test_revise_is_rate_limited_per_user(api, w, converted, released):
             for _ in range(letters.REVISES_PER_MINUTE + 1)
         ]
     assert codes[:-1] == [404] * letters.REVISES_PER_MINUTE and codes[-1] == 429
+
+
+def test_withdraw_event_and_stage_move_record_reason_source(api, w, converted, released, company):
+    from apps.masters.models import ReasonOption
+
+    ReasonOption.objects.create(company=company, category="offer_withdraw", label="Role put on hold")
+    assert withdraw(api, w, released).status_code == 200
+    assert Event.objects.get(event_type="offers.letter.withdrawn").payload["reason_source"] == "list"
+    moved = Event.objects.filter(
+        event_type="applications.application.stage_changed", subject_id=w.app.pk
+    ).latest("occurred_at")
+    assert moved.payload["reason_source"] == "list"

@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.applications.kernel import lock_application
 from apps.applications.models import Application
 from apps.interviews.models import Interview
+from apps.masters import selectors as masters
 from apps.notifications.selectors import users_with_permission
 from apps.notifications.services.notify import notify
 from core.errors import NotFound, StateNotAllowed, ValidationFailed
@@ -39,7 +40,10 @@ def candidate_respond(
     ip: str | None = None,
     request=None,
 ) -> Interview:
-    reason = " ".join((reason or "").split())[:MAX_REASON]
+    reason = " ".join((reason or "").split())
+    if len(reason) > MAX_REASON:
+        message = f"Please use {MAX_REASON} characters or fewer."
+        raise ValidationFailed(message, field_errors={"reason": [message]})
     if response == "declined" and not reason:
         raise ValidationFailed(
             "Please tell us why you cannot attend.",
@@ -88,6 +92,15 @@ def candidate_respond(
                 "application_id": str(application.pk),
                 "response": response,
                 "reason": reason,
+                **(
+                    {
+                        "reason_source": masters.reason_source(
+                            application.company, "interview_cant_attend", reason
+                        )
+                    }
+                    if reason
+                    else {}
+                ),
                 "responded_at": now.isoformat(),
             },
         )

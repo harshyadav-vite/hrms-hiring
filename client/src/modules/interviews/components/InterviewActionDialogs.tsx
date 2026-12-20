@@ -24,7 +24,14 @@ import {
   type InterviewRow,
 } from "@/api/hooks/interviews";
 import { usePermission } from "@/shared/auth";
-import { DateField, TextField, TimeField, focusFirstInvalid } from "@/shared/components/fields";
+import {
+  DateField,
+  ReasonPickerField,
+  TextField,
+  TimeField,
+  focusFirstInvalid,
+} from "@/shared/components/fields";
+import { useReasonLabels } from "@/shared/hooks/useReasonLabels";
 import { SentHistoryIcon } from "@/shared/components/sent-history";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { formatDateTime } from "@/shared/utils/format";
@@ -218,6 +225,10 @@ export function ReasonDialog({
   const postpone = usePostponeInterview(company);
   const cancel = useCancelInterview(company);
   const action = kind === "postpone" ? postpone : cancel;
+  const reasonOptions = useReasonLabels(
+    company,
+    kind === "postpone" ? "interview_postpone" : "interview_cancel",
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<ReasonFormValues>({
     resolver: zodResolver(reasonSchema),
@@ -278,11 +289,11 @@ export function ReasonDialog({
             ? "The candidate is told the interview is postponed and a new date will follow. Use Reschedule later to set it."
             : "The candidate is told the interview is cancelled and the calendar entry is removed."}
         </p>
-        <TextField<ReasonFormValues>
+        <ReasonPickerField<ReasonFormValues>
           name="reason"
           label="Reason (internal)"
           required
-          multiline
+          options={reasonOptions}
           rows={2}
           maxLength={REASON_MAX}
         />
@@ -310,6 +321,7 @@ export function ResponseDialog({ company, interview, onDone, onClose }: Props) {
     },
   });
   const response = useWatch({ control: form.control, name: "response" });
+  const reasonOptions = useReasonLabels(company, "interview_cant_attend");
   const submit = form.handleSubmit(
     async (v) => {
       setFormError(null);
@@ -364,11 +376,11 @@ export function ResponseDialog({ company, interview, onDone, onClose }: Props) {
           )}
         />
         {response === "declined" ? (
-          <TextField<ResponseFormValues>
+          <ReasonPickerField<ResponseFormValues>
             name="reason"
             label="Internal note"
             required
-            multiline
+            options={reasonOptions}
             rows={2}
             maxLength={REASON_MAX}
             hint="The reason they gave. Staff only: the candidate never sees this."

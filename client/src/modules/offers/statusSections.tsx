@@ -6,8 +6,13 @@ export const statusSections: StatusSection[] = [
   {
     id: "offer",
     order: 30,
-    Component: ({ token, data, refresh }) => (
-      <OfferStatusSection token={token} data={data} refresh={refresh} />
+    Component: ({ token, data, refresh, reasonOptions }) => (
+      <OfferStatusSection
+        token={token}
+        data={data}
+        refresh={refresh}
+        reasonOptions={reasonOptions?.offerDecline}
+      />
     ),
   },
 ];
