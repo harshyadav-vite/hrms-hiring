@@ -6,6 +6,7 @@ import { problem } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderWithDataRouter } from "@/test/render";
 import { listBody, makeAdminCompany, techAdminMe } from "../testData";
+import { DEFAULT_DECLARATION } from "./model";
 import NewCompanyWizard from "./NewCompanyWizard";
 
 vi.setConfig({ testTimeout: 120_000 }); // heavy MUI dialogs; never below the global 30 s on a loaded PC
@@ -26,16 +27,33 @@ interface Sent {
   key: string | null;
 }
 
-function serve(opts: { taken?: boolean; created?: () => Response | Promise<Response> } = {}): Sent {
-  const sent: Sent = { body: null, key: null };
+interface Served extends Sent {
+  keys: Array<string | null>;
+  meCalls: number;
+  checkCalls: number;
+}
+
+function serve(
+  opts: {
+    taken?: boolean | ((slug: string) => boolean);
+    created?: () => Response | Promise<Response>;
+    /** How many `/me` reads fail before they work again (Infinity = always). */
+    meFailures?: number;
+    checkDelay?: (slug: string | null) => Promise<void>;
+  } = {},
+): Served {
+  const sent: Served = { body: null, key: null, keys: [], meCalls: 0, checkCalls: 0 };
   server.use(
-    http.get("*/api/v1/admin/companies/check", ({ request }) => {
+    http.get("*/api/v1/admin/companies/check", async ({ request }) => {
+      sent.checkCalls += 1;
       const url = new URL(request.url);
+      await opts.checkDelay?.(url.searchParams.get("slug"));
       const out: Record<string, unknown> = {};
       const slug = url.searchParams.get("slug");
       const code = url.searchParams.get("code");
       if (slug !== null) {
-        out.slug = opts.taken
+        const isTaken = typeof opts.taken === "function" ? opts.taken(slug) : Boolean(opts.taken);
+        out.slug = isTaken
           ? {
               value: slug,
               valid: true,
@@ -62,10 +80,16 @@ function serve(opts: { taken?: boolean; created?: () => Response | Promise<Respo
         ]),
       ),
     ),
-    http.get("*/api/v1/me", () => HttpResponse.json(techAdminMe())),
+    http.get("*/api/v1/me", () => {
+      sent.meCalls += 1;
+      if (sent.meCalls <= (opts.meFailures ?? 0)) return problem(500, "SERVER_ERROR");
+      // After a successful create the profile lists the new company.
+      return HttpResponse.json(techAdminMe(["vdtc", "vite", "newco"]));
+    }),
     http.post("*/api/v1/admin/companies", async ({ request }) => {
       sent.body = (await request.json()) as Record<string, unknown>;
       sent.key = request.headers.get("Idempotency-Key");
+      sent.keys.push(sent.key);
       if (opts.created) return opts.created();
       return HttpResponse.json(
         {
@@ -80,6 +104,19 @@ function serve(opts: { taken?: boolean; created?: () => Response | Promise<Respo
   );
   return sent;
 }
+
+const createdResponse = () =>
+  HttpResponse.json(
+    {
+      ...makeAdminCompany({ id: "c-3", name: "Newco", code: "NEWCO", slug: "newco" }),
+      initialised: {},
+      members: 0,
+      warnings: [],
+    },
+    { status: 201 },
+  );
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function open(onClose = vi.fn()) {
   const result = renderWithDataRouter(<NewCompanyWizard open onClose={onClose} />, {
@@ -260,6 +297,166 @@ describe("New company wizard", () => {
     await screen.findByRole("heading", { name: /Step 2 of 4/ });
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByLabelText(/Display name/)).toHaveValue("Newco Pvt. Ltd.");
+  });
+
+  async function toStep4(user: ReturnType<typeof userEvent.setup>) {
+    await fillStep1(user);
+    for (const step of [2, 3, 4]) {
+      await next(user);
+      await screen.findByRole("heading", { name: new RegExp(`Step ${step} of 4`) });
+      if (step === 2) {
+        await waitFor(() => expect(screen.getByLabelText(/Primary colour/)).toHaveValue("#112233"));
+      }
+    }
+  }
+
+  it("sends exactly the documented keys and nothing else", async () => {
+    const sent = serve();
+    const user = userEvent.setup();
+    open();
+    await toStep4(user);
+    await user.click(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(sent.body).not.toBeNull());
+    expect(sent.body).toEqual({
+      name: "Newco Pvt. Ltd.",
+      legalName: "",
+      slug: "newco",
+      code: "NEWCO",
+      address: "",
+      declarationText: DEFAULT_DECLARATION,
+      allowedEmailDomains: [],
+      allowedOrigins: [],
+      branding: { source: "vdtc", brandTokens: { primary: "#112233", accent: "#445566" } },
+      masters: [
+        { kind: "departments", mode: "empty" },
+        { kind: "locations", mode: "empty" },
+        { kind: "employment-types", mode: "standard" },
+        { kind: "rejection-reasons", mode: "standard" },
+        { kind: "skills", mode: "empty" },
+        { kind: "qualifications", mode: "empty" },
+        { kind: "answer-lists", mode: "empty" },
+        { kind: "reasons", mode: "empty" },
+        { kind: "signatories", mode: "empty" },
+      ],
+      stages: { mode: "none" },
+      emailTemplates: { mode: "standard" },
+      offerTemplates: { mode: "standard" },
+      members: [],
+    });
+  });
+
+  it("reuses the Idempotency-Key when the same attempt is retried after a server error", async () => {
+    let calls = 0;
+    const sent = serve({
+      created: () => (++calls === 1 ? problem(503, "UNAVAILABLE") : createdResponse()),
+    });
+    const user = userEvent.setup();
+    open();
+    await toStep4(user);
+    await user.click(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(sent.keys).toHaveLength(1));
+    await user.click(await screen.findByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(sent.keys).toHaveLength(2));
+    expect(sent.keys[0]).toBeTruthy();
+    expect(sent.keys[1]).toBe(sent.keys[0]);
+  });
+
+  it("uses a new Idempotency-Key when the payload changed between attempts", async () => {
+    let calls = 0;
+    const sent = serve({
+      created: () => (++calls === 1 ? problem(503, "UNAVAILABLE") : createdResponse()),
+    });
+    const user = userEvent.setup();
+    open();
+    await toStep4(user);
+    await user.click(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(sent.keys).toHaveLength(1));
+    for (const step of [3, 2, 1]) {
+      await user.click(await screen.findByRole("button", { name: "Back" }));
+      await screen.findByRole("heading", { name: new RegExp(`Step ${step} of 4`) });
+    }
+    await user.type(screen.getByLabelText(/Legal name/), "Newco Private Limited");
+    for (const step of [2, 3, 4]) {
+      await next(user);
+      await screen.findByRole("heading", { name: new RegExp(`Step ${step} of 4`) });
+    }
+    await user.click(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(sent.keys).toHaveLength(2));
+    expect(sent.keys[1]).toBeTruthy();
+    expect(sent.keys[1]).not.toBe(sent.keys[0]);
+  });
+
+  it("sends one request for a double click on Create", async () => {
+    const sent = serve({
+      created: async () => {
+        await pause(150);
+        return createdResponse();
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = open();
+    await toStep4(user);
+    await user.dblClick(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/c/newco/settings/smtp"));
+    expect(sent.keys).toHaveLength(1);
+  });
+
+  it("goes to the list when the profile cannot be re-read after Create", async () => {
+    const sent = serve({ meFailures: Infinity });
+    const user = userEvent.setup();
+    const { router, onClose } = open();
+    await toStep4(user);
+    await user.click(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/companies"));
+    expect(sent.meCalls).toBe(2); // tried twice
+    expect(sent.keys).toHaveLength(1); // no second create
+    expect(onClose).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/open it from the list/));
+  });
+
+  it("retries the profile once and then opens the new company's set-up", async () => {
+    const sent = serve({ meFailures: 1 });
+    const user = userEvent.setup();
+    const { router } = open();
+    await toStep4(user);
+    await user.click(screen.getByRole("button", { name: "Create company" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/c/newco/settings/smtp"));
+    expect(sent.meCalls).toBe(2);
+  });
+
+  it("ignores an availability answer about an earlier web address", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent = serve({
+      taken: (slug) => slug === "alpha",
+      // Only the first answer (for "alpha") is slow; it arrives after the next one.
+      checkDelay: (slug) => (slug === "alpha" ? gate : Promise.resolve()),
+    });
+    const user = userEvent.setup();
+    open();
+    await user.type(await screen.findByLabelText(/Display name/), "Alpha");
+    await waitFor(() => expect(sent.checkCalls).toBeGreaterThanOrEqual(1));
+    await user.type(screen.getByLabelText(/Display name/), "x");
+    expect(screen.getByLabelText(/Web address/)).toHaveValue("alphax");
+    expect(await screen.findByText("This web address is free.")).toBeInTheDocument();
+    release();
+    await pause(100);
+    expect(screen.queryByText(/already uses this web address/)).not.toBeInTheDocument();
+    expect(screen.getByText("This web address is free.")).toBeInTheDocument();
+  });
+
+  it("rejects an origin that carries a user name and password", async () => {
+    serve();
+    const user = userEvent.setup();
+    open();
+    await fillStep1(user);
+    await next(user);
+    await screen.findByRole("heading", { name: /Step 2 of 4/ });
+    await user.type(screen.getByLabelText(/Allowed browser origins/), "https://user:pass@newco.in");
+    await next(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/without a user name or password/);
   });
 
   it("has no serious accessibility problems on any step", async () => {

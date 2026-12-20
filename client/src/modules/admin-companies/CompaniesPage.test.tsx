@@ -95,9 +95,12 @@ describe("Companies page", () => {
     serve();
     server.use(
       http.post("*/api/v1/admin/companies/c-1/deactivate", () =>
-        problem(409, "COMPANY_HAS_PUBLISHED_JOBS", "Close the published jobs first.", {
-          fieldErrors: { jobs: ["Audit Associate", "Tax Manager"] },
-        }),
+        problem(
+          409,
+          "COMPANY_HAS_PUBLISHED_JOBS",
+          'Close the published jobs first ("Audit Associate"; "Audit Associate"; "Tax Manager"; and more).',
+          { fieldErrors: { jobs: ["Audit Associate", "Audit Associate", "Tax Manager"] } },
+        ),
       ),
     );
     const user = userEvent.setup();
@@ -108,8 +111,10 @@ describe("Companies page", () => {
     await user.type(within(dialog).getByLabelText(/Reason/), "Closed down");
     await user.click(within(dialog).getByRole("button", { name: "Deactivate company" }));
     const list = await within(dialog).findByRole("list", { name: "Published jobs" });
-    expect(within(list).getByText("Audit Associate")).toBeInTheDocument();
+    // Two posts with the same title are both listed; a capped list says so.
+    expect(within(list).getAllByText("Audit Associate")).toHaveLength(2);
     expect(within(list).getByText("Tax Manager")).toBeInTheDocument();
+    expect(within(list).getByText(/and more/)).toBeInTheDocument();
     expect(within(dialog).getByRole("alert")).toHaveTextContent(/still has published jobs/);
     expect(await axeViolations(dialog)).toEqual([]);
   });

@@ -7,14 +7,19 @@ import { useDebounce } from "@/shared/hooks/useDebounce";
 import { slugify, type WizardValues } from "./model";
 
 function Availability({
-  entry,
+  entry: answer,
+  expected,
   checking,
   what,
 }: {
   entry: AvailabilityEntry | undefined;
+  /** What the field holds now, normalised like the server does. */
+  expected: string;
   checking: boolean;
   what: string;
 }) {
+  // An answer about an earlier value (a slow reply that arrives after more typing) is ignored.
+  const entry = answer && answer.value === expected ? answer : undefined;
   let text = "";
   if (checking) text = `Checking the ${what}…`;
   else if (entry?.available) text = `This ${what} is free.`;
@@ -79,6 +84,7 @@ export function DetailsStep() {
           />
           <Availability
             entry={query.data?.code}
+            expected={dCode}
             checking={checking && code.trim() !== ""}
             what="short code"
           />
@@ -94,6 +100,7 @@ export function DetailsStep() {
           />
           <Availability
             entry={query.data?.slug}
+            expected={dSlug}
             checking={checking && slug.trim() !== ""}
             what="web address"
           />

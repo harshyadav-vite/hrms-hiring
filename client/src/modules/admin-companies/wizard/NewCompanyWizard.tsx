@@ -67,6 +67,9 @@ function Wizard({ onClose }: { onClose(): void }) {
   const [stepErrors, setStepErrors] = useState<Record<number, string[]>>({});
   const [checking, setChecking] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // True from the press of Next on the last step until Create has answered: a double click (or
+  // Ctrl+Enter held down) must not start a second create while the steps are re-validated.
+  const submitting = useRef(false);
 
   const form = useForm<WizardValues>({
     resolver: zodResolver(wizardSchema),
@@ -105,6 +108,14 @@ function Wizard({ onClose }: { onClose(): void }) {
         slug: slug.trim().toLowerCase(),
         code: code.trim().toUpperCase(),
       });
+      const now = form.getValues();
+      if (
+        now.slug.trim().toLowerCase() !== slug.trim().toLowerCase() ||
+        now.code.trim().toUpperCase() !== code.trim().toUpperCase()
+      ) {
+        // Edited while we were asking: that answer is about something else. Press Next again.
+        return false;
+      }
       const problems: string[] = [];
       if (result.slug && !result.slug.available) {
         const message = result.slug.message ?? "This web address cannot be used.";
@@ -130,18 +141,29 @@ function Wizard({ onClose }: { onClose(): void }) {
     }
   };
 
-  const submit = async () => {
+  const submit = () => {
     const payload = buildPayload(form.getValues(), masters, templates, people);
     create.mutate(payload, {
       onSuccess: (company) => {
         const noHr = company.warnings.includes("NO_HR_ADMIN");
+        onClose();
+        if (company.profileRefreshed === false) {
+          // The company exists, but the profile could not be re-read, so its routes would answer
+          // "no access" until the next poll. Send the admin to the list instead (a retry of
+          // Create would only give a 409).
+          toast.success(`${company.name} is created; open it from the list.`);
+          void navigate("/admin/companies");
+          return;
+        }
         toast.success(
           `${company.name} is created. Finish its set-up: mail server, domain and sender.${
             noHr ? " No HR admin was added yet." : ""
           }`,
         );
-        onClose();
         void navigate(`/c/${encodeURIComponent(company.slug)}/settings/smtp`);
+      },
+      onSettled: () => {
+        submitting.current = false;
       },
       onError: (e) => {
         const error = normalizeError(e);
@@ -177,7 +199,18 @@ function Wizard({ onClose }: { onClose(): void }) {
   };
 
   const next = async () => {
-    if (busy) return;
+    if (busy || submitting.current) return;
+    if (step === LAST_STEP) {
+      submitting.current = true;
+      let started = false;
+      try {
+        started = await createFromLastStep();
+      } finally {
+        // Create releases the guard itself when it answers.
+        if (!started) submitting.current = false;
+      }
+      return;
+    }
     if (step === 0) {
       if (!(await validateForm(0))) return;
       if (!(await checkTaken())) return;
@@ -190,19 +223,23 @@ function Wizard({ onClose }: { onClose(): void }) {
       setErrorsFor(2, problems);
       if (problems.length > 0) return;
       setStep(3);
-    } else {
-      // Steps 1 and 2 are checked again: an earlier server error may have reopened them.
-      for (const index of [0, 1] as const) {
-        if (!(await validateForm(index))) {
-          setStep(index);
-          return;
-        }
-      }
-      const problems = chooseProblems(masters, templates, people, 3);
-      setErrorsFor(3, problems);
-      if (problems.length > 0) return;
-      await submit();
     }
+  };
+
+  /** Re-validates every step, then sends Create. True once the request has been started. */
+  const createFromLastStep = async (): Promise<boolean> => {
+    // Steps 1 and 2 are checked again: an earlier server error may have reopened them.
+    for (const index of [0, 1] as const) {
+      if (!(await validateForm(index))) {
+        setStep(index);
+        return false;
+      }
+    }
+    const problems = chooseProblems(masters, templates, people, 3);
+    setErrorsFor(3, problems);
+    if (problems.length > 0) return false;
+    submit();
+    return true;
   };
 
   const errorsHere = stepErrors[step] ?? [];

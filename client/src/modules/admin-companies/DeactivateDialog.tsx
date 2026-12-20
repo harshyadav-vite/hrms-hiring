@@ -39,6 +39,8 @@ function DeactivateForm({ company, onClose }: { company: AdminCompany; onClose()
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [blockedBy, setBlockedBy] = useState<string[] | null>(null);
+  // The server lists at most 20 jobs and ends its message with "and more" when there are others.
+  const [moreJobs, setMoreJobs] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const trimmed = reason.trim();
@@ -63,6 +65,7 @@ function DeactivateForm({ company, onClose }: { company: AdminCompany; onClose()
           const error = normalizeError(e);
           if (error.code === "COMPANY_HAS_PUBLISHED_JOBS") {
             setBlockedBy(error.fieldErrors.jobs ?? []);
+            setMoreJobs(/and more/i.test(error.detail));
             return;
           }
           setBlockedBy(null);
@@ -94,9 +97,10 @@ function DeactivateForm({ company, onClose }: { company: AdminCompany; onClose()
               deactivate. Paused jobs do not block this.
               {blockedBy.length > 0 ? (
                 <ul className="m-0 mt-1 pl-5" aria-label="Published jobs">
-                  {blockedBy.map((title) => (
-                    <li key={title}>{title}</li>
+                  {blockedBy.map((title, index) => (
+                    <li key={index}>{title}</li>
                   ))}
+                  {moreJobs ? <li>…and more (close every published job)</li> : null}
                 </ul>
               ) : null}
             </Alert>

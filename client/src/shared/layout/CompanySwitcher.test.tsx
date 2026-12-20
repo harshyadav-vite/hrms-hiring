@@ -47,6 +47,13 @@ describe("CompanySwitcher: New company", () => {
   });
 
   it("never offers New company to a user with several companies who is not a technical admin", async () => {
+    let adminCalls = 0;
+    server.use(
+      http.all("*/api/v1/admin/*", () => {
+        adminCalls += 1;
+        return HttpResponse.json({}, { status: 403 });
+      }),
+    );
     const user = userEvent.setup();
     renderWithDataRouter(<CompanySwitcher />, {
       me: makeMe({ companies: [makeCompany({ slug: "vdtc" }), makeCompany({ slug: "vite" })] }),
@@ -55,5 +62,7 @@ describe("CompanySwitcher: New company", () => {
     await user.click(screen.getByRole("button", { name: /Company:/ }));
     await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(2));
     expect(screen.queryByRole("menuitem", { name: /New company/ })).not.toBeInTheDocument();
+    // Nothing of the admin area is requested for them (no companies list, no availability check).
+    expect(adminCalls).toBe(0);
   });
 });

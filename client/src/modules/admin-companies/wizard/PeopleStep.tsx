@@ -22,7 +22,7 @@ export function PeopleStep({ people, onPeople, errors }: Props) {
   const found = useWizardUsers(search, true);
   const chosen = new Set(people.map((p) => p.userId));
   // Advisory only (the server sends the same NO_HR_ADMIN warning); it never gates anything.
-  const hasHrAdmin = people.some((p) => p.roles.filter((r) => r === HR_ADMIN_ROLE).length > 0);
+  const hasHrAdmin = people.some((p) => new Set(p.roles).has(HR_ADMIN_ROLE));
 
   const toggleRole = (userId: string, role: string, on: boolean) =>
     onPeople(
@@ -105,7 +105,7 @@ export function PeopleStep({ people, onPeople, errors }: Props) {
                 control={
                   <Checkbox
                     size="small"
-                    checked={p.roles.filter((r) => r === role.value).length > 0}
+                    checked={new Set(p.roles).has(role.value)}
                     onChange={(_, on) => toggleRole(p.userId, role.value, on)}
                   />
                 }

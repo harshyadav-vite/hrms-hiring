@@ -173,27 +173,45 @@ export interface CreateCompanyResult extends AdminCompany {
   initialised: Record<string, Record<string, unknown>>;
   members: number;
   warnings: string[];
+  /**
+   * Client-side flag: the profile was re-read and now lists the new company, so its routes can be
+   * opened at once. False when `/me` kept failing (the company exists; open it from the list).
+   */
+  profileRefreshed?: boolean;
+}
+
+/**
+ * Re-read `/me` into the auth store, trying twice. True only when it worked and (when `slug` is
+ * given) the profile lists that company. Never throws: the callers decide what a miss means.
+ */
+export async function refreshProfile(slug?: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const me = await fetchMe();
+      useAuthStore.getState().setMe(me);
+      if (slug === undefined || me.companies.some((c) => c.slug === slug)) return true;
+    } catch {
+      /* try once more */
+    }
+  }
+  return false;
 }
 
 export function useCreateCompany() {
   const refresh = useRefreshAdminCompanies();
   return useIdempotentMutation<CreateCompanyInput, CreateCompanyResult>({
-    mutationFn: async (input, ctx) =>
-      (
+    mutationFn: async (input, ctx) => {
+      const created = (
         await api.post<CreateCompanyResult>("/admin/companies", input, {
           idempotencyKey: ctx.idempotencyKey,
         })
-      ).data,
-    onSuccess: async () => {
-      await refresh();
+      ).data;
       // The technical admin sees a new company at once: re-read the profile so the switcher and the
-      // company routes know it before we navigate into it.
-      try {
-        useAuthStore.getState().setMe(await fetchMe());
-      } catch {
-        /* the one-minute poll catches up */
-      }
+      // company routes know it before we navigate into it. The company exists whatever happens here.
+      const profileRefreshed = await refreshProfile(created.slug);
+      return { ...created, profileRefreshed };
     },
+    onSuccess: () => refresh(),
   });
 }
 
@@ -212,11 +230,7 @@ export function useDeactivateCompany() {
       ).data,
     onSuccess: async () => {
       await refresh();
-      try {
-        useAuthStore.getState().setMe(await fetchMe());
-      } catch {
-        /* polled later */
-      }
+      await refreshProfile();
     },
   });
 }
@@ -234,11 +248,7 @@ export function useReactivateCompany() {
       ).data,
     onSuccess: async () => {
       await refresh();
-      try {
-        useAuthStore.getState().setMe(await fetchMe());
-      } catch {
-        /* polled later */
-      }
+      await refreshProfile();
     },
   });
 }
