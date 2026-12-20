@@ -103,6 +103,77 @@ describe("Interviews tab", () => {
     ).toBe(false);
   });
 
+  it("opens the clicked applicant in a drawer on the job page, not on the company page", async () => {
+    let search = "";
+    let path = "";
+    function Spy() {
+      const l = useLocation();
+      search = l.search;
+      path = l.pathname;
+      return null;
+    }
+    mockPipeline([makeRow(1)]);
+    mockJobPage(makeLiveJob());
+    server.use(
+      http.get("*/api/v1/c/vdtc/interviews", () =>
+        HttpResponse.json({
+          results: [makeInterview(1)],
+          nextCursor: null,
+          prevCursor: null,
+          count: 1,
+        }),
+      ),
+    );
+    renderWithProviders(
+      <>
+        <JobPage />
+        <Spy />
+      </>,
+      {
+        me: makeMe({ companies: [makeCompany({ permissions: STAFF_PERMISSIONS })] }),
+        route: "/c/vdtc/jobs/job-1?view=interviews",
+        path: "/c/:company/jobs/:id",
+      },
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Candidate 1"));
+    expect(await screen.findByRole("complementary", { name: "Applicant details" })).toBeVisible();
+    expect(path).toBe("/c/vdtc/jobs/job-1");
+    expect(search).toContain("open=app-1");
+    expect(search).toContain("tab=interviews");
+  });
+
+  it("does not show an application of another job passed as ?open=", async () => {
+    let search = "";
+    function Spy() {
+      search = useLocation().search;
+      return null;
+    }
+    mockPipeline([makeRow(1), makeRow(9, { jobId: "job-2" })]);
+    mockJobPage(makeLiveJob());
+    server.use(
+      http.get("*/api/v1/c/vdtc/interviews", () =>
+        HttpResponse.json({ results: [], nextCursor: null, prevCursor: null, count: 0 }),
+      ),
+    );
+    renderWithProviders(
+      <>
+        <JobPage />
+        <Spy />
+      </>,
+      {
+        me: makeMe({ companies: [makeCompany({ permissions: STAFF_PERMISSIONS })] }),
+        route: "/c/vdtc/jobs/job-1?view=interviews&open=app-9&tab=interviews",
+        path: "/c/:company/jobs/:id",
+      },
+    );
+    await waitFor(() => expect(search).not.toContain("open=app-9"));
+    expect(
+      screen.queryByRole("complementary", { name: "Applicant details" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/VDTC-AUD-2026-0009/)).not.toBeInTheDocument();
+  });
+
   it("is the panel-only default view and shows the same pinned grid", async () => {
     const { interviewUrls } = setup(makeLiveJob({ panelOnly: true }), {
       permissions: ["interviews.view"],
@@ -130,21 +201,33 @@ describe("Details tab", () => {
     expect(await within(facts).findByText("Yes, set up")).toBeInTheDocument();
   });
 
-  it("asks for no staff-only lookups for a panel-only viewer", async () => {
-    let asked = 0;
-    setup(makeLiveJob({ panelOnly: true }), {
-      permissions: ["interviews.view"],
-      route: "/c/vdtc/jobs/job-1?view=details",
-    });
-    server.use(
-      http.get("*/api/v1/c/vdtc/jobs/job-1/assessment", () => {
-        asked += 1;
-        return HttpResponse.json({});
-      }),
+  it("makes no staff-only request for a panel-only viewer, on Details or Interviews", async () => {
+    const seen: string[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      seen.push(new URL(request.url).pathname);
+    };
+    server.events.on("request:start", onRequest);
+    try {
+      setup(makeLiveJob({ panelOnly: true }), {
+        permissions: ["interviews.view"],
+        route: "/c/vdtc/jobs/job-1?view=details",
+      });
+      await screen.findByRole("article", { name: "Job details as candidates see them" });
+      expect(screen.queryByText("Test set")).not.toBeInTheDocument();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("tab", { name: "Interviews" }));
+      await screen.findByText("Candidate 1");
+    } finally {
+      server.events.removeListener("request:start", onRequest);
+    }
+    expect(seen.some((p) => p.endsWith("/jobs/job-1"))).toBe(true);
+    expect(seen.some((p) => p.endsWith("/interviews"))).toBe(true);
+    const staffOnly = seen.filter((p) =>
+      /\/assessment$|\/stage-templates|\/applications\/job-options|\/stage-counts|\/board\/|\/stage-options|\/applications$/.test(
+        p,
+      ),
     );
-    await screen.findByRole("article", { name: "Job details as candidates see them" });
-    expect(asked).toBe(0);
-    expect(screen.queryByText("Test set")).not.toBeInTheDocument();
+    expect(staffOnly).toEqual([]);
   });
 
   it("has no accessibility violations", async () => {

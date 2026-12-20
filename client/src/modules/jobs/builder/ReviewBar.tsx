@@ -127,11 +127,7 @@ function MissingList({ items, onGo }: { items: MissingItems; onGo(tab: string): 
         <li key={code} className="flex items-center justify-between gap-2 text-sm">
           <span>{READINESS_LABEL[code] ?? code}</span>
           {READINESS_TAB[code] ? (
-            <Button
-              size="small"
-              variant="text"
-              onClick={() => onGo(READINESS_TAB[code] ?? "details")}
-            >
+            <Button size="small" variant="text" onClick={() => onGo(READINESS_TAB[code] ?? "details")}>
               Go to tab
             </Button>
           ) : null}
@@ -189,10 +185,7 @@ export function ReviewBar({ company, job, onGoToTab, onCloned }: ReviewBarProps)
   const [notReady, setNotReady] = useState<MissingItems | null>(null);
   const [reopening, setReopening] = useState(false);
 
-  const run = async (
-    action: StateAction,
-    extra: { comment?: string; closingDate?: string } = {},
-  ) => {
+  const run = async (action: StateAction, extra: { comment?: string; closingDate?: string } = {}) => {
     try {
       await act.mutateAsync({ action, ...extra });
       toast.success(`${DONE[action]}: ${job.title}`);
@@ -246,9 +239,7 @@ export function ReviewBar({ company, job, onGoToTab, onCloned }: ReviewBarProps)
 
   const actions = ORDER.filter((a) => job.actions.includes(a));
   const sentBack =
-    job.state === "draft" &&
-    job.lastReview &&
-    ["sent_back", "auto_returned"].includes(job.lastReview.action);
+    job.state === "draft" && job.lastReview && ["sent_back", "auto_returned"].includes(job.lastReview.action);
   const notReadyItems = { missing: job.readiness.missing, details: job.readiness.details };
   const showReadiness = job.state === "draft" && !job.readiness.ready;
 
@@ -281,7 +272,9 @@ export function ReviewBar({ company, job, onGoToTab, onCloned }: ReviewBarProps)
           })}
         </div>
       </div>
-      {job.actionNotes.approve ? <Alert severity="info">{job.actionNotes.approve}</Alert> : null}
+      {job.actionNotes.approve ? (
+        <Alert severity="info">{job.actionNotes.approve}</Alert>
+      ) : null}
       {sentBack && job.lastReview ? (
         <Alert severity="warning">
           {job.lastReview.action === "sent_back"
@@ -292,9 +285,7 @@ export function ReviewBar({ company, job, onGoToTab, onCloned }: ReviewBarProps)
       ) : null}
       {showReadiness ? (
         <div>
-          <p className="m-0 mb-1 text-sm font-medium text-ink-1">
-            Before you can submit it for review
-          </p>
+          <p className="m-0 mb-1 text-sm font-medium text-ink-1">Before you can submit it for review</p>
           <MissingList items={notReadyItems} onGo={onGoToTab} />
         </div>
       ) : null}

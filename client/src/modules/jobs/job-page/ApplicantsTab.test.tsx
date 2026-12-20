@@ -205,6 +205,28 @@ describe("Applicants tab", () => {
     expect(jobsAsked.every((id) => id === "job-1")).toBe(true);
   });
 
+  it("closes the drawer and drops ?open= when the application belongs to another job", async () => {
+    setup({ permissions: STAFF_PERMISSIONS, route: "/c/vdtc/jobs/job-1?open=app-9" }, [
+      ...rows,
+      makeRow(9, { jobId: "job-2" }),
+    ]);
+    await waitFor(() =>
+      expect(screen.getByTestId("where").textContent).not.toContain("open=app-9"),
+    );
+    expect(
+      screen.queryByRole("complementary", { name: "Applicant details" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /VDTC-AUD-2026-0009/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the drawer for an application of this job opened from the URL", async () => {
+    setup({ permissions: STAFF_PERMISSIONS, route: "/c/vdtc/jobs/job-1?open=app-2" });
+    const drawer = await screen.findByRole("complementary", { name: "Applicant details" });
+    expect(
+      await within(drawer).findByRole("heading", { name: /VDTC-AUD-2026-0002/ }),
+    ).toBeInTheDocument();
+  });
+
   it("walks J and K through this job's list only, not a newer cached list of another job", async () => {
     const { client } = setup({ permissions: STAFF_PERMISSIONS, route: "/c/vdtc/jobs/job-1" });
     const user = userEvent.setup();

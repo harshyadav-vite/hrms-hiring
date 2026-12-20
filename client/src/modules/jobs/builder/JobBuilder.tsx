@@ -401,9 +401,7 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
               current={tab}
               onGo={(id) => void requestTab(id, true)}
               onDone={() =>
-                navigate(
-                  isLiveState(job.state) ? jobPagePath(company, job.id) : `/c/${company}/jobs`,
-                )
+                navigate(isLiveState(job.state) ? jobPagePath(company, job.id) : `/c/${company}/jobs`)
               }
             />
           </div>
