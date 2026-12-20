@@ -466,6 +466,42 @@ describe("ReleaseDialog", () => {
     await userEvent.setup().click(within(dialog).getByRole("button", { name: "Preview" }));
     expect(await within(dialog).findByText("Say why the letter is revised")).toBeInTheDocument();
   });
+
+  it("revise offers the offer_revise list to someone who may view masters, plus Other", async () => {
+    mockStaff(letters({ letters: [letter()], mode: "revise" }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/reasons", ({ request }) => {
+        expect(new URL(request.url).searchParams.get("category")).toBe("offer_revise");
+        return HttpResponse.json({
+          results: [
+            { id: "r1", label: "Joining date moved", category: "offer_revise", position: 0 },
+          ],
+          nextCursor: null,
+        });
+      }),
+    );
+    wrap(
+      <ReleaseDialog
+        company="vdtc"
+        application={row}
+        revising={letter()}
+        onDone={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      [...HM, "masters.view"],
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Revise offer letter" });
+    const select = await within(dialog).findByRole("combobox", {
+      name: /Why is the letter revised/,
+    });
+    await waitFor(() =>
+      expect(
+        within(select).getByRole("option", { name: "Joining date moved" }),
+      ).toBeInTheDocument(),
+    );
+    await userEvent.setup().selectOptions(select, "Other (type it)");
+    expect(within(dialog).getByLabelText(/^Your reason/)).toBeInTheDocument();
+  });
 });
 
 // --- the staff tab ---------------------------------------------------------------------------------
