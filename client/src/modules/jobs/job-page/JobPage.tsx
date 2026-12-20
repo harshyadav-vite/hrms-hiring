@@ -52,7 +52,9 @@ function JobPageBody({ company, jobId }: { company: string; jobId: string }) {
 
   const job = query.data;
   // Drafts, posts in review and approved posts open the builder (decision of 15-12-2026).
-  if (!isLiveState(job.state) && !job.panelOnly && canViewJobs) {
+  // The server's verdict decides, not a company-wide key: `panelOnly` is true only for someone
+  // who sees the post through a panel seat alone (a department-scoped user is routed like the server scopes them).
+  if (!isLiveState(job.state) && !job.panelOnly) {
     return <Navigate to={jobBuildPath(company, job.id)} replace />;
   }
 

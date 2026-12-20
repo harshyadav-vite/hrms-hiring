@@ -1,5 +1,4 @@
-import { useCallback, useMemo, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useMemo, type ReactNode } from "react";
 import type {
   ApplicantAction,
   ApplicantTab,
@@ -14,7 +13,7 @@ import { useCompany, usePermission } from "@/shared/auth";
 import { ToneChip } from "@/shared/components/chips";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
 import { formatDate } from "@/shared/utils/format";
-import { ApplicantPanel } from "./ApplicantPanel";
+import { ApplicantDrawer, useOpenApplicant } from "./ApplicantDrawer";
 import { useAllowedActions } from "./ActionButtons";
 import { KnockoutFlags, StageChip } from "./bits";
 import { useApplicantKeys } from "../hooks/useApplicantKeys";
@@ -89,42 +88,11 @@ export function ApplicantsGrid({
   exportScreen = "Applicants",
 }: ApplicantsGridProps = {}) {
   const { slug: company } = useCompany();
-  const [params, setParams] = useSearchParams();
-  const openId = params.get("open") ?? undefined;
-  const tab = params.get("tab") ?? undefined;
+  const { openId, tab, setOpen, setTab } = useOpenApplicant();
   const stages = useStageOptions(company);
   const bulkAllowed = useAllowedActions(actions, "Bulk");
   // The server searches the stored email only for holders of contact.view (C12).
   const canSearchEmail = usePermission("applications.contact.view");
-
-  const setOpen = useCallback(
-    (id: string | undefined, replace = false) =>
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          if (id) next.set("open", id);
-          else {
-            next.delete("open");
-            next.delete("tab");
-          }
-          return next;
-        },
-        { replace },
-      ),
-    [setParams],
-  );
-  const setTab = useCallback(
-    (id: string) =>
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.set("tab", id);
-          return next;
-        },
-        { replace: true },
-      ),
-    [setParams],
-  );
 
   const { onNext, onPrevious } = useApplicantKeys({
     company,
@@ -262,26 +230,18 @@ export function ApplicantsGrid({
             }}
           />
         </section>
-        {openId ? (
-          <aside
-            aria-label="Applicant details"
-            className="fixed inset-y-0 right-0 z-30 w-full border-l border-line bg-surface shadow-lg lg:static lg:z-auto lg:w-[60%] lg:max-w-[60%] lg:shrink-0 lg:rounded lg:border lg:shadow-none"
-          >
-            <ApplicantPanel
-              key={openId}
-              company={company}
-              applicationId={openId}
-              variant="drawer"
-              {...(tab ? { tab } : {})}
-              onTabChange={setTab}
-              onClose={() => setOpen(undefined)}
-              onPrevious={onPrevious}
-              onNext={onNext}
-              tabs={tabs}
-              actions={actions}
-            />
-          </aside>
-        ) : null}
+        <ApplicantDrawer
+          company={company}
+          openId={openId}
+          tab={tab}
+          setOpen={setOpen}
+          setTab={setTab}
+          tabs={tabs}
+          actions={actions}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          {...(fixedParams?.["job"] ? { pinnedJobId: fixedParams["job"] } : {})}
+        />
       </div>
     </>
   );

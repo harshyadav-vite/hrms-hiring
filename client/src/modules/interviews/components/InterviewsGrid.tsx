@@ -22,6 +22,11 @@ export interface InterviewsGridProps {
   fixedParams?: Record<string, string>;
   /** Columns to leave out (the job page drops Job: it is the same on every row). */
   hideColumns?: readonly string[];
+  /**
+   * What a row click does. Default: the company-wide Applicants page with this applicant open on its
+   * Interviews tab. The job page opens its own drawer instead and stays on the job.
+   */
+  onRowOpen?(row: InterviewRow): void;
 }
 
 /**
@@ -34,6 +39,7 @@ export function InterviewsGrid({
   id = "interviews",
   fixedParams,
   hideColumns,
+  onRowOpen,
 }: InterviewsGridProps = {}) {
   const { slug: company } = useCompany();
   const navigate = useNavigate();
@@ -175,8 +181,9 @@ export function InterviewsGrid({
       searchPlaceholder="Search by number, name or venue"
       defaultSort="startsAt"
       rowTone={(r) => (r.flagged ? "danger" : undefined)}
-      onRowOpen={(r) =>
-        void navigate(`/c/${company}/applicants?open=${r.applicationId}&tab=interviews`)
+      onRowOpen={
+        onRowOpen ??
+        ((r) => void navigate(`/c/${company}/applicants?open=${r.applicationId}&tab=interviews`))
       }
       emptyMessage={{
         noData: "No interviews scheduled yet",
