@@ -1,6 +1,7 @@
 import { Button } from "@mui/material";
 import { Link } from "react-router";
 import type { JobDetail } from "@/api/hooks/jobs";
+import { ToneChip } from "@/shared/components/chips";
 import { Icon } from "@/shared/components/feedback";
 import { formatDate } from "@/shared/utils/format";
 import { CopyLinkButton } from "../components/CopyLinkButton";
@@ -39,8 +40,9 @@ export function JobHeaderButtons({
 }
 
 /**
- * State, openings, closing date and the live-state actions. The chips row is the place for the
- * Rehire chip of U57 (next to the state chip).
+ * State, openings, closing date and the live-state actions. The chips row holds the state chip and,
+ * for a job made from a rehire requisition, the Rehire chip (same rule as the builder header). A
+ * panel-only viewer gets no requisition from the server, so the chip never shows for them.
  */
 export function JobSummary({ company, job }: { company: string; job: JobDetail }) {
   return (
@@ -51,6 +53,7 @@ export function JobSummary({ company, job }: { company: string; job: JobDetail }
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="flex flex-wrap items-center gap-2" data-slot="job-header-chips">
           <JobStateChip value={job.state} />
+          {job.requisition?.reason === "rehire" ? <ToneChip tone="accent" label="Rehire" /> : null}
         </span>
         <span className="text-sm text-ink-2">
           {`Hired ${job.hiredCount} of ${job.openings} ${job.openings === 1 ? "opening" : "openings"}`}
