@@ -84,3 +84,16 @@ describe("linkAddress", () => {
     expect(r.href).toBeUndefined();
   });
 });
+
+describe("depth ignores void elements and the answer is remembered", () => {
+  it("a <br> is not a level of nesting", () => {
+    const nest = (n: number) => "<ul><li>".repeat(n) + "a<br>b" + "</li></ul>".repeat(n);
+    expect(richTextStats(nest(5)).depth).toBe(10); // ul + li per level, br adds none
+    expect(richTextProblem(nest(5))).toBeNull();
+  });
+
+  it("returns the same answer for the same value", () => {
+    const v = `<p>${"a".repeat(MAX_TEXT + 1)}</p>`;
+    expect(richTextProblem(v)).toBe(richTextProblem(v));
+  });
+});

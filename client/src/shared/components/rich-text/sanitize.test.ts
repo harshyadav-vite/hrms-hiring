@@ -209,3 +209,29 @@ describe("htmlToText counts like the server", () => {
     expect(htmlToText("<h3>T</h3><p>x</p>")).toBe("T\n\nx");
   });
 });
+
+describe("hostile cost is bounded (SafeHtml cannot be crashed or stalled)", () => {
+  it("shows markup past the server's tag cap as plain text, quickly", () => {
+    const started = Date.now();
+    const out = sanitizeHtml("<b a=1>".repeat(2000) + "<p>x".repeat(2000), JOB_TEXT_POLICY);
+    expect(out).not.toContain("<b");
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("does not throw on thousands of nested elements; falls back to plain text", () => {
+    for (const tag of ["div", "em", "blockquote"]) {
+      const html = `<${tag}>`.repeat(2900) + "deep" + `</${tag}>`.repeat(2900);
+      const out = sanitizeHtml(html, JOB_TEXT_POLICY);
+      expect(out).toContain("deep");
+      expect(out).not.toContain("<div");
+    }
+  }, 120_000);
+
+  it("drops an address with a line or paragraph separator in it, like the server", () => {
+    for (const sep of [" ", " "]) {
+      expect(
+        sanitizeStored(`<p><a href="https://x.test/a${sep}b">t</a></p>`, JOB_TEXT_POLICY),
+      ).toBe("<p><a>t</a></p>");
+    }
+  });
+});

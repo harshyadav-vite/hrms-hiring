@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import { ListItem } from "@tiptap/extension-list";
+import { ListItem, ListKeymap } from "@tiptap/extension-list";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { MAX_HTML } from "./limits";
@@ -16,6 +16,18 @@ const FocusSafeListItem = ListItem.extend({
       "Mod-]": () => this.editor.commands.sinkListItem(this.name),
       "Mod-[": () => this.editor.commands.liftListItem(this.name),
     };
+  },
+});
+
+/**
+ * StarterKit's list keymap (Backspace and Delete joining lists) without its Tab shortcut, which
+ * would move a paragraph after a list into the list (AS-278, no keyboard trap).
+ */
+const ListKeymapWithoutTab = ListKeymap.extend({
+  addKeyboardShortcuts() {
+    const { Tab: _tab, ...rest } = this.parent?.() ?? {};
+    void _tab;
+    return rest;
   },
 });
 
@@ -60,6 +72,7 @@ export function jobTextExtensions(onRefused: () => void) {
       gapcursor: false,
       trailingNode: false,
       listItem: false,
+      listKeymap: false,
       heading: { levels: [3, 4] },
       link: {
         openOnClick: false,
@@ -73,6 +86,7 @@ export function jobTextExtensions(onRefused: () => void) {
       },
     }),
     FocusSafeListItem,
+    ListKeymapWithoutTab,
     sizeGuard(onRefused),
   ];
 }

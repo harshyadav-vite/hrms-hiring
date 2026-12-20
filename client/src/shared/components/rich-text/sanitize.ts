@@ -94,7 +94,10 @@ function makePurifier(policy: HtmlPolicy, linkAttrs: boolean) {
     // The server drops an address with a control character or a line break in it; so does this.
     purify.addHook("uponSanitizeAttribute", (_node, data) => {
       // eslint-disable-next-line no-control-regex -- the point is to find control characters
-      if (data.attrName === "href" && /[\u0000-\u001f\u007f-\u009f]/.test(data.attrValue)) {
+      if (
+        data.attrName === "href" &&
+        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(data.attrValue)
+      ) {
         data.keepAttr = false;
       }
     });
@@ -107,15 +110,26 @@ function makePurifier(policy: HtmlPolicy, linkAttrs: boolean) {
 // the guard is twice its caps. Text over them is not parsed at all (nested markup this deep is slow
 // in every DOM): it is shown as plain escaped text, as the server does on read.
 const GUARD_CHARS = 120_000;
-const GUARD_TAGS = 6_000;
+const GUARD_TAGS = 3_000; // the server's cap (start tags and end tags counted apart)
 const GUARD_LISTS = 200;
 
 function tooComplex(html: string): boolean {
   if (html.length > GUARD_CHARS) return true;
   return (
-    (html.match(/<[A-Za-z]/g)?.length ?? 0) > GUARD_TAGS ||
+    Math.max(html.match(/<[A-Za-z]/g)?.length ?? 0, html.match(/<\//g)?.length ?? 0) > GUARD_TAGS ||
     (html.match(/<(?:ul|ol)/gi)?.length ?? 0) > GUARD_LISTS
   );
+}
+
+// Counts do not bound the cost (thousands of unclosed elements nest as deep as thousands of lists, and
+// the DOM can run out of stack), so a failure of the DOM is shown as plain text as well.
+function guarded(html: string, clean: (html: string) => string, policy: HtmlPolicy): string {
+  try {
+    return clean(html);
+  } catch (error) {
+    if (policy.name !== "job") throw error; // the email policy behaves as it always did
+    return asPlainText(html);
+  }
 }
 
 function asPlainText(html: string): string {
@@ -129,23 +143,23 @@ const comparers = new Map<string, (html: string) => string>();
 /** `html` limited to the policy, with links set to open safely in a new tab. For display. */
 export function sanitizeHtml(html: string, policy: HtmlPolicy): string {
   if (policy.name === "job" && tooComplex(html)) return asPlainText(html);
-  let run = renderers.get(policy.name);
-  if (!run) {
-    run = makePurifier(policy, true);
-    renderers.set(policy.name, run);
+  let clean = renderers.get(policy.name);
+  if (!clean) {
+    clean = makePurifier(policy, true);
+    renderers.set(policy.name, clean);
   }
-  return run(html);
+  return guarded(html, clean, policy);
 }
 
 /** `html` limited to the policy, links exactly as stored (no rel or target). For comparing. */
 export function sanitizeStored(html: string, policy: HtmlPolicy): string {
   if (policy.name === "job" && tooComplex(html)) return asPlainText(html);
-  let run = comparers.get(policy.name);
-  if (!run) {
-    run = makePurifier(policy, false);
-    comparers.set(policy.name, run);
+  let clean = comparers.get(policy.name);
+  if (!clean) {
+    clean = makePurifier(policy, false);
+    comparers.set(policy.name, clean);
   }
-  return run(html);
+  return guarded(html, clean, policy);
 }
 
 /** Message and template HTML (the email policy). */

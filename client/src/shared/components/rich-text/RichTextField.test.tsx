@@ -198,9 +198,25 @@ describe("RichTextField", () => {
     (await editorBox()).focus();
     await user.tab();
     expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
-    expect(valueOf()).toBe(
-      "<ul><li>one</li><li>two</li></ul>".replace(/<li>(\w+)<\/li>/g, "<li>$1</li>"),
-    );
+    expect(valueOf()).toBe("<ul><li>one</li><li>two</li></ul>");
+  });
+
+  it("Tab in a paragraph after a list does not pull it into the list (AS-278)", async () => {
+    const user = userEvent.setup();
+    const editor = await open("<ul><li>one</li></ul><p>after</p>");
+    let start = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "paragraph" && node.textContent === "after") start = pos + 1;
+    });
+    act(() => {
+      editor.commands.setTextSelection(start);
+    });
+    (await editorBox()).focus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
+    expect(editor.getHTML()).toBe("<ul><li><p>one</p></li></ul><p>after</p>");
+    await user.tab({ shift: true });
+    expect(editor.getHTML()).toBe("<ul><li><p>one</p></li></ul><p>after</p>");
   });
 
   it("the link dialog refuses javascript: and unsafe addresses and says why", async () => {
