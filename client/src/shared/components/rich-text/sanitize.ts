@@ -82,6 +82,9 @@ function configOf(policy: HtmlPolicy): Config {
 
 // One DOMPurify instance per use. Hooks belong to an instance, so rendering (links open in a new tab
 // without leaking the opener) and comparing (links exactly as stored) cannot disturb each other.
+// eslint-disable-next-line no-control-regex -- the point is to find control characters
+const HREF_CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
 function makePurifier(policy: HtmlPolicy, linkAttrs: boolean) {
   const purify = DOMPurify(window);
   purify.addHook("afterSanitizeAttributes", (node) => {
@@ -93,11 +96,7 @@ function makePurifier(policy: HtmlPolicy, linkAttrs: boolean) {
   if (policy.name === "job") {
     // The server drops an address with a control character or a line break in it; so does this.
     purify.addHook("uponSanitizeAttribute", (_node, data) => {
-      // eslint-disable-next-line no-control-regex -- the point is to find control characters
-      if (
-        data.attrName === "href" &&
-        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(data.attrValue)
-      ) {
+      if (data.attrName === "href" && HREF_CONTROL.test(data.attrValue)) {
         data.keepAttr = false;
       }
     });
