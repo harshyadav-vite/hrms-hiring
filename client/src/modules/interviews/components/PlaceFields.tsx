@@ -1,6 +1,15 @@
-import { FormControl, FormControlLabel, FormLabel, Radio, RadioGroup } from "@mui/material";
-import { Controller, useFormContext, useWatch } from "react-hook-form";
-import { TextField } from "@/shared/components/fields";
+import {
+  Autocomplete,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
+  OutlinedInput,
+  Radio,
+  RadioGroup,
+} from "@mui/material";
+import { Controller, useController, useFormContext, useWatch } from "react-hook-form";
+import { useVenueOptions, venueText, type VenueOption } from "@/api/hooks/masterLists";
+import { FieldShell, TextField } from "@/shared/components/fields";
 import { NOTE_MAX, URL_MAX, VENUE_MAX } from "../schemas";
 
 export interface PlaceValues {
@@ -10,8 +19,79 @@ export interface PlaceValues {
   candidateNote?: string;
 }
 
+/**
+ * The Venue field: type anything, or pick a company location that has an address from the
+ * suggestions. A pick copies "Name: address" into the text (a snapshot, at most VENUE_MAX), so the
+ * interview never changes when the Locations master is edited later.
+ */
+function VenueField({ company }: { company: string }) {
+  const { control } = useFormContext<PlaceValues>();
+  const { field, fieldState } = useController({ name: "venue", control });
+  const venues = useVenueOptions(company);
+  const error = fieldState.error?.message;
+  const text = field.value ?? "";
+  return (
+    <FieldShell
+      label="Venue"
+      required
+      error={error}
+      hint={
+        venues.data && venues.data.length > 0
+          ? "Pick a saved location or type the address."
+          : undefined
+      }
+    >
+      {(a11y) => (
+        <Autocomplete<VenueOption, false, false, true>
+          freeSolo
+          id={a11y.id}
+          options={venues.data ?? []}
+          value={null}
+          inputValue={text}
+          getOptionLabel={(o) => (typeof o === "string" ? o : venueText(o))}
+          filterOptions={(all, state) => {
+            const q = state.inputValue.trim().toLowerCase();
+            return q ? all.filter((o) => venueText(o).toLowerCase().includes(q)) : all;
+          }}
+          onInputChange={(_e, next, reason) => {
+            if (reason === "input" || reason === "clear") field.onChange(next);
+          }}
+          onChange={(_e, picked) => {
+            if (picked && typeof picked !== "string") field.onChange(venueText(picked));
+          }}
+          onBlur={field.onBlur}
+          renderInput={(params) => (
+            <OutlinedInput
+              ref={params.slotProps.input.ref}
+              inputRef={field.ref}
+              error={Boolean(error)}
+              fullWidth
+              endAdornment={params.slotProps.input.endAdornment}
+              inputProps={{
+                ...params.slotProps.htmlInput,
+                maxLength: VENUE_MAX,
+                "aria-describedby": a11y["aria-describedby"],
+                "aria-invalid": a11y["aria-invalid"],
+                "aria-required": a11y["aria-required"],
+              }}
+              className={params.slotProps.input.className}
+              onMouseDown={params.slotProps.input.onMouseDown}
+            />
+          )}
+        />
+      )}
+    </FieldShell>
+  );
+}
+
 /** In person (venue) or Virtual (a typed https:// meeting link, H03). Nothing is generated. */
-export function PlaceFields({ withNote = false }: { withNote?: boolean }) {
+export function PlaceFields({
+  company,
+  withNote = false,
+}: {
+  company: string;
+  withNote?: boolean;
+}) {
   const { control } = useFormContext<PlaceValues>();
   const mode = useWatch({ control, name: "mode" });
   return (
@@ -35,7 +115,7 @@ export function PlaceFields({ withNote = false }: { withNote?: boolean }) {
         )}
       />
       {mode === "in_person" ? (
-        <TextField<PlaceValues> name="venue" label="Venue" required maxLength={VENUE_MAX} />
+        <VenueField company={company} />
       ) : (
         <TextField<PlaceValues>
           name="meetingUrl"

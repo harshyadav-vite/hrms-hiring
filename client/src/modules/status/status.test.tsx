@@ -165,6 +165,58 @@ describe("status page", () => {
     expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull();
   });
 
+  it("offers the company's withdraw reasons, sends the picked text, and Other lets them type", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(URL_PATTERN, () =>
+        HttpResponse.json(
+          payload(
+            {},
+            {
+              reasonOptions: {
+                offerDecline: [],
+                candidateWithdraw: ["Found another job", "Personal reasons"],
+                interviewCantAttend: [],
+              },
+            },
+          ),
+        ),
+      ),
+      http.post(`${URL_PATTERN}/withdraw`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(
+          payload({ status: "Withdrawn", canWithdraw: false, isClosed: true }),
+        );
+      }),
+    );
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await u.click(await screen.findByRole("button", { name: "Withdraw application" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await u.selectOptions(within(dialog).getByLabelText(/^Reason/), "Personal reasons");
+    await u.click(within(dialog).getByRole("button", { name: "Withdraw application" }));
+    await screen.findByText(/You withdrew this application/);
+    expect(bodies).toEqual([{ reason: "Personal reasons" }]);
+  });
+
+  it("falls back to a text box when the lists are empty or absent", async () => {
+    server.use(
+      http.get(URL_PATTERN, () =>
+        HttpResponse.json(
+          payload(
+            {},
+            { reasonOptions: { offerDecline: [], candidateWithdraw: [], interviewCantAttend: [] } },
+          ),
+        ),
+      ),
+    );
+    renderApp(registry, { route: ROUTE });
+    await user().click(await screen.findByRole("button", { name: "Withdraw application" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(within(dialog).getByLabelText(/Reason/)).toHaveAttribute("maxlength", "500");
+  });
+
   it("does not withdraw when the candidate cancels", async () => {
     let calls = 0;
     server.use(

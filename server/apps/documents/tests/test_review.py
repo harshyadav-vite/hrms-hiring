@@ -296,3 +296,31 @@ def test_other_company_and_other_department_get_not_found(submitted, api, make_u
     assert sub_of(r, "qpancard").state == "uploaded"
     assert DocumentSubmission.objects.filter(request=r.doc_request, state="verified").count() == 0
     assert DocumentRequest.objects.get(pk=r.doc_request.pk).state == "submitted"
+
+
+def test_send_back_event_records_reason_source(submitted, api):
+    from apps.masters.models import ReasonOption
+
+    ReasonOption.objects.create(
+        company=submitted.w.app.company, category="document_reupload", label="Scan is blurred"
+    )
+    client = api(submitted.w.hm)
+    assert send_back(client, submitted, "qpancard", reason="Scan is blurred").status_code == 200
+    event = Event.objects.get(event_type="documents.item.needs_reupload")
+    assert event.payload["reason_source"] == "list"
+
+
+def test_send_back_collapses_inner_whitespace_so_the_source_matches(submitted, api):
+    from apps.masters.models import ReasonOption
+
+    ReasonOption.objects.create(
+        company=submitted.w.app.company, category="document_reupload", label="Scan is blurred"
+    )
+    client = api(submitted.w.hm)
+    assert (
+        send_back(client, submitted, "qpancard", reason="  Scan  is\n blurred ").status_code == 200
+    )
+    assert sub_of(submitted, "qpancard").reason == "Scan is blurred"
+    event = Event.objects.get(event_type="documents.item.needs_reupload")
+    assert event.payload["reason"] == "Scan is blurred"
+    assert event.payload["reason_source"] == "list"

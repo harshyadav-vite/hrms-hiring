@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.applications.models import Application, StageMove
 from apps.documents import selectors as document_selectors
+from apps.masters.models import Signatory
 from apps.offers import letters
 from apps.offers.models import OfferLetter, OfferPreview
 from core.models import Event, OutboundMessage
@@ -70,6 +71,43 @@ def test_revise_creates_a_superseding_letter_and_emails_again(api, w, converted,
     assert event.payload["after"]["letter_id"] == str(new.pk)
     assert event.payload["reason"] == "Joining date moved"
     assert "Reference: " + new.reference_no in docx_text(converted.docx[-1])
+
+
+def test_revise_with_a_different_signatory_records_the_snapshot_in_the_event(
+    api, w, converted, released
+):
+    first = Signatory.objects.create(company=w.company, name="Anita Rao", title="CPO")
+    second = Signatory.objects.create(company=w.company, name="Vikram Seth", title="Partner")
+    pv = preview(api, w, signatoryId=str(first.pk)).json()
+    resp = revise(api, w, released, pv["previewId"])
+    assert resp.status_code == 201, resp.content
+    event = Event.objects.get(event_type="offers.letter.revised")
+    assert event.payload["after"]["signatory_id"] == str(first.pk)
+    assert event.payload["after"]["signatory_name"] == "Anita Rao"
+    new_id = resp.json()["letter"]["id"]
+    # a second revision with another signatory: the snapshot follows the preview, not the master
+    pv2 = preview(api, w, signatoryId=str(second.pk)).json()
+    resp2 = revise(api, w, new_id, pv2["previewId"], reason="Signer changed")
+    assert resp2.status_code == 201, resp2.content
+    last = Event.objects.filter(event_type="offers.letter.revised").order_by("-occurred_at").first()
+    assert last.payload["after"]["signatory_name"] == "Vikram Seth"
+    assert last.payload["after"]["signatory_title"] == "Partner"
+    Signatory.objects.filter(pk=second.pk).update(name="Renamed")
+    last.refresh_from_db()
+    assert last.payload["after"]["signatory_name"] == "Vikram Seth"
+
+
+def test_a_signatory_switched_off_before_revise_is_refused_and_the_preview_is_kept(
+    api, w, converted, released
+):
+    row = Signatory.objects.create(company=w.company, name="Anita Rao", title="CPO")
+    pv = preview(api, w, signatoryId=str(row.pk)).json()
+    Signatory.objects.filter(pk=row.pk).update(status="inactive")
+    resp = revise(api, w, released, pv["previewId"])
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryId" in body["fieldErrors"]
+    assert OfferLetter.objects.get(pk=released).state == "released"
+    assert OfferPreview.objects.get(pk=pv["previewId"]).used_at is None
 
 
 def test_the_released_letter_row_is_never_edited_in_place(api, w, converted, released):
@@ -260,3 +298,15 @@ def test_revise_is_rate_limited_per_user(api, w, converted, released):
             for _ in range(letters.REVISES_PER_MINUTE + 1)
         ]
     assert codes[:-1] == [404] * letters.REVISES_PER_MINUTE and codes[-1] == 429
+
+
+def test_withdraw_event_and_stage_move_record_reason_source(api, w, converted, released, company):
+    from apps.masters.models import ReasonOption
+
+    ReasonOption.objects.create(company=company, category="offer_withdraw", label="Role put on hold")
+    assert withdraw(api, w, released).status_code == 200
+    assert Event.objects.get(event_type="offers.letter.withdrawn").payload["reason_source"] == "list"
+    moved = Event.objects.filter(
+        event_type="applications.application.stage_changed", subject_id=w.app.pk
+    ).latest("occurred_at")
+    assert moved.payload["reason_source"] == "list"

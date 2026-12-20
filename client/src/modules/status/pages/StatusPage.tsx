@@ -127,7 +127,11 @@ function StatusBody({
       body: `Your application ${data.application.number} for ${data.application.jobTitle} will be closed. You can apply again later while the job is open.`,
       confirmLabel: "Withdraw application",
       tone: "danger",
-      reason: { label: "Reason (optional)", required: false },
+      reason: {
+        label: "Reason (optional)",
+        required: false,
+        options: data.reasonOptions?.candidateWithdraw,
+      },
     });
     if (!answer) return;
     try {
@@ -174,7 +178,12 @@ function StatusBody({
 
       <Summary data={data} />
       <Timeline entries={data.timeline} />
-      <SectionHost token={token} sections={data.sections} refresh={refresh} />
+      <SectionHost
+        token={token}
+        sections={data.sections}
+        refresh={refresh}
+        reasonOptions={data.reasonOptions}
+      />
 
       {data.application.canWithdraw ? (
         <section

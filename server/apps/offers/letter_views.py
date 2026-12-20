@@ -1,7 +1,8 @@
 """Offer letter API, staff only (U27).
 
 POST applications/<id>/offer-letter/preview   offers.release  {designation, joiningDate, acceptBy?,
-                                              senderId?, signatoryName?, signatoryTitle?}
+                                              senderId?, signatoryId?, signatoryName?,
+                                              signatoryTitle?}
 POST applications/<id>/offer-letter/release   offers.release  {previewId}
 GET  applications/<id>/offer-letters          offers.view     the chain and what the manager may do
 POST offer-letters/<id>/revise                offers.release  {reason, previewId, designation?, ...}
@@ -46,6 +47,7 @@ class PreviewInputSerializer(serializers.Serializer):
     joining_date = serializers.DateField(required=False, allow_null=True)
     accept_by = serializers.DateField(required=False, allow_null=True)
     sender_id = _Text(required=False, allow_null=True, max_length=64)
+    signatory_id = _Text(required=False, allow_null=True, max_length=64)
     signatory_name = _Text(required=False)
     signatory_title = _Text(required=False)
 

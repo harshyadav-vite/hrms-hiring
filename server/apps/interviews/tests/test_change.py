@@ -325,3 +325,66 @@ def test_another_companys_interview_is_404(w, api, other_company):
     ):
         assert_problem(post(client, f"interviews/{foreign.pk}/{tail}", body), 404, "NOT_FOUND")
     assert Interview.objects.get(pk=foreign.pk).state == "scheduled"
+
+
+# --- reason lists (U54): 400 instead of a silent cut, reason_source in the event ---------------
+
+
+def _option(company, category, label):
+    from apps.masters.models import ReasonOption
+
+    return ReasonOption.objects.create(company=company, category=category, label=label)
+
+
+@pytest.mark.parametrize("path", ["postpone", "cancel"])
+def test_an_over_long_reason_is_a_400_and_changes_nothing(w, api, iv, path, mail_outbox):
+    resp = post(api(w.rec), f"interviews/{iv.pk}/{path}", {"reason": "x" * 501})
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "reason" in body["fieldErrors"]
+    iv.refresh_from_db()
+    assert iv.state == "scheduled" and not mail_outbox.for_type("interview_changed")
+    ok = post(api(w.rec), f"interviews/{iv.pk}/{path}", {"reason": "x" * 500})
+    assert ok.status_code == 200, ok.content
+
+
+def test_staff_response_over_500_is_a_400(w, api, iv):
+    resp = post(
+        api(w.rec), f"interviews/{iv.pk}/response", {"response": "declined", "reason": "y" * 501}
+    )
+    assert_problem(resp, 400, "VALIDATION_ERROR")
+    iv.refresh_from_db()
+    assert iv.candidate_response == "confirmed"
+
+
+def test_cancel_postpone_and_response_events_carry_reason_source(w, api, iv, company):
+    _option(company, "interview_cancel", "Role on hold")
+    _option(company, "interview_cant_attend", "Unwell")
+    client = api(w.rec)
+    post(client, f"interviews/{iv.pk}/response", {"response": "declined", "reason": "unwell"})
+    post(client, f"interviews/{iv.pk}/cancel", {"reason": "Role on hold"})
+    assert (
+        Event.objects.get(event_type="interviews.interview.response_set").payload["reason_source"]
+        == "list"
+    )
+    assert (
+        Event.objects.get(event_type="interviews.interview.cancelled").payload["reason_source"]
+        == "list"
+    )
+
+
+def test_postpone_with_own_words_is_other(w, api, iv, company):
+    _option(company, "interview_postpone", "Panel unavailable")
+    post(api(w.rec), f"interviews/{iv.pk}/postpone", {"reason": "Fire drill"})
+    event = Event.objects.get(event_type="interviews.interview.postponed")
+    assert event.payload["reason_source"] == "other"
+
+
+def test_a_confirmed_response_has_no_reason_source_key(w, api, iv):
+    client = api(w.rec)
+    post(client, f"interviews/{iv.pk}/response", {"response": "declined", "reason": "Unwell"})
+    post(client, f"interviews/{iv.pk}/response", {"response": "confirmed"})
+    last = Event.objects.filter(event_type="interviews.interview.response_set").latest(
+        "occurred_at"
+    )
+    assert last.payload["after"]["candidate_response"] == "confirmed"
+    assert "reason_source" not in last.payload

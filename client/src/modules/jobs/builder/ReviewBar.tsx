@@ -9,15 +9,15 @@ import { JobStateChip } from "../components/StateChip";
 import { ReopenDialog } from "../components/ReopenDialog";
 import { READINESS_LABEL, READINESS_TAB } from "../schemas";
 
-type StateAction = Exclude<JobAction, "clone">;
+export type StateAction = Exclude<JobAction, "clone">;
 
-interface ActionUi {
+export interface ActionUi {
   label: string;
   primary?: boolean;
   danger?: boolean;
 }
 
-const ACTION_UI: Record<StateAction, ActionUi> = {
+export const ACTION_UI: Record<StateAction, ActionUi> = {
   submit_review: { label: "Submit for review", primary: true },
   approve: { label: "Approve", primary: true },
   send_back: { label: "Send back" },
@@ -43,7 +43,7 @@ const ORDER: JobAction[] = [
   "clone",
 ];
 
-function confirmFor(action: StateAction, job: JobDetail): ConfirmOptions {
+export function confirmFor(action: StateAction, job: JobDetail): ConfirmOptions {
   const name = `"${job.title}"`;
   switch (action) {
     case "submit_review":
@@ -102,7 +102,7 @@ function confirmFor(action: StateAction, job: JobDetail): ConfirmOptions {
   }
 }
 
-const DONE: Record<StateAction, string> = {
+export const DONE: Record<StateAction, string> = {
   submit_review: "Submitted for review",
   approve: "Approved",
   send_back: "Sent back to the author",

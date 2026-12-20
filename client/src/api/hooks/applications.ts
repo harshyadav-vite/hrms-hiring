@@ -121,6 +121,8 @@ const keys = {
   other: (company: string, id: string) => ["applications", company, "other", id] as const,
   notes: (company: string, id: string) => ["applications", company, "notes", id] as const,
   board: (company: string, jobId: string) => ["applications", company, "board", jobId] as const,
+  stageCounts: (company: string, jobId: string) =>
+    ["applications", company, "stage-counts", jobId] as const,
   tags: (company: string) => ["applications", company, "tags"] as const,
 };
 export { keys as applicationKeys };
@@ -208,6 +210,50 @@ export function useBoard(
     queryFn: () =>
       api.get<BoardPayload>(cpath(company, `/applications/board/${jobId}`)).then((r) => r.data),
     enabled: Boolean(jobId),
+    staleTime: 10_000,
+  });
+}
+
+/** One stage of the job page funnel: the key is the value the grid's `stage` filter takes. */
+export interface StageCount {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** Numbers and labels only (U51): what this viewer may see on the job, nothing about people. */
+export interface StageCounts {
+  jobId: string;
+  /** Pipeline order: applied, screening, shortlisted, the job's own stages, interview, documents, offer, hired. */
+  stages: StageCount[];
+  /** Rejected, withdrawn and offer declined. */
+  closed: StageCount[];
+  /** Applications `?open=true` lists (hired is not open). */
+  open: number;
+  total: number;
+}
+
+/**
+ * Per-stage counts of one job. Lives under ["applications", company] so every move, reject or bulk
+ * action that invalidates that prefix refreshes the tabs too.
+ */
+export function useStageCounts(
+  company: string,
+  jobId: string,
+  enabled = true,
+): UseQueryResult<StageCounts, ApiError> {
+  return useQuery<StageCounts, ApiError>({
+    queryKey: keys.stageCounts(company, jobId),
+    queryFn: ({ signal }) =>
+      api
+        .get<StageCounts>(
+          cpath(company, `/applications/stage-counts/${encodeURIComponent(jobId)}`),
+          {
+            signal,
+          },
+        )
+        .then((r) => r.data),
+    enabled,
     staleTime: 10_000,
   });
 }

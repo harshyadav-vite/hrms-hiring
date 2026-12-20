@@ -11,9 +11,9 @@ import {
   type MasterKindConfig,
   type MasterRow,
 } from "@/api/hooks/masters";
-import { TextField, focusFirstInvalid } from "@/shared/components/fields";
+import { SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
-import { labelMaxLength, masterSchema, type MasterFormValues } from "../schemas";
+import { EMPTY_FORM_VALUES, labelMaxLength, masterSchema, type MasterFormValues } from "../schemas";
 
 export interface MasterFormDialogProps {
   company: string;
@@ -34,13 +34,19 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
   const schema = useMemo(() => masterSchema(config), [config]);
   const form = useForm<MasterFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { text: "", code: "" },
+    defaultValues: EMPTY_FORM_VALUES,
   });
   const { reset } = form;
 
   useEffect(() => {
     if (open) {
-      reset({ text: row ? masterText(row, config) : "", code: row?.code ?? "" });
+      const values: MasterFormValues = {
+        ...EMPTY_FORM_VALUES,
+        text: row ? masterText(row, config) : "",
+        code: row?.code ?? "",
+      };
+      for (const f of config.fields) values[f.key] = row?.[f.key] == null ? "" : String(row[f.key]);
+      reset(values);
       setFormError(null);
     }
   }, [open, row, config, reset]);
@@ -50,6 +56,12 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
       setFormError(null);
       const input: MasterInput = { [config.labelKey]: values.text.trim() };
       if (config.hasCode && !codeLocked) input.code = values.code.trim().toUpperCase();
+      const extras: Record<string, string | number> = {};
+      for (const f of config.fields) {
+        const text = values[f.key].trim();
+        extras[f.key] = f.type === "int" ? (text === "" ? 0 : Number(text)) : text;
+      }
+      Object.assign(input, extras);
       try {
         await save.mutateAsync({
           ...(row ? { id: row.id, expectedUpdatedAt: row.updatedAt } : {}),
@@ -66,7 +78,12 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
           );
         } else if (entries.length > 0) {
           entries.forEach(([field, messages], index) => {
-            const name = field === config.labelKey ? "text" : field === "code" ? "code" : null;
+            const name: keyof MasterFormValues | null =
+              field === config.labelKey
+                ? "text"
+                : field === "code"
+                  ? "code"
+                  : (config.fields.find((f) => f.key === field)?.key ?? null);
             if (name) {
               form.setError(
                 name,
@@ -128,6 +145,30 @@ export function MasterFormDialog({ company, config, row, open, onClose }: Master
                 }
               />
             ) : null}
+            {config.fields.map((f) =>
+              f.type === "choice" ? (
+                <SelectField<MasterFormValues>
+                  key={f.key}
+                  name={f.key}
+                  label={f.label}
+                  required={f.required}
+                  options={f.options ?? []}
+                  placeholder="Choose…"
+                />
+              ) : (
+                <TextField<MasterFormValues>
+                  key={f.key}
+                  name={f.key}
+                  label={f.label}
+                  required={f.required}
+                  autoComplete="off"
+                  {...(f.type === "int"
+                    ? { inputMode: "numeric" as const, maxLength: 4 }
+                    : { maxLength: f.max })}
+                  {...(f.hint ? { hint: f.hint } : {})}
+                />
+              ),
+            )}
           </DialogContent>
           <DialogActions>
             <Button variant="text" onClick={onClose}>

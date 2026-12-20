@@ -22,6 +22,7 @@ import { LoadingScreen } from "@/shared/components/feedback";
 import { SentHistoryIcon } from "@/shared/components/sent-history";
 import { DocumentViewer, companyDocumentSource } from "@/shared/components/viewer";
 import { formatDate, formatDateTime } from "@/shared/utils/format";
+import { useReasonLabels } from "@/shared/hooks/useReasonLabels";
 import { REASON_MAX } from "./schemas";
 import { SendBackDialog } from "./SendBackDialog";
 
@@ -113,6 +114,7 @@ function RequestView({ company, application, request }: Props & { request: Docum
   const canCancel = usePermission("documents.cancel");
   const canHistory = usePermission("messages.history.view");
   const confirm = useConfirm();
+  const reasonLabels = useReasonLabels(company, "document_reupload");
   const verify = useVerifyItem(company);
   const sendBackItem = useSendBackItem(company);
   const cancel = useCancelRequest(company);
@@ -145,10 +147,15 @@ function RequestView({ company, application, request }: Props & { request: Docum
       title: `Ask for a new ${item.label}`,
       body: "The candidate sees this reason beside the item. Nothing is emailed until you press Send back.",
       confirmLabel: "Needs re-upload",
-      reason: { label: "What should the candidate fix?", required: true, minLength: 1 },
+      reason: {
+        label: "What should the candidate fix?",
+        required: true,
+        minLength: 1,
+        options: reasonLabels,
+      },
     });
     if (!answer) return;
-    const reason = (answer.reason ?? "").trim().slice(0, REASON_MAX);
+    const reason = (answer.reason ?? "").trim();
     try {
       await sendBackItem.mutateAsync({ submissionId: item.submissionId, reason });
     } catch (e) {

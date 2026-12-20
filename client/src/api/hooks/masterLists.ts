@@ -127,9 +127,11 @@ export function useSkillSuggestions(
   company: string,
   search: string,
   limit = 20,
+  options: { enabled?: boolean } = {},
 ): UseQueryResult<string[]> {
   const term = search.trim();
   return useQuery<string[]>({
+    enabled: options.enabled ?? true,
     queryKey: ["masters", company, "skills-suggest", term, limit],
     queryFn: async ({ signal }) => {
       const res = await api.get<ListResponse<SkillRow>>(cpath(company, "/masters/skills"), {
@@ -141,6 +143,13 @@ export function useSkillSuggestions(
     staleTime: 60_000,
   });
 }
+
+/**
+ * Deliberately outside the ["masters", company] prefix: the server reads job rows for every call, so
+ * an unrelated masters write (a department, a location) must not refetch it. Writes that change
+ * skills invalidate it explicitly (`useAddSkills`, `useSaveMasterList`, `useSaveMaster`).
+ */
+export const unlistedSkillsKey = (company: string) => ["skills-unlisted", company] as const;
 
 export interface UnlistedSkill {
   name: string;
@@ -163,13 +172,17 @@ export interface UnlistedSkills {
  */
 export function useUnlistedSkills(
   company: string,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; staleTime?: number; refetchOnWindowFocus?: boolean } = {},
 ): UseQueryResult<UnlistedSkills> {
   return useQuery<UnlistedSkills>({
-    queryKey: ["masters", company, "skills-unlisted"],
+    queryKey: unlistedSkillsKey(company),
     queryFn: async ({ signal }) =>
       (await api.get<UnlistedSkills>(cpath(company, "/masters/skills/unlisted"), { signal })).data,
     enabled: options.enabled ?? true,
+    ...(options.staleTime !== undefined ? { staleTime: options.staleTime } : {}),
+    ...(options.refetchOnWindowFocus !== undefined
+      ? { refetchOnWindowFocus: options.refetchOnWindowFocus }
+      : {}),
   });
 }
 
@@ -195,7 +208,11 @@ export function useAddSkills(company: string) {
           { idempotencyKey: ctx.idempotencyKey },
         )
       ).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["masters", company] }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["masters", company] }),
+        qc.invalidateQueries({ queryKey: unlistedSkillsKey(company) }),
+      ]),
   });
 }
 
@@ -285,6 +302,8 @@ export interface VenueOption {
   address: string;
 }
 
+const VENUE_TEXT_MAX = 300;
+
 /** Active locations that have an address, offered as interview venues. */
 export function useVenueOptions(company: string): UseQueryResult<VenueOption[]> {
   return useQuery<VenueOption[]>({
@@ -298,7 +317,13 @@ export function useVenueOptions(company: string): UseQueryResult<VenueOption[]> 
 
 /** The text a venue pick puts into the interview's venue field ("Name: address", at most 300). */
 export function venueText(option: VenueOption): string {
-  return `${option.name}: ${option.address}`.slice(0, 300);
+  const prefix = `${option.name}: `;
+  if (prefix.length + option.address.length <= VENUE_TEXT_MAX) return prefix + option.address;
+  // Too long: cut the address, never the name.
+  const room = VENUE_TEXT_MAX - prefix.length;
+  return room > 0
+    ? (prefix + option.address.slice(0, room)).trimEnd()
+    : option.name.slice(0, VENUE_TEXT_MAX);
 }
 
 // --- answer-list items --------------------------------------------------------------------------
@@ -392,6 +417,9 @@ export function useSaveMasterList<Row = MasterBase>(company: string, kind: strin
       }
       return (await api.post<Row>(cpath(company, `/masters/${kind}`), values, opts)).data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["masters", company] }),
+    onSuccess: () => {
+      if (kind === "skills") void qc.invalidateQueries({ queryKey: unlistedSkillsKey(company) });
+      return qc.invalidateQueries({ queryKey: ["masters", company] });
+    },
   });
 }

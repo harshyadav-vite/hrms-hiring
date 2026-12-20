@@ -9,8 +9,13 @@ export const statusSections: StatusSection[] = [
   {
     id: "interviews",
     order: 10,
-    Component: ({ token, data, refresh }) => (
-      <StatusInterviewsSectionView token={token} data={data} refresh={refresh} />
+    Component: ({ token, data, refresh, reasonOptions }) => (
+      <StatusInterviewsSectionView
+        token={token}
+        data={data}
+        refresh={refresh}
+        reasonOptions={reasonOptions?.interviewCantAttend}
+      />
     ),
   },
 ];

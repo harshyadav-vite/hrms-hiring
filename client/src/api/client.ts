@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "@/shared/auth/authStore";
 import { bumpRefreshEpoch, readRefreshEpoch, withRefreshLock } from "./refreshLock";
+import { API_BASE } from "./apiBase";
 import { ApiRequestError, decodeBlobErrorBody, normalizeError } from "./errors";
 
 // The ONLY axios instance in the app (ESLint forbids importing axios elsewhere). CONTRACTS 9.2.
@@ -19,7 +20,7 @@ declare module "axios" {
 }
 
 export const api: AxiosInstance = axios.create({
-  baseURL: "/api/v1",
+  baseURL: API_BASE,
   withCredentials: true,
   timeout: 60_000,
 });

@@ -5,6 +5,8 @@ import {
   formatExperience,
   formatINR,
 } from "@/shared/utils/format";
+import { SafeHtml } from "@/modules/messaging/components/SafeHtml";
+import { isBlankHtml } from "@/shared/components/rich-text/sanitize";
 import type { PreviewDraft } from "./BuilderContext";
 
 /** Tab 1 as a candidate will see it, from the post or from the unsaved edits when there are some. */
@@ -45,12 +47,12 @@ function salaryLine(v: PreviewDraft): string | null {
 }
 
 function Block({ title, text }: { title: string; text: string }) {
-  if (!text.trim()) return null;
+  if (isBlankHtml(text)) return null;
   return (
     <section className="mt-3">
       <h4 className="m-0 text-sm font-semibold text-ink-1">{title}</h4>
-      {/* Plain text only: line breaks are kept, nothing is interpreted as markup. */}
-      <p className="m-0 mt-1 whitespace-pre-wrap text-sm text-ink-2">{text}</p>
+      {/* The editor's HTML, cleaned with the job policy before it is shown (SEC-V16-01). */}
+      <SafeHtml html={text} policy="job" className="rich-text mt-1 text-sm text-ink-2" />
     </section>
   );
 }

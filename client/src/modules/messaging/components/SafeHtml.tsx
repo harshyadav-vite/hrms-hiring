@@ -1,51 +1,47 @@
-import DOMPurify from "dompurify";
 import { useMemo } from "react";
+import {
+  EMAIL_POLICY,
+  JOB_TEXT_POLICY,
+  sanitizeHtml,
+  sanitizeMessageHtml,
+  type HtmlPolicy,
+} from "@/shared/components/rich-text/sanitize";
 
-// The same allow-list the server applies on save (apps/messaging/sanitizer.py). Message HTML is
-// always passed through here before it is shown: a preview, a sent message in the log, anything.
-const purify = DOMPurify(window);
-purify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.tagName === "A") {
-    node.setAttribute("rel", "noopener noreferrer");
-    node.setAttribute("target", "_blank");
-  }
-});
+// The allow-lists live in shared/components/rich-text/sanitize.ts, each mirroring a server policy
+// (core/html_sanitizer.py). Message HTML is always passed through here before it is shown: a
+// preview, a sent message in the log, anything. Job texts (careers page, builder preview) use the
+// job policy. This file holds the only dangerouslySetInnerHTML for sanitised HTML.
+export { sanitizeMessageHtml };
 
-const CONFIG = {
-  ALLOWED_TAGS: [
-    "p",
-    "br",
-    "strong",
-    "em",
-    "ul",
-    "ol",
-    "li",
-    "a",
-    "table",
-    "thead",
-    "tbody",
-    "tr",
-    "th",
-    "td",
-  ],
-  ALLOWED_ATTR: ["href", "colspan", "rowspan"],
-  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
-};
+export type SafeHtmlPolicy = "email" | "job";
 
-export function sanitizeMessageHtml(html: string): string {
-  return purify.sanitize(html, CONFIG);
+const POLICIES: Record<SafeHtmlPolicy, HtmlPolicy> = { email: EMAIL_POLICY, job: JOB_TEXT_POLICY };
+
+interface SafeHtmlProps {
+  html: string;
+  /** Names the region for screen readers. Required for the email policy; a job text is read as part
+   * of its page, so it is optional there (no label, no landmark). */
+  label?: string;
+  /** "email" (default: message and template HTML) or "job" (description, responsibilities, requirements). */
+  policy?: SafeHtmlPolicy;
+  className?: string;
 }
 
-/** Message or preview HTML, sanitised, inside a labelled region. */
-export function SafeHtml({ html, label }: { html: string; label: string }) {
-  const clean = useMemo(() => sanitizeMessageHtml(html), [html]);
+/** Message or job-text HTML, sanitised with the chosen policy, inside an optionally labelled region. */
+export function SafeHtml({ html, label, policy = "email", className }: SafeHtmlProps) {
+  const clean = useMemo(() => sanitizeHtml(html, POLICIES[policy]), [html, policy]);
+  const classes =
+    className ??
+    (policy === "job"
+      ? "rich-text"
+      : "email-preview rounded border border-line bg-white p-3 text-sm");
   return (
     <div
-      role="region"
-      aria-label={label}
-      className="email-preview rounded border border-line bg-white p-3 text-sm"
-      // The only use of dangerouslySetInnerHTML in this module: `clean` is DOMPurify output limited
-      // to the allow-list above (no scripts, styles, event handlers or javascript: links).
+      {...(label ? { role: "region", "aria-label": label } : {})}
+      className={classes}
+      // The only use of dangerouslySetInnerHTML for sanitised HTML in the client: `clean` is
+      // DOMPurify output limited to the policy's allow-list (no scripts, styles, event handlers or
+      // javascript: links), and every link opens in a new tab with rel=noopener noreferrer.
       dangerouslySetInnerHTML={{ __html: clean }}
     />
   );

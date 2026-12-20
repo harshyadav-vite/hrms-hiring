@@ -21,10 +21,14 @@ from apps.candidates.models import Candidate
 from apps.candidates.services import apply as apply_service
 from apps.companies.management.commands.seed_companies import seed_companies
 from apps.documents.models import DocumentRequest
+from apps.forms.engine import validate_schema
+from apps.forms.models import FormVersion
+from apps.forms.option_sources import QUALIFICATIONS_SOURCE_ID, option_id_for
 from apps.interviews.models import Interview, InterviewDecision, NegotiatedSalary
 from apps.jobs.models import JobPost
 from apps.masters.models import (
     REASON_CATEGORIES,
+    AnswerList,
     Department,
     Location,
     Qualification,
@@ -88,7 +92,7 @@ def counts() -> dict:
         for model in (
             User, CompanyMembership, Department, Requisition, JobPost, Candidate, Application,
             Interview, InterviewDecision, NegotiatedSalary, AssessmentResult, DocumentRequest,
-            OfferLetter, HiringRecord, Skill, Qualification, ReasonOption, Signatory,
+            OfferLetter, HiringRecord, Skill, Qualification, ReasonOption, Signatory, AnswerList,
         )
     }  # fmt: skip
 
@@ -170,6 +174,40 @@ def test_small_seed_covers_every_stage_and_follows_the_number_rules(world):
         assert Signatory.objects.filter(company__slug=slug).count() == 2
         assert Location.objects.filter(company__slug=slug).exclude(address="").exists()
     assert Skill.objects.filter(company__slug="vdtc", name="MS Excel").exists()  # on the demo jobs
+
+    # form answer lists (U55): two pick-lists with items, and the demo form's qualification
+    # question filled from the Qualifications list (ids derived from the rows, source recorded)
+    for slug in ("vdtc", "vite"):
+        notice = AnswerList.objects.get(company__slug=slug, name="Notice period")
+        assert [i.label for i in notice.items.all()] == [
+            "Immediate", "15 days", "30 days", "60 days", "90 days"
+        ]  # fmt: skip
+        assert (
+            AnswerList.objects.get(company__slug=slug, name="Total experience").items.count() == 5
+        )
+        version = FormVersion.objects.filter(form__job_post__company__slug=slug).first()
+        question = next(
+            q
+            for sec in version.schema["sections"]
+            for q in sec["items"]
+            if q["id"] == "qqualification"
+        )
+        assert question["optionSource"] == {
+            "type": "qualifications",
+            "id": str(QUALIFICATIONS_SOURCE_ID),
+            "name": "Qualifications",
+        }
+        rows = {q.name: q.pk for q in Qualification.objects.filter(company__slug=slug)}
+        assert {o["label"]: o["id"] for o in question["options"]} == {
+            o["label"]: option_id_for(rows[o["label"]]) for o in question["options"]
+        }
+        assert validate_schema(version.schema, kind="application") == []
+        answered = set(
+            Application.objects.filter(job_post__company__slug=slug).values_list(
+                "form_version_id", flat=True
+            )
+        )
+        assert answered  # applications were submitted against these ids (answers validated)
 
     # people: demo.* on the company domain, DEMO-nnn ids, working logins, one user in both companies
     users = User.objects.filter(email__startswith="demo.")
@@ -295,7 +333,13 @@ def test_runs_twice_then_remove_touches_only_demo_data_then_seed_again(world, ma
         )
         assert resp.status_code >= 400 and "accessToken" not in resp.json()
     assert all(j.state == "archived" for j in JobPost.objects.all())
-    for model in (Skill, Qualification, ReasonOption, Signatory):  # switched off, not deleted
+    for model in (
+        Skill,
+        Qualification,
+        ReasonOption,
+        Signatory,
+        AnswerList,
+    ):  # switched off, not deleted
         assert not model.objects.filter(status="active").exists()
     assert not any(candidate_selectors.job_accepting(j) for j in JobPost.objects.all())
     assert not Application.objects.filter(is_open=True).exists()

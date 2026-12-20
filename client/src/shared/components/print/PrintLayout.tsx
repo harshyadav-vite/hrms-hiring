@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { apiUrl } from "@/api/apiBase";
 import { formatDateTime, type DateInput } from "@/shared/utils/format";
 import "./print.css";
 
@@ -29,7 +30,9 @@ export function PrintLayout({
   return (
     <div className="print-root">
       <header className="print-header">
-        {logoUrl ? <img src={logoUrl} alt={`${companyName} logo`} className="print-logo" /> : null}
+        {logoUrl ? (
+          <img src={apiUrl(logoUrl)} alt={`${companyName} logo`} className="print-logo" />
+        ) : null}
         <span className="print-company">{companyName}</span>
       </header>
       <div className="print-body">{children}</div>

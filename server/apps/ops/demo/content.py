@@ -105,9 +105,41 @@ def candidate_identity(number: int) -> tuple[str, str, str]:
 DECLARATION = "I declare that the information I have given is true."
 
 
-def application_schema(declaration: str = DECLARATION) -> dict:
-    from apps.forms.engine import default_application_schema
+# The highest-qualification choices of the demo form: (id used before U55, label).
+QUALIFICATION_CHOICES = (
+    ("ochartered", "Chartered Accountant"),
+    ("ocainter", "CA Intermediate"),
+    ("obcomdegree", "B.Com"),
+    ("omcomdegree", "M.Com"),
+    ("omasterbiz", "MBA"),
+    ("oanyother", "Other"),
+)
 
+
+def qualification_option_ids(schema: dict) -> dict[str, str]:
+    """``{label: option id}`` of the qualification question of a published demo form (any age)."""
+    for section in schema.get("sections", []):
+        for q in section.get("items", []):
+            if q.get("id") == "qqualification":
+                return {o["label"]: o["id"] for o in q.get("options", [])}
+    return {}
+
+
+def application_schema(
+    declaration: str = DECLARATION, qualifications: dict[str, object] | None = None
+) -> dict:
+    """The demo application form. With ``qualifications`` (label -> id of the company's
+    Qualifications rows) the qualification question is filled from that list: option ids come from
+    the rows and the question carries ``optionSource`` (U55), exactly as the builder makes it."""
+    from apps.forms.engine import default_application_schema
+    from apps.forms.option_sources import QUALIFICATIONS_SOURCE_ID, option_id_for
+
+    labels = [label for _, label in QUALIFICATION_CHOICES]
+    linked = bool(qualifications) and all(label in (qualifications or {}) for label in labels)
+    ids = {
+        static: (option_id_for(qualifications[label]) if linked else static)  # type: ignore[index]
+        for static, label in QUALIFICATION_CHOICES
+    }
     schema = default_application_schema(declaration)
     schema["sections"].append(
         {
@@ -130,13 +162,19 @@ def application_schema(declaration: str = DECLARATION) -> dict:
                     "required": True,
                     "pii": "none",
                     "options": [
-                        {"id": "ochartered", "label": "Chartered Accountant"},
-                        {"id": "ocainter", "label": "CA Intermediate"},
-                        {"id": "obcomdegree", "label": "B.Com"},
-                        {"id": "omcomdegree", "label": "M.Com"},
-                        {"id": "omasterbiz", "label": "MBA"},
-                        {"id": "oanyother", "label": "Other"},
+                        {"id": ids[s], "label": label} for s, label in QUALIFICATION_CHOICES
                     ],
+                    **(
+                        {
+                            "optionSource": {
+                                "type": "qualifications",
+                                "id": str(QUALIFICATIONS_SOURCE_ID),
+                                "name": "Qualifications",
+                            }
+                        }
+                        if linked
+                        else {}
+                    ),
                 },
                 {
                     "id": "qarticle",
@@ -149,7 +187,7 @@ def application_schema(declaration: str = DECLARATION) -> dict:
                             {
                                 "questionId": "qqualification",
                                 "op": "in",
-                                "value": ["ochartered", "ocainter"],
+                                "value": [ids["ochartered"], ids["ocainter"]],
                             }
                         ]
                     },
@@ -231,11 +269,14 @@ def answers_for(
     phone: str,
     resume_upload_id: str,
     knockout: bool = False,
+    qualification_ids: dict[str, str] | None = None,
 ) -> dict:
-    """The answers one candidate gives on the form above (valid by construction)."""
-    qual = ("ochartered", "ocainter", "obcomdegree", "omcomdegree", "omasterbiz", "oanyother")[
-        number % 6
-    ]
+    """The answers one candidate gives on the form above (valid by construction).
+
+    ``qualification_ids`` is ``qualification_option_ids`` of the published form, so the answer
+    matches whatever ids that version holds."""
+    static, label = QUALIFICATION_CHOICES[number % 6]
+    qual = (qualification_ids or {}).get(label, static)
     answers: dict = {
         "qfullname": name,
         "qemail": email,
@@ -248,7 +289,7 @@ def answers_for(
         "qexpectedctc": {"amount": 300000 + 50000 * (number % 8)},
         "qwhyjoin": "I like the mix of client work and learning that this role offers.",
     }
-    if qual in ("ochartered", "ocainter"):
+    if static in ("ochartered", "ocainter"):
         answers["qarticle"] = "A mid-size firm in Delhi"
     return answers
 
