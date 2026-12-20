@@ -9,6 +9,7 @@ import { useBuilderActions } from "./actions";
 import { useBuilderUi } from "./context";
 import { IconBtn, TextInput, SelectInput } from "./inputs";
 import { questionStep } from "./nav";
+import { DegreeSuggestionsEditor } from "./DegreeSuggestionsEditor";
 import { OptionsEditor } from "./OptionsEditor";
 import { questionRoom } from "./limits";
 import { convertQuestion, LIMITS, OPTION_TYPES, TYPE_LABEL, typesFor } from "./rules";
@@ -125,6 +126,7 @@ export function QuestionEditor({ question, sectionId, onDone }: Props) {
       ) : null}
 
       {OPTION_TYPES.has(question.type) ? <OptionsEditor question={question} disabled={disabledAll} /> : null}
+      {question.type === "education" ? <DegreeSuggestionsEditor question={question} disabled={disabledAll} /> : null}
 
       <ValidationEditor
         question={question}

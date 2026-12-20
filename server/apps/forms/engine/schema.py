@@ -6,6 +6,7 @@ Order of work: (1) header and structure; if anything is malformed only those err
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .constants import (
@@ -20,13 +21,16 @@ from .constants import (
     FORMATS,
     LAYOUTS,
     MAX_CONDITIONS,
+    MAX_DEGREE_SUGGESTIONS,
     MAX_HELP,
     MAX_IN_VALUES,
     MAX_LABEL,
+    MAX_OPTION_SOURCE_NAME,
     MAX_OPTIONS,
     MAX_QUESTIONS,
     MAX_SECTIONS,
     NO_KNOCKOUT_TYPES,
+    OPTION_SOURCE_TYPES,
     PII_CLASSES,
     QUESTION_TYPES,
     SYSTEM_FIELDS,
@@ -37,6 +41,8 @@ from .pattern import pattern_problem
 from .values import is_int, is_iso_date, is_number, strip_text, text_len
 
 _ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_OPTION_SOURCE_KEYS = frozenset({"type", "id", "name"})
 
 
 def _good_id(value: Any, prefix: str) -> bool:
@@ -78,6 +84,31 @@ def _structure_conditions(value: Any, path: str, errs: _Errors) -> None:
             errs.add(f"{path}.all[{i}]", "structure")
 
 
+def _structure_lists(q: dict, path: str, errs: _Errors) -> None:
+    """``optionSource`` (a choice question filled from a master list) and ``degreeSuggestions``
+    (an education question's suggested degrees): strict shape, unknown keys refused (U55)."""
+    source = q.get("optionSource")
+    if source is not None:
+        if (
+            not isinstance(source, dict)
+            or set(source) != _OPTION_SOURCE_KEYS
+            or source.get("type") not in OPTION_SOURCE_TYPES
+            or not isinstance(source.get("id"), str)
+            or not _UUID.match(source["id"])
+            or _blank(source.get("name"))
+            or text_len(source["name"]) > MAX_OPTION_SOURCE_NAME
+            or q.get("type") not in CHOICE_TYPES
+        ):
+            errs.add(f"{path}.optionSource", "option_source")
+    suggestions = q.get("degreeSuggestions")
+    if suggestions is not None and (
+        q.get("type") != "education"
+        or not isinstance(suggestions, list)
+        or any(_blank(s) for s in suggestions)
+    ):
+        errs.add(f"{path}.degreeSuggestions", "structure")
+
+
 def _structure_question(q: Any, path: str, errs: _Errors) -> None:
     if not isinstance(q, dict):
         errs.add(path, "structure")
@@ -113,6 +144,7 @@ def _structure_question(q: Any, path: str, errs: _Errors) -> None:
                     or _blank(o.get("label"))
                 ):
                     errs.add(f"{path}.options[{i}]", "structure")
+    _structure_lists(q, path, errs)
     if q.get("validation") is not None and not isinstance(q["validation"], dict):
         errs.add(f"{path}.validation", "structure")
     _structure_conditions(q.get("conditions"), f"{path}.conditions", errs)
@@ -345,6 +377,11 @@ def _check_rules(schema: dict[str, Any], errs: _Errors) -> None:
                 errs.add(f"{qp}.options", "text_too_long")
             if qtype in CHOICE_TYPES and len(options) == 0:
                 errs.add(f"{qp}.options", "options_required")
+            suggestions = q.get("degreeSuggestions") or []
+            if len(suggestions) > MAX_DEGREE_SUGGESTIONS:
+                errs.add(f"{qp}.degreeSuggestions", "schema_too_large")
+            elif any(text_len(s) > MAX_LABEL for s in suggestions):
+                errs.add(f"{qp}.degreeSuggestions", "text_too_long")
             option_ids: set[str] = set()
             for oi, o in enumerate(options):
                 if not _good_id(o["id"], "o"):

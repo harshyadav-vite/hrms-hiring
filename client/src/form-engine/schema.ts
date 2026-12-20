@@ -8,6 +8,12 @@ export interface Condition { questionId: string; op: ConditionOp; value?: string
 export interface ConditionGroup { all: Condition[] }                 // AND only (F10, AS-12)
 export interface KnockoutRule { op: ConditionOp; value?: Condition["value"]; label: string } // flag only (F11)
 export interface Option { id: string; label: string }
+/**
+ * Bookmark of the master list a choice question was filled from (U55). The options themselves are copied
+ * into the question, so the public form never reads masters; `id` is the answer list's id, or the
+ * company's own id for "qualifications". The server drops it from the public form payload.
+ */
+export interface OptionSource { type: "qualifications" | "answerList"; id: string; name: string }
 export interface Validation {
   minLength?: number; maxLength?: number; pattern?: string; patternMessage?: string; format?: "email" | "url" | "number";
   minSelected?: number; maxSelected?: number; min?: number; max?: number; decimals?: number;
@@ -17,6 +23,7 @@ export interface Validation {
 export interface Question {
   id: string; type: QuestionType; label: string; help?: string; required: boolean;
   system?: SystemField; locked?: boolean; options?: Option[]; allowOther?: boolean;
+  optionSource?: OptionSource; degreeSuggestions?: string[];
   validation?: Validation; conditions?: ConditionGroup | null; knockout?: KnockoutRule | null; pii: PiiClass;
 }
 export interface Section { id: string; title: string; description?: string; conditions?: ConditionGroup | null; items: Question[] }

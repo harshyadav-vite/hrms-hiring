@@ -23,6 +23,7 @@ import { Icon } from "@/shared/components/feedback/Icon";
 import { LoadingScreen } from "@/shared/components/feedback";
 import { useConfirm } from "@/shared/components/confirm";
 import { usePermission } from "@/shared/auth";
+import { AnswerListsProvider } from "./AnswerListsProvider";
 import { FormPreview } from "./FormPreview";
 import { liveKey, useLiveSchemas } from "./liveSchema";
 import { SaveIndicator } from "./SaveIndicator";
@@ -321,21 +322,23 @@ function FormEditor({
         onRetry={() => void autosave.flush()}
         onReload={() => void reload()}
       />
-      <FormBuilder
-        key={epoch}
-        kind="application"
-        value={value}
-        readOnly={readOnly}
-        onChange={(next) => {
-          live.set(key, next);
-          if (!readOnly) autosave.schedule(next);
-        }}
-        {...(templates ? { templates } : {})}
-        {...(importQuestions ? { importQuestions } : {})}
-        renderPreview={(schema) => (
-          <FormPreview schema={schema} kind="application" label="Candidate view" />
-        )}
-      />
+      <AnswerListsProvider company={company}>
+        <FormBuilder
+          key={epoch}
+          kind="application"
+          value={value}
+          readOnly={readOnly}
+          onChange={(next) => {
+            live.set(key, next);
+            if (!readOnly) autosave.schedule(next);
+          }}
+          {...(templates ? { templates } : {})}
+          {...(importQuestions ? { importQuestions } : {})}
+          renderPreview={(schema) => (
+            <FormPreview schema={schema} kind="application" label="Candidate view" />
+          )}
+        />
+      </AnswerListsProvider>
     </div>
   );
 }
