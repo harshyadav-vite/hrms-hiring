@@ -546,6 +546,7 @@ describe("real sections", () => {
 
 describe("skills field (master suggestions)", () => {
   const MASTER = ["Audit", "Auditing standards", "GST", "MS Excel"];
+  const WITH_MASTERS = [...PERMS, "masters.view"];
 
   function mockSkills(status = 200) {
     const searches: string[] = [];
@@ -585,7 +586,7 @@ describe("skills field (master suggestions)", () => {
         return HttpResponse.json(makeJob({ updatedAt: "2026-11-30T10:00:00Z" }));
       }),
     );
-    const view = renderBuilder(jobBuilderSections);
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
     const user = userEvent.setup();
     const { box, root } = await skillsBox();
     await user.type(box, "audit");
@@ -605,7 +606,7 @@ describe("skills field (master suggestions)", () => {
     mockJob(makeJob({ skills: ["audit", "Zebra handling"] }));
     mockLookups();
     mockSkills();
-    const view = renderBuilder(jobBuilderSections);
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
     const user = userEvent.setup();
     const { box, root } = await skillsBox();
     // "audit" matches the master case-insensitively; "Zebra handling" does not
@@ -628,7 +629,7 @@ describe("skills field (master suggestions)", () => {
     mockJob(makeJob({ skills: ["Zebra handling"] }));
     mockLookups();
     mockSkills(403);
-    const view = renderBuilder(jobBuilderSections);
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
     const { root } = await skillsBox();
     await within(root).findByText("Zebra handling");
     await new Promise((r) => setTimeout(r, 200));
@@ -636,11 +637,69 @@ describe("skills field (master suggestions)", () => {
     await settle(view);
   });
 
+  it("sends one request for a burst of keystrokes (debounced)", async () => {
+    mockJob(makeJob());
+    mockLookups();
+    const searches = mockSkills();
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
+    const user = userEvent.setup();
+    const { box } = await skillsBox();
+    await user.type(box, "audit");
+    await waitFor(() => expect(searches).toContain("audit"));
+    await new Promise((r) => setTimeout(r, 600)); // any request for a partial word would be in by now
+    expect(searches.filter(Boolean)).toEqual(["audit"]);
+    await settle(view);
+  });
+
+  it("compares chips with the list ignoring case and extra spaces", async () => {
+    mockJob(makeJob({ skills: ["  ms   EXCEL ", "Zebra  handling"] }));
+    mockLookups();
+    mockSkills();
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
+    const { root } = await skillsBox();
+    await waitFor(() => expect(within(root).getAllByText("new")).toHaveLength(1));
+    await settle(view);
+  });
+
+  it("asks the skills list for nothing without masters.view, and free typing still works", async () => {
+    mockJob(makeJob());
+    mockLookups();
+    const searches = mockSkills();
+    let skillCalls = 0;
+    server.use(
+      http.get(`${BASE}/masters/skills`, () => {
+        skillCalls += 1;
+        return problem(403, "FORBIDDEN", "No access");
+      }),
+    );
+    const view = renderBuilder(jobBuilderSections, PERMS);
+    const user = userEvent.setup();
+    const { box, root } = await skillsBox();
+    await user.type(box, "Brand new skill{Enter}");
+    await waitFor(() => expect(within(root).getByText("Brand new skill")).toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 500));
+    expect(skillCalls).toBe(0);
+    expect(searches).toHaveLength(0);
+    expect(within(root).queryByText("new")).not.toBeInTheDocument();
+    await settle(view);
+  });
+
+  it("does not ask for skills on a post that cannot be edited", async () => {
+    mockJob(makeJob({ state: "closed", editable: false, readOnlyReason: "This post is closed." }));
+    mockLookups();
+    const searches = mockSkills();
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
+    await skillsBox();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(searches).toHaveLength(0);
+    await settle(view);
+  });
+
   it("has no serious or critical accessibility issues around the skills field", async () => {
     mockJob(makeJob({ skills: ["Audit", "Zebra handling"] }));
     mockLookups();
     mockSkills();
-    const view = renderBuilder(jobBuilderSections);
+    const view = renderBuilder(jobBuilderSections, WITH_MASTERS);
     const { root } = await skillsBox();
     await waitFor(() => expect(within(root).getAllByText("new")).toHaveLength(1));
     expect(await axeViolations(root.parentElement as HTMLElement)).toEqual([]);

@@ -266,10 +266,12 @@ const OPTIONS_MAX_PAGES = 40; // 10,000 rows: a master list never gets near this
 export function useMasterOptions(
   company: string,
   kind: MasterKind,
+  options: { enabled?: boolean } = {},
 ): UseQueryResult<MasterOption[]> {
   const config = masterKindConfig(kind);
   const endpoint = masterEndpoint(kind);
   return useQuery<MasterOption[]>({
+    enabled: options.enabled ?? true,
     queryKey: ["masters", company, "options", endpoint],
     queryFn: async ({ signal }) => {
       const options: MasterOption[] = [];

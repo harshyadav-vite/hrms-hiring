@@ -170,6 +170,13 @@ def clean_signatory(ctx, signatory_id) -> Signatory | None:
     return row
 
 
+def _recheck_signatory(ctx, inputs: LetterInputs) -> None:
+    """A signatory switched off between preview and release is refused with the preview's own
+    400 on ``signatoryId``, so the user picks again and previews again."""
+    if inputs.signatory_id:
+        clean_signatory(ctx, inputs.signatory_id)
+
+
 def clean_inputs(ctx, raw: dict[str, Any]) -> tuple[LetterInputs, SenderAddress | None]:
     """Validate what the dialog sent. Dates must make sense in IST today."""
     today = ist_today()
@@ -589,6 +596,7 @@ def release_letter(*, ctx, application_id, preview_id, request=None):
         application = lock_application(found.pk)
         _release_gate(application)
         template, inputs, offer_date = _verify_preview(application, preview)
+        _recheck_signatory(ctx, inputs)
         _consume_preview(preview)
         if template.is_draft_seed:
             raise Conflict(
@@ -683,6 +691,7 @@ def revise_letter(
         locked_old = OfferLetter.objects.select_for_update().get(pk=old.pk)
         _revise_gate(application, locked_old)
         template, inputs, offer_date = _verify_preview(application, preview)
+        _recheck_signatory(ctx, inputs)
         _consume_preview(preview)
         if template.is_draft_seed:
             raise Conflict(
@@ -736,6 +745,9 @@ def revise_letter(
                     "joining_date": letter.joining_date.isoformat(),
                     "accept_by": letter.accept_by.isoformat(),
                     "state": "released",
+                    "signatory_id": inputs.signatory_id,
+                    "signatory_name": inputs.signatory_name,
+                    "signatory_title": inputs.signatory_title,
                 },
                 "reason": reason,
                 "reason_source": masters.reason_source(ctx.company, "offer_revise", reason),
