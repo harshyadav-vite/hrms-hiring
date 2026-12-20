@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Outlet } from "react-router";
+import { apiUrl } from "@/api/apiBase";
 import { LoadingScreen } from "@/shared/components/feedback/Screens";
 import { usePublicChrome } from "@/shared/store/publicChrome";
 import { RouteAnnouncer, SkipLink } from "./RouteAnnouncer";
@@ -17,7 +18,7 @@ export function PublicLayout() {
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3">
           {logoUrl ? (
-            <img src={logoUrl} alt="" className="h-8 w-auto max-w-32 object-contain" />
+            <img src={apiUrl(logoUrl)} alt="" className="h-8 w-auto max-w-32 object-contain" />
           ) : null}
           <span
             className="text-lg font-semibold text-brand-text"
