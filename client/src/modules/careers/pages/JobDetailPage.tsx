@@ -4,17 +4,19 @@ import { normalizeError } from "@/api/errors";
 import { usePublicJob, type PublicJob } from "@/api/hooks/careers";
 import { Icon } from "@/shared/components/feedback/Icon";
 import { LoadingScreen, MessageScreen } from "@/shared/components/feedback/Screens";
+import { SafeHtml } from "@/modules/messaging/components/SafeHtml";
+import { isBlankHtml } from "@/shared/components/rich-text/sanitize";
 import { useCompanyBranding } from "@/shared/public";
 import { formatDate } from "@/shared/utils/format";
 import { experienceText, locationsText, salaryText } from "../jobFormat";
 
 function Section(props: { title: string; text: string }) {
-  if (!props.text.trim()) return null;
+  if (isBlankHtml(props.text)) return null;
   return (
     <section className="mt-6">
       <h2 className="m-0 mb-2 text-2xl">{props.title}</h2>
-      {/* Plain text from the job builder: React escapes it; line breaks are kept. */}
-      <p className="m-0 whitespace-pre-line break-words text-ink-1">{props.text}</p>
+      {/* Sanitised HTML from the job builder, cleaned again here with the job policy (SEC-V16-01). */}
+      <SafeHtml html={props.text} policy="job" className="rich-text break-words text-ink-1" />
     </section>
   );
 }

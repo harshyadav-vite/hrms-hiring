@@ -141,6 +141,54 @@
   top: 8px;
 }
 
+/* Job texts: sanitised HTML from the rich-text editor (description, responsibilities, requirements),
+   on the careers page, in the builder preview and inside the editor itself. */
+@layer components {
+  .rich-text {
+    overflow-wrap: anywhere;
+  }
+  .rich-text > :first-child {
+    margin-top: 0;
+  }
+  .rich-text > :last-child {
+    margin-bottom: 0;
+  }
+  .rich-text p {
+    margin: 0 0 0.75em;
+  }
+  .rich-text h3 {
+    margin: 1em 0 0.4em;
+    font-size: 1.125em;
+    font-weight: 600;
+  }
+  .rich-text h4 {
+    margin: 0.9em 0 0.35em;
+    font-size: 1em;
+    font-weight: 600;
+  }
+  .rich-text ul,
+  .rich-text ol {
+    margin: 0 0 0.75em;
+    padding-left: 1.5rem;
+  }
+  .rich-text ul {
+    list-style: disc;
+  }
+  .rich-text ol {
+    list-style: decimal;
+  }
+  .rich-text li > p {
+    margin: 0;
+  }
+  .rich-text a {
+    color: var(--brand-text);
+    text-decoration: underline;
+  }
+  .rich-text u {
+    text-decoration: underline;
+  }
+}
+
 /* Print route: A4, no chrome. */
 @media print {
   @page {
