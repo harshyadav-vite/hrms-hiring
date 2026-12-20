@@ -21,7 +21,7 @@ import {
   type OfferSection,
 } from "@/api/hooks/offers";
 import { ToneChip, type Tone } from "@/shared/components/chips";
-import { TextField, focusFirstInvalid } from "@/shared/components/fields";
+import { ReasonPicker, TextField, focusFirstInvalid } from "@/shared/components/fields";
 import { DocumentViewer, publicSource } from "@/shared/components/viewer";
 import { formatDateLong } from "@/shared/utils/format";
 import {
@@ -43,9 +43,11 @@ const STATE: Record<OfferSection["state"], { label: string; tone: Tone }> = {
 function DeclineDialog({
   error,
   pending,
+  options,
   onSubmit,
   onClose,
 }: {
+  options?: readonly string[] | undefined;
   error: string | null;
   pending: boolean;
   onSubmit(reason: string): void;
@@ -69,12 +71,20 @@ function DeclineDialog({
               You are about to decline the offer. This cannot be undone from this page.
             </p>
             {error ? <Alert severity="error">{error}</Alert> : null}
-            <TextField<DeclineFormValues>
+            <Controller
+              control={form.control}
               name="reason"
-              label="Reason (optional)"
-              multiline
-              rows={3}
-              maxLength={REASON_MAX}
+              render={({ field, fieldState }) => (
+                <ReasonPicker
+                  label="Reason (optional)"
+                  options={options}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  maxLength={REASON_MAX}
+                  error={fieldState.error?.message ?? null}
+                />
+              )}
             />
           </DialogContent>
           <DialogActions>
@@ -95,6 +105,8 @@ interface Props {
   token: string;
   data: unknown;
   refresh(): void;
+  /** Labels of the company's "offer declined" reason list (empty: plain text box). */
+  reasonOptions?: readonly string[] | undefined;
 }
 
 /**
@@ -104,7 +116,7 @@ interface Props {
  * Overdue flag. A withdrawn letter shows a short note and no letter. Nothing here says who released
  * the letter and there is no pay: the letter carries none (I04).
  */
-export function OfferStatusSection({ token, data, refresh }: Props) {
+export function OfferStatusSection({ token, data, refresh, reasonOptions }: Props) {
   const headingId = useId();
   const [view, setView] = useState<OfferSection>(data as OfferSection);
   useEffect(() => setView(data as OfferSection), [data]);
@@ -276,6 +288,7 @@ export function OfferStatusSection({ token, data, refresh }: Props) {
       {declining ? (
         <DeclineDialog
           error={declineError}
+          options={reasonOptions}
           pending={declinePending}
           onSubmit={(reason) => void onDecline(reason)}
           onClose={() => setDeclining(false)}

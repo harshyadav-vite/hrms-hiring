@@ -11,6 +11,7 @@ import { useStoredBoolean } from "@/shared/hooks/useStoredBoolean";
 import { formatTime } from "@/shared/utils/format";
 import { CopyLinkButton } from "../components/CopyLinkButton";
 import { QrMenu } from "../components/QrMenu";
+import { isLiveState, jobPagePath } from "../jobPaths";
 import {
   BuilderProvider,
   type BuilderContextValue,
@@ -295,7 +296,14 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
       <PageHeader
         title={job.title}
         subtitle={`${job.department.name}${job.requisition?.number ? ` · ${job.requisition.number}` : ""}`}
-        breadcrumbs={[{ label: "Jobs", to: `/c/${company}/jobs` }, { label: job.title }]}
+        breadcrumbs={[
+          { label: "Jobs", to: `/c/${company}/jobs` },
+          // Live posts have a job page to go back to (U52).
+          ...(isLiveState(job.state) && !job.panelOnly
+            ? [{ label: "Job page", to: jobPagePath(company, job.id) }]
+            : []),
+          { label: job.title },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SaveIndicator statuses={statuses} dirty={anyDirty} savedAt={job.updatedAt} />
@@ -392,7 +400,9 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
               tabs={BUILDER_TABS}
               current={tab}
               onGo={(id) => void requestTab(id, true)}
-              onDone={() => navigate(`/c/${company}/jobs`)}
+              onDone={() =>
+                navigate(isLiveState(job.state) ? jobPagePath(company, job.id) : `/c/${company}/jobs`)
+              }
             />
           </div>
         </div>

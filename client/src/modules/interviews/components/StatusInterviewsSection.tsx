@@ -1,12 +1,4 @@
-import {
-  Alert,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  TextField as MuiTextField,
-} from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { useId, useRef, useState } from "react";
 import { normalizeError, useIdempotentMutation } from "@/api/errors";
 import {
@@ -15,6 +7,7 @@ import {
   type StatusInterviewItem,
   type StatusInterviewsSection,
 } from "@/api/hooks/interviews";
+import { ReasonPicker } from "@/shared/components/fields";
 import { formatDateLong, formatTime } from "@/shared/utils/format";
 import { REASON_MAX } from "../schemas";
 
@@ -29,10 +22,12 @@ type Answer = { response: "confirmed" } | { response: "declined"; reason: string
 function DeclineDialog({
   pending,
   error,
+  options,
   onSubmit,
   onClose,
 }: {
   pending: boolean;
+  options?: readonly string[] | undefined;
   error: string | null;
   onSubmit(reason: string): void;
   onClose(): void;
@@ -40,7 +35,7 @@ function DeclineDialog({
   const titleId = useId();
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLElement>(null);
   const empty = reason.trim() === "";
   return (
     <Dialog
@@ -62,18 +57,15 @@ function DeclineDialog({
       >
         <DialogContent className="flex flex-col gap-3">
           {error ? <Alert severity="error">{error}</Alert> : null}
-          <MuiTextField
+          <ReasonPicker
             label="Reason"
             required
-            multiline
-            minRows={3}
-            fullWidth
-            inputRef={field}
+            options={options}
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            error={touched && empty}
-            helperText={touched && empty ? "Please give a short reason" : " "}
-            slotProps={{ htmlInput: { maxLength: REASON_MAX } }}
+            onChange={setReason}
+            maxLength={REASON_MAX}
+            inputRef={field}
+            error={touched && empty ? "Please give a short reason" : null}
           />
         </DialogContent>
         <DialogActions>
@@ -98,9 +90,11 @@ const STATE_NOTE: Record<StatusInterviewItem["state"], string | null> = {
 function Card({
   token,
   item,
+  reasonOptions,
   onAnswered,
 }: {
   token: string;
+  reasonOptions?: readonly string[] | undefined;
   item: StatusInterviewItem;
   onAnswered(message: string): void;
 }) {
@@ -241,6 +235,7 @@ function Card({
         <DeclineDialog
           pending={answer.isPending}
           error={error}
+          options={reasonOptions}
           onSubmit={(reason) => void submit({ response: "declined", reason })}
           onClose={() => setDeclining(false)}
         />
@@ -258,10 +253,12 @@ export function StatusInterviewsSectionView({
   token,
   data,
   refresh,
+  reasonOptions,
 }: {
   token: string;
   data: unknown;
   refresh(): void;
+  reasonOptions?: readonly string[] | undefined;
 }) {
   const [message, setMessage] = useState("");
   const headingId = useId();
@@ -287,6 +284,7 @@ export function StatusInterviewsSectionView({
           key={item.id}
           token={token}
           item={item}
+          reasonOptions={reasonOptions}
           onAnswered={(m) => {
             setMessage(m);
             refresh();

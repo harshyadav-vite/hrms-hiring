@@ -348,3 +348,18 @@ def test_the_unanswered_letter_of_a_closed_application_is_not_downloadable(o, st
 def test_an_accepted_or_declined_letter_stays_downloadable(o, answer):
     assert answer(o).status_code == 200  # the application is closed (hired / declined) now
     assert o.client.get(f"{o.base}/offer/pdf").status_code == 200
+
+
+def test_decline_event_records_reason_source(o, company):
+    from apps.masters.models import ReasonOption
+
+    ReasonOption.objects.create(company=company, category="offer_decline", label="Better offer")
+    assert decline(o, reason="Better offer").status_code == 200
+    event = Event.objects.get(event_type="offers.letter.declined")
+    assert event.payload["reason_source"] == "list"
+
+
+def test_decline_without_a_reason_leaves_reason_source_out(o):
+    assert decline(o).status_code == 200
+    event = Event.objects.get(event_type="offers.letter.declined")
+    assert "reason_source" not in event.payload and event.payload["has_reason"] is False

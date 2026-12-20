@@ -52,6 +52,9 @@ export function useAutosave<P extends object>(options: AutosaveOptions<P>): Auto
     if (inflight.current || holding.current) return false;
     const current = latest.current;
     if (!current.dirty || JSON.stringify(current.patch) === settled.current) return true;
+    // The timer was set when the form was valid; it may be invalid by now (a text typed past its
+    // limit, a resolver that has not caught up). Nothing invalid is ever sent.
+    if (!current.valid || !current.enabled) return false;
     setSaving(true);
     setError(null);
     const task = (async () => {

@@ -94,7 +94,9 @@ def save_draft(ctx, job: JobPost, schema, *, expected_updated_at=None, request=N
     keyed by schema path). Blank texts and unfinished rules are kept and reported as
     ``problems``."""
     _require_editable(job)
-    stored, notices = drafts.prepare(schema, kind=KIND, declaration_text=_declaration(ctx))
+    stored, notices = drafts.prepare(
+        schema, kind=KIND, declaration_text=_declaration(ctx), company=ctx.company
+    )
     ensure_form(ctx, job, request=request)
     with transaction.atomic():
         form = Form.objects.select_for_update().get(job_post=job)
@@ -215,7 +217,9 @@ def create_template(ctx, *, name, schema, request=None) -> FormTemplate:
     """Save a form as a company template. The name is the natural key: a second template with
     the same name (any capitals) is 409 ``CONFLICT``."""
     clean_name = _tidy_name(name)
-    stored, _ = drafts.prepare(schema, kind=KIND, declaration_text=_declaration(ctx))
+    stored, _ = drafts.prepare(
+        schema, kind=KIND, declaration_text=_declaration(ctx), company=ctx.company
+    )
     with transaction.atomic():
         if FormTemplate.objects.filter(
             company=ctx.company, kind=KIND, name__iexact=clean_name
@@ -254,7 +258,9 @@ def start_from_template(
     if template is None:
         raise NotFound("We could not find that template.")
     # A stored template may predate a rule: run the same hard checks as any save.
-    schema, _ = drafts.prepare(template.schema, kind=KIND, declaration_text=_declaration(ctx))
+    schema, _ = drafts.prepare(
+        template.schema, kind=KIND, declaration_text=_declaration(ctx), company=ctx.company
+    )
     ensure_form(ctx, job, request=request)
     with transaction.atomic():
         form = Form.objects.select_for_update().get(job_post=job)

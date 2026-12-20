@@ -19,7 +19,7 @@ from apps.jobs.services.create_job import create_job
 from apps.jobs.services.review_actions import run_action
 from apps.jobs.services.set_panel import set_panel
 from apps.jobs.services.update_job import update_job
-from apps.masters.models import EmploymentType
+from apps.masters.models import EmploymentType, Qualification
 from apps.offers import services as offer_services
 from apps.offers.selectors import job_offer_template
 from apps.ops.demo import content, marks
@@ -88,8 +88,13 @@ def ensure_job(c: CompanyBundle, key: str, tally: Tally) -> JobPost:
                 rounds=[{"name": name} for name in ROUNDS],
             )
         if published_version(job) is None:
+            rows = Qualification.objects.filter(company=c.company, status="active")
             form_services.save_draft(
-                rec, job, content.application_schema(c.company.declaration_text)
+                rec,
+                job,
+                content.application_schema(
+                    c.company.declaration_text, {r.name: r.pk for r in rows}
+                ),
             )
             form_services.publish_form(rec, job)
         if current_assessment(job) is None:

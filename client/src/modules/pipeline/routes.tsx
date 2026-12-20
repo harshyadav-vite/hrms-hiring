@@ -21,11 +21,12 @@ export const routes: ModuleRoute[] = [
     load: () => import("./pages/ApplicantPage"),
   },
   {
+    // Redirect to the job page (U52). Open to panel members too: the job page decides what they see.
     path: "jobs/:id/board",
     area: "company",
-    permission: "applications.read",
+    permission: READ,
     title: "Pipeline board",
-    load: () => import("./pages/JobBoardPage"),
+    load: () => import("./pages/JobBoardRedirect"),
   },
   {
     path: "settings/tags",

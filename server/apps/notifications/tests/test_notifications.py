@@ -1,6 +1,7 @@
 import datetime as dt
 
 import pytest
+from django.conf import settings
 from django.core import mail
 
 from apps.notifications.models import Notification, NotificationPreference
@@ -39,8 +40,8 @@ def test_notify_creates_rows_and_an_email_by_default(company, hr_admin, recruite
     sent = mail.outbox[0]
     assert sent.subject == "A job needs review" and "Please look" in sent.body
     assert (
-        "http://localhost" in sent.alternatives[0][0]
-        and "/c/vdtc/jobs/1" in sent.alternatives[0][0]
+        f"{settings.PUBLIC_URL}/c/vdtc/jobs/1"
+        in sent.alternatives[0][0]  # PUBLIC_URL comes from .env
     )
     row = OutboundMessage.objects.first()
     assert row.email_type == "staff_notification" and row.company_id == company.id

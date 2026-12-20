@@ -167,7 +167,20 @@ export interface ApplicantAction {
 export interface StatusSection {
   id: string;
   order: number;
-  Component: (p: { token: string; data: unknown; refresh(): void }) => React.JSX.Element;
+  Component: (p: {
+    token: string;
+    data: unknown;
+    refresh(): void;
+    /** Reason lists the candidate may pick from (U54); absent in older payloads. */
+    reasonOptions?: PublicReasonOptions | undefined;
+  }) => React.JSX.Element;
+}
+
+/** Active labels of the candidate-facing reason lists, from the status payload (text only, no ids). */
+export interface PublicReasonOptions {
+  offerDecline: string[];
+  candidateWithdraw: string[];
+  interviewCantAttend: string[];
 }
 
 export interface PrintView {

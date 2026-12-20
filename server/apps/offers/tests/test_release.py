@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.applications.models import Application, StageMove
 from apps.documents.models import DocumentRequest
+from apps.masters.models import Signatory
 from apps.offers import letters
 from apps.offers.models import JobOfferTemplate, OfferLetter, OfferPreview
 from core import storage
@@ -408,3 +409,117 @@ def test_release_with_real_libreoffice_makes_a_pdf_with_the_reference_and_no_pla
     assert letter.reference_no in text
     assert w.candidate.full_name in text
     assert "{{" not in text and "(assigned on release)" not in text
+
+
+# --- signatory master (U53 C3) ----------------------------------------------------------------------
+
+
+def _signatory(company, name="Anita Rao", title="Chief People Officer", **kw):
+    return Signatory.objects.create(company=company, name=name, title=title, **kw)
+
+
+def test_a_chosen_signatory_is_copied_into_the_letter_and_the_snapshot_survives_edits(
+    api, w, converted
+):
+    row = _signatory(w.company)
+    pv, rel = previewed_and_released(api, w, signatoryId=str(row.pk))
+    text = " ".join(docx_text(converted.docx[-1]))
+    assert "Anita Rao" in text and "Chief People Officer" in text
+    stored = OfferPreview.objects.get(pk=pv["previewId"]).inputs["letter"]
+    assert stored["signatory_id"] == str(row.pk)
+    assert (stored["signatory_name"], stored["signatory_title"]) == (
+        "Anita Rao",
+        "Chief People Officer",
+    )
+    event = Event.objects.get(event_type="offers.letter.released")
+    assert event.payload["signatory_name"] == "Anita Rao"
+    assert event.payload["signatory_title"] == "Chief People Officer"
+    # editing or switching off the master later never touches what was released
+    Signatory.objects.filter(pk=row.pk).update(name="Someone Else", status="inactive")
+    event.refresh_from_db()
+    assert event.payload["signatory_name"] == "Anita Rao"
+    assert OfferPreview.objects.get(pk=pv["previewId"]).inputs["letter"]["signatory_name"] == (
+        "Anita Rao"
+    )
+    assert rel["letter"]["referenceNo"]
+
+
+def test_a_signatory_row_wins_over_typed_name_and_title(api, w, converted):
+    row = _signatory(w.company)
+    resp = preview(
+        api, w, signatoryId=str(row.pk), signatoryName="Typed Name", signatoryTitle="Typed Title"
+    )
+    assert resp.status_code == 201, resp.content
+    text = " ".join(docx_text(converted.docx[-1]))
+    assert "Anita Rao" in text and "Typed Name" not in text
+
+
+def test_a_signatory_of_another_company_is_refused(api, w, converted, other_company):
+    foreign = _signatory(other_company, name="Foreign Signer")
+    resp = preview(api, w, signatoryId=str(foreign.pk))
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryId" in body["fieldErrors"]
+    assert "Foreign Signer" not in resp.content.decode()
+    assert converted.calls == 0 and not OfferPreview.objects.exists()
+
+
+@pytest.mark.parametrize("value", ["not-a-uuid", "00000000-0000-4000-8000-000000000009"])
+def test_an_unknown_signatory_id_is_refused(api, w, converted, value):
+    resp = preview(api, w, signatoryId=value)
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryId" in body["fieldErrors"]
+
+
+def test_an_inactive_signatory_is_refused(api, w, converted):
+    row = _signatory(w.company, status="inactive")
+    resp = preview(api, w, signatoryId=str(row.pk))
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryId" in body["fieldErrors"]
+
+
+def test_a_signatory_switched_off_between_preview_and_release_is_refused(api, w, converted):
+    row = _signatory(w.company)
+    pv = preview(api, w, signatoryId=str(row.pk))
+    assert pv.status_code == 201, pv.content
+    Signatory.objects.filter(pk=row.pk).update(status="inactive")
+    resp = release(api, w, pv.json()["previewId"])
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryId" in body["fieldErrors"]
+    assert not OfferLetter.objects.exists()
+    w.app.refresh_from_db()
+    assert w.app.stage == "documents"
+    # the user picks again: a new preview with an active signatory releases fine
+    other = _signatory(w.company, name="Vikram Seth", title="Partner")
+    _, rel = previewed_and_released(api, w, signatoryId=str(other.pk))
+    assert rel["letter"]["referenceNo"]
+
+
+def test_a_null_or_blank_signatory_id_uses_the_fallback(api, w, converted):
+    for value in (None, ""):
+        resp = preview(api, w, signatoryId=value)
+        assert resp.status_code == 201, resp.content
+    assert "HR Team" in " ".join(docx_text(converted.docx[-1]))
+
+
+def test_a_signatory_who_needs_the_master_is_still_a_release_permission_matter(api, w, converted):
+    row = _signatory(w.company)
+    # a user without offers.release cannot use the field at all
+    resp = api(w.recruiter).post(
+        url(w, "offer-letter/preview"), inputs(w, signatoryId=str(row.pk)), format="json"
+    )
+    assert resp.status_code in (403, 404)
+
+
+def test_an_over_long_fallback_name_is_cut_instead_of_failing(api, w, converted):
+    w.sender.from_name = "N" * 150
+    w.sender.save(update_fields=["from_name"])
+    resp = preview(api, w)
+    assert resp.status_code == 201, resp.content
+    stored = OfferPreview.objects.get(pk=resp.json()["previewId"]).inputs["letter"]
+    assert stored["signatory_name"] == "N" * 120
+
+
+def test_typed_over_long_signatory_text_is_still_refused(api, w, converted):
+    resp = preview(api, w, signatoryName="N" * 121)
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryName" in body["fieldErrors"]

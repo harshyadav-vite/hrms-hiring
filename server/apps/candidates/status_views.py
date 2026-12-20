@@ -18,6 +18,7 @@ from apps.candidates.access import ProblemExtrasMixin
 from apps.candidates.kernel import application_for_status_token
 from apps.candidates.public_status import public_status_payload
 from apps.candidates.services import otp
+from apps.masters import selectors as masters
 from core.errors import Conflict, NotFound
 from core.masking import mask_email
 from core.ratelimit import check_or_raise, client_ip
@@ -95,6 +96,11 @@ class WithdrawView(ProblemExtrasMixin, PublicAPIView):
                     source="candidate.withdraw",
                     ctx=system_context(application.company, source="public"),
                     reason=reason,
+                    reason_source=(
+                        masters.reason_source(application.company, "candidate_withdraw", reason)
+                        if reason
+                        else ""
+                    ),
                     request=request,
                 )
         except Conflict as exc:

@@ -202,6 +202,102 @@ describe("ReleaseDialog", () => {
     expect(posts[1]?.body).toEqual({ previewId: "pre-1" });
   });
 
+  function mockSignatories() {
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/signatories", () =>
+        HttpResponse.json({
+          results: [
+            { id: "sig-1", name: "Anita Rao", title: "Chief People Officer", status: "active" },
+            { id: "sig-2", name: "Vikram Seth", title: "Partner", status: "active" },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    );
+  }
+
+  it("signed by: sends the chosen signatory, remembers it for the next letter, default sends none", async () => {
+    window.localStorage.removeItem("hrms.offer.signatory.vdtc");
+    const posts = mockStaff(letters());
+    mockSignatories();
+    const first = wrap(
+      <ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />,
+      HM,
+    );
+    let dialog = await screen.findByRole("dialog");
+    const select = await within(dialog).findByLabelText(/Signed by/);
+    await waitFor(() =>
+      expect(within(dialog).getByRole("option", { name: /Anita Rao/ })).toBeVisible(),
+    );
+    expect(within(select).getAllByRole("option")[0]).toHaveTextContent("Default (sender name)");
+    let user = await fill(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    await within(dialog).findByTestId("viewer");
+    expect(posts[0]?.body).toMatchObject({ signatoryId: null });
+    first.unmount();
+
+    posts.length = 0;
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    dialog = await screen.findByRole("dialog");
+    user = await fill(dialog);
+    await user.selectOptions(await within(dialog).findByLabelText(/Signed by/), "sig-2");
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    await within(dialog).findByTestId("viewer");
+    expect(posts[0]?.body).toMatchObject({ signatoryId: "sig-2" });
+    // changing who signs after the preview makes it stale
+    await user.selectOptions(within(dialog).getByLabelText(/Signed by/), "sig-1");
+    expect(
+      await within(dialog).findByText(/You changed the details after the preview/),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Release letter" })).toBeDisabled();
+    expect(window.localStorage.getItem("hrms.offer.signatory.vdtc")).toBe("sig-2");
+  });
+
+  it("signed by: the dialog has no serious or critical axe issues", async () => {
+    mockStaff(letters());
+    mockSignatories();
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByLabelText(/Signed by/);
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("signed by: pre-selects the last choice while that signatory is still in the list", async () => {
+    window.localStorage.setItem("hrms.offer.signatory.vdtc", "sig-2");
+    mockStaff(letters());
+    mockSignatories();
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText(/Signed by/)).toHaveValue("sig-2"));
+  });
+
+  it("signed by: forgets a remembered signatory that is no longer active", async () => {
+    window.localStorage.setItem("hrms.offer.signatory.vdtc", "sig-gone");
+    mockStaff(letters());
+    mockSignatories();
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText(/Signed by/)).toHaveValue(""));
+  });
+
+  it("signed by: shows a server refusal of the signatory on the field", async () => {
+    mockStaff(letters());
+    mockSignatories();
+    server.use(
+      http.post("*/api/v1/c/vdtc/applications/:id/offer-letter/preview", () =>
+        problem("VALIDATION_ERROR", 400, "Choose one of the company's signatories.", {
+          fieldErrors: { signatoryId: ["Choose a signatory from the list."] },
+        }),
+      ),
+    );
+    wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
+    const dialog = await screen.findByRole("dialog");
+    const user = await fill(dialog);
+    await user.selectOptions(await within(dialog).findByLabelText(/Signed by/), "sig-1");
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(await within(dialog).findByText("Choose a signatory from the list.")).toBeVisible();
+  });
+
   it("refuses a past joining date before calling the server", async () => {
     const posts = mockStaff(letters());
     wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
@@ -340,9 +436,11 @@ describe("ReleaseDialog", () => {
       code: "ECONNABORTED",
     });
     const realPost = api.post.bind(api);
-    const post = vi.spyOn(api, "post").mockImplementation((url, ...rest) =>
-      url.endsWith("/offer-letter/preview") ? Promise.reject(timeout) : realPost(url, ...rest),
-    );
+    const post = vi
+      .spyOn(api, "post")
+      .mockImplementation((url, ...rest) =>
+        url.endsWith("/offer-letter/preview") ? Promise.reject(timeout) : realPost(url, ...rest),
+      );
     wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
     const dialog = await screen.findByRole("dialog", { name: "Release offer letter" });
     const user = await fill(dialog);
@@ -367,6 +465,42 @@ describe("ReleaseDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Revise offer letter" });
     await userEvent.setup().click(within(dialog).getByRole("button", { name: "Preview" }));
     expect(await within(dialog).findByText("Say why the letter is revised")).toBeInTheDocument();
+  });
+
+  it("revise offers the offer_revise list to someone who may view masters, plus Other", async () => {
+    mockStaff(letters({ letters: [letter()], mode: "revise" }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/reasons", ({ request }) => {
+        expect(new URL(request.url).searchParams.get("category")).toBe("offer_revise");
+        return HttpResponse.json({
+          results: [
+            { id: "r1", label: "Joining date moved", category: "offer_revise", position: 0 },
+          ],
+          nextCursor: null,
+        });
+      }),
+    );
+    wrap(
+      <ReleaseDialog
+        company="vdtc"
+        application={row}
+        revising={letter()}
+        onDone={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      [...HM, "masters.view"],
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Revise offer letter" });
+    const select = await within(dialog).findByRole("combobox", {
+      name: /Why is the letter revised/,
+    });
+    await waitFor(() =>
+      expect(
+        within(select).getByRole("option", { name: "Joining date moved" }),
+      ).toBeInTheDocument(),
+    );
+    await userEvent.setup().selectOptions(select, "Other (type it)");
+    expect(within(dialog).getByLabelText(/^Your reason/)).toBeInTheDocument();
   });
 });
 
@@ -431,6 +565,50 @@ describe("OfferTab", () => {
       url: "/api/v1/c/vdtc/offer-letters/let-1/withdraw",
       body: { reason: "Role was filled" },
     });
+  });
+
+  it("withdraw offers the offer_withdraw list to someone who may view masters, and Other still types", async () => {
+    const posts = mockStaff(letters({ mode: "revise", letters: [letter()] }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/reasons", ({ request }) => {
+        expect(new URL(request.url).searchParams.get("category")).toBe("offer_withdraw");
+        return HttpResponse.json({
+          results: [
+            { id: "r1", label: "Role was filled", category: "offer_withdraw", position: 0 },
+            { id: "r2", label: "Budget frozen", category: "offer_withdraw", position: 1 },
+          ],
+          nextCursor: null,
+        });
+      }),
+    );
+    wrap(<OfferTab company="vdtc" application={app} />, [...HM, "masters.view"]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Withdraw" }));
+    const dialog = await screen.findByRole("alertdialog", { name: /Withdraw offer VDTC/ });
+    const select = await within(dialog).findByRole("combobox", { name: /^Reason/ });
+    await waitFor(() => expect(within(select).getByRole("option", { name: "Budget frozen" })));
+    await user.selectOptions(select, "Budget frozen");
+    await user.click(within(dialog).getByRole("button", { name: "Withdraw offer" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ body: { reason: "Budget frozen" } });
+  });
+
+  it("someone without masters.view never asks for the reason list and gets a plain text box", async () => {
+    const asked: string[] = [];
+    mockStaff(letters({ mode: "revise", letters: [letter()] }));
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/reasons", ({ request }) => {
+        asked.push(request.url);
+        return HttpResponse.json({ results: [], nextCursor: null });
+      }),
+    );
+    wrap(<OfferTab company="vdtc" application={app} />, HM);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Withdraw" }));
+    const dialog = await screen.findByRole("alertdialog", { name: /Withdraw offer VDTC/ });
+    expect(within(dialog).getByRole("textbox")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(asked).toEqual([]);
   });
 
   it("hides Revise and Withdraw from someone without offers.release", async () => {
@@ -584,6 +762,32 @@ describe("OfferStatusSection", () => {
     await user.click(within(dialog).getByRole("button", { name: "Decline offer" }));
     expect(await screen.findByText(/You declined this offer/)).toBeInTheDocument();
     expect(bodies).toEqual([{ reason: "Accepted another job" }]);
+  });
+
+  it("decline offers the company's list and still allows Other", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${PUBLIC_BASE}/decline`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(section({ state: "declined", canRespond: false }));
+      }),
+    );
+    renderWithProviders(
+      <OfferStatusSection
+        token="tok123"
+        data={section()}
+        refresh={vi.fn()}
+        reasonOptions={["Salary too low", "Better offer"]}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Decline this offer" });
+    await user.selectOptions(within(dialog).getByRole("combobox"), "Other (type it)");
+    await user.type(within(dialog).getByRole("textbox"), "Family reasons");
+    await user.click(within(dialog).getByRole("button", { name: "Decline offer" }));
+    expect(await screen.findByText(/You declined this offer/)).toBeInTheDocument();
+    expect(bodies).toEqual([{ reason: "Family reasons" }]);
   });
 
   it("a withdrawn letter shows a note and no letter or buttons", () => {

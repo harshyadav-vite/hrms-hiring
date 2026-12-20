@@ -1,3 +1,4 @@
+import type { PublicReasonOptions } from "@/app/registry-types";
 import { Component, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 
 // The section host of the candidate status page (CONTRACTS 9.5). A module adds a part of the page
@@ -13,6 +14,8 @@ export interface StatusSectionProps {
   data: unknown;
   /** Load the page again (after the candidate acted inside the section). */
   refresh(): void;
+  /** The candidate-facing reason lists of the page (U54); empty lists mean a plain text box. */
+  reasonOptions?: PublicReasonOptions | undefined;
 }
 
 export interface StatusSection {
@@ -86,6 +89,7 @@ export function SectionHost(props: {
   token: string;
   sections: Record<string, unknown>;
   refresh(): void;
+  reasonOptions?: PublicReasonOptions | undefined;
   /** Tests pass their own list; the page uses what the modules registered. */
   registered?: StatusSection[];
 }) {
@@ -103,6 +107,7 @@ export function SectionHost(props: {
                 token={props.token}
                 data={props.sections[s.id]}
                 refresh={props.refresh}
+                reasonOptions={props.reasonOptions}
               />
             </div>
           </SectionBoundary>

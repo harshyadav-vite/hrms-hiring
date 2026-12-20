@@ -172,11 +172,14 @@ def move_stage(
     reason: str = "",
     request=None,
     rejection_reason=None,
+    reason_source: str = "",
 ) -> StageMove:
     """Move ``application`` to ``to_stage``. See the module docstring and CONTRACTS 5.2.
 
     ``rejection_reason`` (an optional ``masters.RejectionReason``) is stored on the application
-    when rejecting and cleared when restoring. Errors (all 409 unless noted):
+    when rejecting and cleared when restoring. ``reason_source`` (``"list"`` or ``"other"``, from
+    ``masters.selectors.reason_source``) is copied into the event when the reason came from a
+    reason list (U54). Errors (all 409 unless noted):
     ``ALREADY_IN_STAGE``, ``STAGE_TRANSITION_NOT_ALLOWED`` (no such transition, wrong source,
     unknown / inactive / other-company custom stage, or one that is not in the job's stage
     template), ``ALREADY_APPLIED`` (a restore while the
@@ -296,6 +299,8 @@ def move_stage(
     }
     if rejection_reason is not None:
         payload["rejectionReasonId"] = str(rejection_reason.pk)
+    if reason_source:
+        payload["reason_source"] = reason_source
     record_event(
         event_type="applications.application.stage_changed",
         actor=ctx.actor,

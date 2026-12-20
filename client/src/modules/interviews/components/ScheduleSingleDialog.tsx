@@ -126,7 +126,7 @@ export function ScheduleSingleDialog({ company, application, onDone, onClose }: 
                 inputMode="numeric"
               />
             </div>
-            <PlaceFields withNote />
+            <PlaceFields company={company} withNote />
             <MailFields
               company={company}
               applicationIds={ids}
