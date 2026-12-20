@@ -9,14 +9,17 @@ import {
   FILE_MAX_MB_LIMIT,
   FORMATS,
   MAX_CONDITIONS,
+  MAX_DEGREE_SUGGESTIONS,
   MAX_HELP,
   MAX_IN_VALUES,
   MAX_LABEL,
+  MAX_OPTION_SOURCE_NAME,
   MAX_OPTIONS,
   MAX_QUESTIONS,
   MAX_SECTIONS,
   LAYOUTS,
   NO_KNOCKOUT_TYPES,
+  OPTION_SOURCE_TYPES,
   PII_CLASSES,
   QUESTION_TYPES,
   SYSTEM_FIELDS,
@@ -40,6 +43,8 @@ export interface SchemaError {
 }
 
 const ID_CHARS = /^[a-z0-9]+$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const OPTION_SOURCE_KEYS = ["id", "name", "type"];
 
 function goodId(value: unknown, prefix: string): boolean {
   return (
@@ -79,6 +84,33 @@ function structureConditions(value: unknown, path: string, errs: Errors): void {
   });
 }
 
+/** `optionSource` and `degreeSuggestions`: strict shape, unknown keys refused (U55). */
+function structureLists(q: Rec, path: string, errs: Errors): void {
+  const source = q.optionSource;
+  if (source !== null && source !== undefined) {
+    if (
+      !isRec(source) ||
+      Object.keys(source).sort().join() !== OPTION_SOURCE_KEYS.join() ||
+      !inList(OPTION_SOURCE_TYPES, source.type) ||
+      !isStr(source.id) ||
+      !UUID.test(source.id) ||
+      blank(source.name) ||
+      textLen(source.name as string) > MAX_OPTION_SOURCE_NAME ||
+      !inList(CHOICE_TYPES, q.type)
+    ) {
+      errs.add(`${path}.optionSource`, "option_source");
+    }
+  }
+  const suggestions = q.degreeSuggestions;
+  if (
+    suggestions !== null &&
+    suggestions !== undefined &&
+    (q.type !== "education" || !Array.isArray(suggestions) || suggestions.some((s: unknown) => blank(s)))
+  ) {
+    errs.add(`${path}.degreeSuggestions`, "structure");
+  }
+}
+
 function structureQuestion(q: unknown, path: string, errs: Errors): void {
   if (!isRec(q)) {
     errs.add(path, "structure");
@@ -109,6 +141,7 @@ function structureQuestion(q: unknown, path: string, errs: Errors): void {
       });
     }
   }
+  structureLists(q, path, errs);
   if (q.validation !== null && q.validation !== undefined && !isRec(q.validation)) {
     errs.add(`${path}.validation`, "structure");
   }
@@ -360,6 +393,9 @@ function checkRules(schema: Rec, errs: Errors): void {
       }
       if (inList(CHOICE_TYPES, qtype) && options.length === 0)
         errs.add(`${qp}.options`, "options_required");
+      const suggestions = (Array.isArray(q.degreeSuggestions) ? q.degreeSuggestions : []) as string[];
+      if (suggestions.length > MAX_DEGREE_SUGGESTIONS) errs.add(`${qp}.degreeSuggestions`, "schema_too_large");
+      else if (suggestions.some((s) => textLen(s) > MAX_LABEL)) errs.add(`${qp}.degreeSuggestions`, "text_too_long");
       const optionIds = new Set<string>();
       options.forEach((o, oi) => {
         const oid = o.id as string;

@@ -3,7 +3,8 @@
 // checklist can both be open), provided through context; `useBuilderStore(selector)` reads it.
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
-import type { FormSchema, QuestionType, Section } from "../schema";
+import type { FormSchema, OptionSource, QuestionType, Section } from "../schema";
+import type { ListItem } from "./optionSource";
 import { normalizeSchema } from "./defaults";
 import * as ops from "./ops";
 import type { DeletedRecord, QuestionPatch, Result } from "./ops";
@@ -40,6 +41,14 @@ export interface BuilderActions {
   updateOption(questionId: string, optionId: string, label: string): Result;
   removeOption(questionId: string, optionId: string): Result;
   moveOption(questionId: string, from: number, to: number): Result;
+  /** Copy a master list's items into a choice question (derived option ids) and remember the list (U55). */
+  fillFromList(
+    questionId: string,
+    source: OptionSource,
+    items: readonly ListItem[],
+  ): Result<{ added: number; removed: number; renamed: number }>;
+  /** Forget the list a question was filled from; the copied options stay. */
+  unlinkList(questionId: string): Result;
   setLayout(layout: FormSchema["settings"]["layout"]): void;
   /** Start from a template: rebuilt and sanitised, the locked default block is kept. */
   replaceSchema(template: unknown): Result<{ skipped: number; trimmed: number; limited: number }>;
@@ -214,6 +223,8 @@ export function createBuilderStore(options: CreateBuilderStoreOptions): BuilderS
         apply(ops.updateOption(get().schema, questionId, optionId, label), { coalesce: `o:${optionId}` }),
       removeOption: (questionId, optionId) => apply(ops.removeOption(get().schema, questionId, optionId)),
       moveOption: (questionId, from, to) => apply(ops.moveOption(get().schema, questionId, from, to)),
+      fillFromList: (questionId, source, items) => apply(ops.fillFromList(get().schema, questionId, source, items)),
+      unlinkList: (questionId) => apply(ops.unlinkList(get().schema, questionId)),
       setLayout: (layout) => {
         apply({ ok: true, schema: ops.setLayout(get().schema, layout) });
       },

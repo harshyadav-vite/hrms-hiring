@@ -8,6 +8,7 @@ import { muiTheme } from "@/theme/muiTheme";
 import type { FormSchema, QuestionType } from "../schema";
 import { defaultApplicationSchema, emptyChecklistSchema } from "./defaults";
 import { FormBuilder, type FormBuilderProps } from "./FormBuilder";
+import { BuilderListsContext, type BuilderLists } from "./lists";
 import { TYPE_LABEL } from "./rules";
 
 export interface Harness {
@@ -19,6 +20,8 @@ export interface Harness {
 type Extra = Partial<Omit<FormBuilderProps, "value" | "onChange" | "kind">> & {
   kind?: FormBuilderProps["kind"];
   initial?: FormSchema;
+  /** Master lists the host would provide (U55); omitted = the builder runs without them. */
+  lists?: BuilderLists;
 };
 
 /** Mounts a controlled FormBuilder; `latest()` is the last schema it emitted (waits are the caller's job). */
@@ -26,7 +29,7 @@ export function mountBuilder(extra: Extra = {}): Harness {
   const kind = extra.kind ?? "application";
   const initial = extra.initial ?? (kind === "checklist" ? emptyChecklistSchema() : defaultApplicationSchema());
   let latest = initial;
-  const { kind: _k, initial: _i, ...rest } = extra;
+  const { kind: _k, initial: _i, lists, ...rest } = extra;
   void _k;
   void _i;
   function Host() {
@@ -34,15 +37,17 @@ export function mountBuilder(extra: Extra = {}): Harness {
     return (
       <ThemeProvider theme={muiTheme}>
         <ConfirmProvider>
-          <FormBuilder
-            kind={kind}
-            value={value}
-            onChange={(next) => {
-              latest = next;
-              setValue(next);
-            }}
-            {...rest}
-          />
+          <BuilderListsContext.Provider value={lists ?? null}>
+            <FormBuilder
+              kind={kind}
+              value={value}
+              onChange={(next) => {
+                latest = next;
+                setValue(next);
+              }}
+              {...rest}
+            />
+          </BuilderListsContext.Provider>
         </ConfirmProvider>
       </ThemeProvider>
     );

@@ -3,6 +3,7 @@ import { Button } from "@mui/material";
 import { useEffect, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { apiUrl } from "@/api/apiBase";
 import { applyFieldErrors, toastApiError } from "@/api/errors";
 import {
   useRemoveLogo,
@@ -56,7 +57,11 @@ export function BrandPreview({
         style={{ background: primary, color: readableOn(primary) }}
       >
         {logoUrl ? (
-          <img src={logoUrl} alt={`${name} logo`} className="h-8 max-w-[8rem] object-contain" />
+          <img
+            src={apiUrl(logoUrl)}
+            alt={`${name} logo`}
+            className="h-8 max-w-[8rem] object-contain"
+          />
         ) : null}
         <span style={{ fontFamily: `"${tokens.headingFont}", serif`, fontSize: 20 }}>{name}</span>
       </div>

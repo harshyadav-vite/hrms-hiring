@@ -150,6 +150,7 @@ class Pipeline:
                 phone=phone,
                 resume_upload_id=str(doc.pk),
                 knockout=item.target == "applied_knockout",
+                qualification_ids=content.qualification_option_ids(version.schema),
             )
             ready.append((item, job, digest, access.issue_form_token(job.pk), answers))
         if ready:

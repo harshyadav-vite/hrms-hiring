@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { API_BASE } from "@/api/apiBase";
 import { api, cpath } from "@/api/client";
 import { useIdempotentMutation, type ApiError } from "@/api/errors";
 import type { BulkResult } from "@/shared/components/bulk/types";
@@ -290,7 +291,7 @@ export function answerInterviewPublic(
 }
 
 export function interviewIcsUrl(token: string, icsUrl: string): string {
-  return `/api/v1/public/applications/${encodeURIComponent(token)}/${icsUrl}`;
+  return `${API_BASE}/public/applications/${encodeURIComponent(token)}/${icsUrl}`;
 }
 
 // --- interview day (U25) -----------------------------------------------------------------------

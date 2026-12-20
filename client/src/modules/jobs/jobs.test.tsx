@@ -32,7 +32,7 @@ export function makeJob(over: Partial<JobDetail> = {}): JobDetail {
     salaryMin: 600000,
     salaryMax: 900000,
     showSalary: false,
-    description: "Lead audits.",
+    description: "<p>Lead audits.</p>",
     responsibilities: "",
     requirements: "",
     skills: ["Audit"],

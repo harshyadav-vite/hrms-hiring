@@ -7,10 +7,14 @@ import type {
   JobSettingsChange,
   JobVisibility,
 } from "@/api/hooks/jobs";
+import { richTextProblem } from "@/shared/components/rich-text/limits";
+import { normaliseHtml } from "@/shared/components/rich-text/sanitize";
 
 // Limits mirror the server (apps/jobs/services); the server stays the authority.
 export const MAX_TITLE = 200;
-export const MAX_TEXT = 20_000;
+// Description, responsibilities and requirements are sanitised HTML now: the 20,000 limit counts
+// visible characters and the rich-text limits (HTML size, tags, lists, nesting) apply as well.
+export { MAX_TEXT } from "@/shared/components/rich-text/limits";
 export const MAX_OPENINGS = 10_000;
 export const MAX_SKILLS = 30;
 export const MAX_SKILL_LEN = 60;
@@ -54,6 +58,7 @@ export interface DetailsFormValues {
   salaryMin: number | null;
   salaryMax: number | null;
   showSalary: boolean;
+  /** Sanitised HTML (the server's job-text allow-list), "" when empty. */
   description: string;
   responsibilities: string;
   requirements: string;
@@ -62,6 +67,11 @@ export interface DetailsFormValues {
   recruiterIds: string[];
   closingDate: string;
 }
+
+const richText = z.string().superRefine((value, ctx) => {
+  const problem = richTextProblem(value);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
 
 const months = (e: ExperienceValue) => e.years * 12 + e.months;
 
@@ -88,9 +98,9 @@ export const detailsSchema = z
     salaryMin: z.number().int().nonnegative().nullable(),
     salaryMax: z.number().int().nonnegative().nullable(),
     showSalary: z.boolean(),
-    description: z.string().max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
-    responsibilities: z.string().max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
-    requirements: z.string().max(MAX_TEXT, `Keep this under ${MAX_TEXT.toLocaleString("en-IN")} characters`),
+    description: richText,
+    responsibilities: richText,
+    requirements: richText,
     skills: z
       .array(z.string().trim().min(1).max(MAX_SKILL_LEN, `Each skill can be ${MAX_SKILL_LEN} characters at most`))
       .max(MAX_SKILLS, `Add at most ${MAX_SKILLS} skills`),
@@ -162,11 +172,17 @@ export function detailsPatch(values: DetailsFormValues, base: DetailsFormValues)
   if (values.salaryMin !== base.salaryMin) patch.salaryMin = values.salaryMin;
   if (values.salaryMax !== base.salaryMax) patch.salaryMax = values.salaryMax;
   if (values.showSalary !== base.showSalary) patch.showSalary = values.showSalary;
-  if (values.description.trim() !== base.description.trim()) patch.description = values.description;
-  if (values.responsibilities.trim() !== base.responsibilities.trim()) {
+  // Sanitised HTML: compared in its canonical form, so opening a post, or the server rewriting the
+  // markup it stored, never counts as an edit (and never sends a gated post back to review).
+  if (normaliseHtml(values.description) !== normaliseHtml(base.description)) {
+    patch.description = values.description;
+  }
+  if (normaliseHtml(values.responsibilities) !== normaliseHtml(base.responsibilities)) {
     patch.responsibilities = values.responsibilities;
   }
-  if (values.requirements.trim() !== base.requirements.trim()) patch.requirements = values.requirements;
+  if (normaliseHtml(values.requirements) !== normaliseHtml(base.requirements)) {
+    patch.requirements = values.requirements;
+  }
   if (!same(values.skills, base.skills)) patch.skills = values.skills;
   if (values.hiringManagerId !== base.hiringManagerId) {
     patch.hiringManagerId = values.hiringManagerId || null;

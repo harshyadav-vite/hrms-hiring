@@ -22,6 +22,7 @@ from typing import Any
 
 from apps.forms.engine import default_application_schema, validate_schema
 from apps.forms.engine.constants import DEFAULT_BLOCK, DEFAULT_SECTION_ID
+from apps.forms.option_sources import check_company_sources
 from core.errors import ValidationFailed
 
 # Refused on save. Anything else the engine reports is a draft-time problem, not a refusal.
@@ -38,6 +39,7 @@ HARD_CODES = frozenset(
         "forbidden_type",
         "file_limit",
         "compensation_pii",
+        "option_source",
         "schema_too_large",
         "text_too_long",
     }
@@ -187,11 +189,14 @@ def _checklist_logic(schema: dict) -> dict[str, list[str]]:
     return errors
 
 
-def prepare(schema: Any, *, kind: str, declaration_text: str = "") -> tuple[dict, list[str]]:
+def prepare(
+    schema: Any, *, kind: str, declaration_text: str = "", company: Any = None
+) -> tuple[dict, list[str]]:
     """Check a schema a person sent and return ``(schema_to_store, notices)``.
 
     Raises ``ValidationFailed`` with ``fieldErrors`` keyed by schema path when it is broken or the
     locked block was edited. Blank texts and unfinished rules are allowed (see module docstring).
+    With ``company`` given, every ``optionSource`` must name a list of that company (U55).
     """
     if not isinstance(schema, dict):
         raise ValidationFailed(
@@ -229,6 +234,8 @@ def prepare(schema: Any, *, kind: str, declaration_text: str = "") -> tuple[dict
             "The form has problems that must be fixed before it can be saved.",
             field_errors=_errors_by_path(hard),
         )
+    if company is not None:
+        check_company_sources(stored, company)
     return stored, notices
 
 

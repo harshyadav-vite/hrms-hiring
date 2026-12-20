@@ -57,6 +57,16 @@ DEMO_SKILLS = (
 DEMO_QUALIFICATIONS = (
     "Chartered Accountant", "CA Intermediate", "B.Com", "M.Com", "MBA", "B.Tech", "Other",
 )  # fmt: skip
+DEMO_ANSWER_LISTS = {  # name -> (description, items): pick-lists a form question can be filled from
+    "Notice period": (
+        "How soon a candidate can join",
+        ("Immediate", "15 days", "30 days", "60 days", "90 days"),
+    ),
+    "Total experience": (
+        "Years of work experience, in bands",
+        ("Fresher", "0-1 years", "1-3 years", "3-5 years", "5+ years"),
+    ),
+}
 DEMO_REASONS = {
     "offer_decline": (
         "Accepted another offer", "Compensation is lower than expected",
@@ -253,6 +263,19 @@ def ensure_v16_masters(c: CompanyBundle, tally: Tally) -> None:
         _ensure_master(
             c, "qualifications", {"name": name}, Q(name__iexact=name), tally, "qualifications"
         )
+    for name, (description, labels) in DEMO_ANSWER_LISTS.items():
+        row = _ensure_master(
+            c,
+            "answer-lists",
+            {"name": name, "description": description},
+            Q(name__iexact=name),
+            tally,
+            "answer lists",
+        )
+        if marks.is_demo(row) and not row.items.exists():
+            masters.replace_items(
+                c.ctx_tech, KINDS["answer-lists"], row.pk, [{"label": x} for x in labels]
+            )
     for category, labels in DEMO_REASONS.items():
         for position, label in enumerate(labels, start=1):
             _ensure_master(

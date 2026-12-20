@@ -88,6 +88,9 @@ MAX_CONDITIONS = 20
 MAX_IN_VALUES = 50
 MAX_LABEL = 500
 MAX_HELP = 2000
+MAX_OPTION_SOURCE_NAME = 120  # a master list name (U55)
+MAX_DEGREE_SUGGESTIONS = 100  # education question: degree names offered as suggestions (U55)
+OPTION_SOURCE_TYPES = ("qualifications", "answerList")
 
 # Error codes of answers (CONTRACTS section 7).
 ANSWER_CODES = (
@@ -135,6 +138,7 @@ SCHEMA_CODES = (
     "options_required",
     "validation_invalid",
     "invalid_pattern",
+    "option_source",
     "schema_too_large",
     "text_too_long",
 )
