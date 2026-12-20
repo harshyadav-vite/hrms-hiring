@@ -477,6 +477,23 @@ def test_an_inactive_signatory_is_refused(api, w, converted):
     assert "signatoryId" in body["fieldErrors"]
 
 
+def test_a_signatory_switched_off_between_preview_and_release_is_refused(api, w, converted):
+    row = _signatory(w.company)
+    pv = preview(api, w, signatoryId=str(row.pk))
+    assert pv.status_code == 201, pv.content
+    Signatory.objects.filter(pk=row.pk).update(status="inactive")
+    resp = release(api, w, pv.json()["previewId"])
+    body = assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert "signatoryId" in body["fieldErrors"]
+    assert not OfferLetter.objects.exists()
+    w.app.refresh_from_db()
+    assert w.app.stage == "documents"
+    # the user picks again: a new preview with an active signatory releases fine
+    other = _signatory(w.company, name="Vikram Seth", title="Partner")
+    _, rel = previewed_and_released(api, w, signatoryId=str(other.pk))
+    assert rel["letter"]["referenceNo"]
+
+
 def test_a_null_or_blank_signatory_id_uses_the_fallback(api, w, converted):
     for value in (None, ""):
         resp = preview(api, w, signatoryId=value)

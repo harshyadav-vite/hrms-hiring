@@ -37,7 +37,8 @@ export function ChipsField<T extends FieldValues>(props: ChipsFieldProps<T>) {
           filterSelectedOptions
           value={value}
           onInputChange={(_e, text, reason) => {
-            if (reason === "input") props.onSearch?.(text);
+            // "reset" (after a pick) and "clear" empty the box: drop the stale suggestions too
+            if (reason === "input" || reason === "reset" || reason === "clear") props.onSearch?.(text);
           }}
           renderValue={
             props.isNew

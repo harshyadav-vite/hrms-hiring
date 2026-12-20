@@ -165,7 +165,9 @@ describe("master list hooks (U44)", () => {
   });
 
   it("keeps venue text within the 300 character limit", () => {
-    expect(venueText({ id: "x", name: "N", address: "a".repeat(400) })).toHaveLength(300);
+    const long = venueText({ id: "x", name: "Head office", address: "a".repeat(400) });
+    expect(long).toHaveLength(300);
+    expect(long.startsWith("Head office: a")).toBe(true); // the address is cut, never the name
   });
 
   it("lists answer lists with their item counts", async () => {
