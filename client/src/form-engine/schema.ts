@@ -11,7 +11,7 @@ export interface Option { id: string; label: string }
 /**
  * Bookmark of the master list a choice question was filled from (U55). The options themselves are copied
  * into the question, so the public form never reads masters; `id` is the answer list's id, or the
- * company's own id for "qualifications". The server drops it from the public form payload.
+ * nil UUID for "qualifications" (this company's own list; AS-279). The server drops it from the public form payload.
  */
 export interface OptionSource { type: "qualifications" | "answerList"; id: string; name: string }
 export interface Validation {

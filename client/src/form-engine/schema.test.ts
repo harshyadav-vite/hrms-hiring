@@ -8,9 +8,9 @@ import { describe, expect, it } from "vitest";
  * owns changes, via a CONTRACT-REQUEST). A formatter run from the wrong directory once rewrote it
  * (`prettier` only honours client/.prettierignore when started inside client/), so this pins its hash.
  * If you are asked to change the contract, update the hash together with CONTRACTS.
- * U55 (16-12-2026) added `OptionSource`, `Question.optionSource` and `Question.degreeSuggestions` (CONTRACTS section 7 block to follow).
+ * U55 (16-12-2026) added `OptionSource`, `Question.optionSource` and `Question.degreeSuggestions` (CONTRACTS section 7 block updated 20-12-2026).
  */
-const EXPECTED_SHA256 = "1f6e1349feba1c0194e40801c4fb382f18a4bb705254426867da7c6c1000db71";
+const EXPECTED_SHA256 = "fbb6e38c3f924689e2c3b16fbfa1409da2cf017a28030a7caba3ad4630a19667";
 
 describe("form schema contract", () => {
   it("schema.ts is unchanged (line endings ignored)", () => {
