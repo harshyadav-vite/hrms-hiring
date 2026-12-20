@@ -237,6 +237,8 @@ export interface LetterInput {
   joiningDate: string;
   acceptBy: string;
   senderId: string | null;
+  /** A row of the Signatories master; its name and title are copied into the letter. */
+  signatoryId?: string | null;
 }
 
 export interface LetterPreview {

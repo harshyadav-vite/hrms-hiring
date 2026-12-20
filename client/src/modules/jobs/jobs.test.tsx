@@ -544,6 +544,110 @@ describe("real sections", () => {
   });
 });
 
+describe("skills field (master suggestions)", () => {
+  const MASTER = ["Audit", "Auditing standards", "GST", "MS Excel"];
+
+  function mockSkills(status = 200) {
+    const searches: string[] = [];
+    server.use(
+      http.get(`${BASE}/masters/skills`, ({ request }) => {
+        if (status !== 200) return problem(status, "FORBIDDEN", "No access");
+        const search = new URL(request.url).searchParams.get("search") ?? "";
+        searches.push(search);
+        const rows = MASTER.filter((n) => n.toLowerCase().includes(search.toLowerCase())).map(
+          (name, i) => ({ id: `sk-${i}`, name, status: "active" }),
+        );
+        return HttpResponse.json({
+          results: rows,
+          nextCursor: null,
+          prevCursor: null,
+          count: rows.length,
+        });
+      }),
+    );
+    return searches;
+  }
+
+  async function skillsBox() {
+    const box = await screen.findByRole("combobox", { name: /^Skills/ });
+    const root = box.closest(".MuiAutocomplete-root") as HTMLElement;
+    return { box, root };
+  }
+
+  it("suggests skills from the master as the user types, and a pick becomes a chip that is saved", async () => {
+    mockJob(makeJob());
+    mockLookups();
+    const searches = mockSkills();
+    const patches: Record<string, unknown>[] = [];
+    server.use(
+      http.patch(`${BASE}/jobs/j1`, async ({ request }) => {
+        patches.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(makeJob({ updatedAt: "2026-11-30T10:00:00Z" }));
+      }),
+    );
+    const view = renderBuilder(jobBuilderSections);
+    const user = userEvent.setup();
+    const { box, root } = await skillsBox();
+    await user.type(box, "audit");
+    await user.click(await screen.findByRole("option", { name: "Auditing standards" }));
+    expect(within(root).getByText("Auditing standards")).toBeInTheDocument();
+    await waitFor(() => expect(searches).toContain("audit"));
+    await waitFor(
+      () => expect(patches.at(-1)).toMatchObject({ skills: ["Audit", "Auditing standards"] }),
+      {
+        timeout: 8000,
+      },
+    );
+    await settle(view);
+  });
+
+  it("keeps free typing and marks only chips that are not in the list as new", async () => {
+    mockJob(makeJob({ skills: ["audit", "Zebra handling"] }));
+    mockLookups();
+    mockSkills();
+    const view = renderBuilder(jobBuilderSections);
+    const user = userEvent.setup();
+    const { box, root } = await skillsBox();
+    // "audit" matches the master case-insensitively; "Zebra handling" does not
+    await waitFor(() => expect(within(root).getAllByText("new")).toHaveLength(1));
+    expect(
+      within(
+        within(root).getByText("Zebra handling").closest(".MuiChip-root") as HTMLElement,
+      ).getByText("new"),
+    ).toBeVisible();
+    await user.type(box, "Brand new skill{Enter}");
+    await waitFor(() => expect(within(root).getByText("Brand new skill")).toBeInTheDocument());
+    expect(within(root).getAllByText("new")).toHaveLength(2);
+    expect(
+      screen.getByText(/Skills not in the list are kept and shown to HR to add/),
+    ).toBeInTheDocument();
+    await settle(view);
+  });
+
+  it("shows no marker when the skills list cannot be read", async () => {
+    mockJob(makeJob({ skills: ["Zebra handling"] }));
+    mockLookups();
+    mockSkills(403);
+    const view = renderBuilder(jobBuilderSections);
+    const { root } = await skillsBox();
+    await within(root).findByText("Zebra handling");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(within(root).queryByText("new")).not.toBeInTheDocument();
+    await settle(view);
+  });
+
+  it("has no serious or critical accessibility issues around the skills field", async () => {
+    mockJob(makeJob({ skills: ["Audit", "Zebra handling"] }));
+    mockLookups();
+    mockSkills();
+    const view = renderBuilder(jobBuilderSections);
+    const { root } = await skillsBox();
+    await waitFor(() => expect(within(root).getAllByText("new")).toHaveLength(1));
+    expect(await axeViolations(root.parentElement as HTMLElement)).toEqual([]);
+    await settle(view);
+  });
+});
+
 describe("jobs grid", () => {
   const row = (over: Record<string, unknown> = {}) => ({
     id: "j1",

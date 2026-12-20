@@ -200,7 +200,7 @@ export function RescheduleDialog({ company, interview, onDone, onClose }: Props)
             inputMode="numeric"
           />
         </div>
-        <PlaceFields />
+        <PlaceFields company={company} />
         <MailFields
           company={company}
           applicationIds={ids}
