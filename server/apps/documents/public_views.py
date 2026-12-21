@@ -86,6 +86,7 @@ class DocumentUploadView(BodyCapMixin, _Base):
 
     def post(self, request, token):
         application = trusted_application(request, token)
+        access.require_company_active_for_write(application)
         check_or_raise(
             f"docs:upload:{client_ip(request) or 'unknown'}",
             limit=UPLOADS_PER_IP_PER_HOUR,
@@ -109,6 +110,7 @@ class AnswerInputSerializer(serializers.Serializer):
 class ItemAnswerView(_Base):
     def post(self, request, token, item_id):
         application = trusted_application(request, token)
+        access.require_company_active_for_write(application)
         data = AnswerInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         payload = candidate_service.save_answer(
@@ -127,6 +129,7 @@ class RemoveFileInputSerializer(serializers.Serializer):
 class RemoveFileView(_Base):
     def post(self, request, token, item_id):
         application = trusted_application(request, token)
+        access.require_company_active_for_write(application)
         data = RemoveFileInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         payload = candidate_service.remove_file(
@@ -141,6 +144,7 @@ class RemoveFileView(_Base):
 class SubmitView(_Base):
     def post(self, request, token):
         application = trusted_application(request, token)
+        access.require_company_active_for_write(application)
         return Response(candidate_service.submit(application, request=request))
 
 

@@ -346,4 +346,3 @@ def test_u33_03_real_smtp_mode_still_connects_to_the_saved_host(
         c[0] for c in calls
     ]
     assert "Connected, logged in" in resp.json()["smtp"]["detail"]
-

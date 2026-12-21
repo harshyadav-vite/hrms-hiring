@@ -175,6 +175,7 @@ def next_interview_summary(application: Application, ctx) -> dict:
 def can_respond(interview: Interview, application: Application, now: dt.datetime) -> bool:
     return (
         application.is_open
+        and application.company.status == "active"  # AS-281
         and interview.state == "scheduled"
         and interview.starts_at > now
         and interview.candidate_response == "awaiting"

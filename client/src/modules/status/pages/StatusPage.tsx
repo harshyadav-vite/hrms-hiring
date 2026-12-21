@@ -2,7 +2,13 @@ import { Alert, Button } from "@mui/material";
 import { useEffect, useRef } from "react";
 import { useParams } from "react-router";
 import { normalizeError } from "@/api/errors";
-import { useStatus, useWithdraw, type StatusPayload } from "@/api/hooks/status";
+import {
+  COMPANY_INACTIVE_CODE,
+  COMPANY_INACTIVE_MESSAGE,
+  useStatus,
+  useWithdraw,
+  type StatusPayload,
+} from "@/api/hooks/status";
 import { ToneChip, type Tone } from "@/shared/components/chips";
 import { useConfirm } from "@/shared/components/confirm";
 import { LoadingScreen, MessageScreen } from "@/shared/components/feedback/Screens";
@@ -140,18 +146,20 @@ function StatusBody({
       setTimeout(() => notice.current?.focus(), 0);
     } catch (e) {
       const err = normalizeError(e);
-      if (err.code === "OTP_REQUIRED") refresh();
+      if (err.code === "OTP_REQUIRED" || err.code === COMPANY_INACTIVE_CODE) refresh();
       // ALREADY_IN_STAGE: another tab withdrew it; the refreshed page shows the real state.
       else if (err.code === "ALREADY_IN_STAGE" || err.code === "STATE_NOT_ALLOWED") refresh();
     }
   };
 
   const withdrawError = withdraw.error
-    ? withdraw.error.code === "ALREADY_IN_STAGE" || withdraw.error.code === "STATE_NOT_ALLOWED"
-      ? withdraw.error.detail
-      : withdraw.error.code === "OTP_REQUIRED"
-        ? ""
-        : withdraw.error.detail || withdraw.error.title
+    ? withdraw.error.code === COMPANY_INACTIVE_CODE
+      ? COMPANY_INACTIVE_MESSAGE
+      : withdraw.error.code === "ALREADY_IN_STAGE" || withdraw.error.code === "STATE_NOT_ALLOWED"
+        ? withdraw.error.detail
+        : withdraw.error.code === "OTP_REQUIRED"
+          ? ""
+          : withdraw.error.detail || withdraw.error.title
     : "";
 
   return (

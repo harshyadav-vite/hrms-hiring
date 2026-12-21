@@ -99,9 +99,11 @@ export function OptionsEditor({ question, disabled }: { question: Question; disa
           <span>
             From list: <strong>{source.name}</strong>
           </span>
-          <Button size="small" variant="text" disabled={disabled || busy} onClick={() => void copyFrom(source, true)} startIcon={<Icon name="RefreshCw" decorative size={14} />}>
-            Refresh
-          </Button>
+          {lists ? (
+            <Button size="small" variant="text" disabled={disabled || busy} onClick={() => void copyFrom(source, true)} startIcon={<Icon name="RefreshCw" decorative size={14} />}>
+              Refresh
+            </Button>
+          ) : null}
           <Button
             size="small"
             variant="text"

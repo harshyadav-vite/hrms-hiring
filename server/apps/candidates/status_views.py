@@ -82,6 +82,7 @@ class WithdrawView(ProblemExtrasMixin, PublicAPIView):
     def post(self, request, token):
         application = application_or_404(request, token)
         require_device(request, application)
+        access.require_company_active_for_write(application)
         data = WithdrawInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         reason = " ".join(data.validated_data["reason"].split())  # one line, no control runs

@@ -68,12 +68,16 @@ describe("RejectDialog", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("option", { name: "Not enough experience" });
     await user.selectOptions(within(dialog).getByLabelText(/Reason/), "r1");
-    await user.click(within(dialog).getByRole("checkbox", { name: /Send rejection email/ }));
-    await user.type(within(dialog).getByLabelText("CC"), "not-an-email");
+    const send = within(dialog).getByRole("checkbox", { name: /Send rejection email/ });
+    await user.click(send);
+    await waitFor(() => expect(send).toBeChecked());
+    // The CC field only exists once the box is ticked; wait for it before typing.
+    const cc = await within(dialog).findByLabelText("CC");
+    await user.type(cc, "not-an-email");
+    await waitFor(() => expect(cc).toHaveValue("not-an-email"));
     await user.click(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(
-      await within(dialog).findByText(/not-an-email is not a valid email/),
-    ).toBeInTheDocument();
+    const error = await within(dialog).findByText(/not-an-email is not a valid email/);
+    expect(error).toBeInTheDocument();
     expect(log.posts.filter((p) => p.url.endsWith("/reject"))).toHaveLength(0);
   });
 });

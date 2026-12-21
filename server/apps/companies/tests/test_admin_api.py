@@ -390,6 +390,76 @@ def rich_vdtc(company):
     return company
 
 
+def test_a_rollback_after_files_were_copied_leaves_no_file_behind(api, tech_admin, rich_vdtc):
+    """U61 (FOLLOWUPS U41): files live in the same database (Document + DocumentBlob), so the
+    logo and offer-template copies written before a failing step vanish with the rollback; there
+    is no separate store to clean."""
+    before = (Document.objects.count(), DocumentBlob.objects.count())
+    resp = api(tech_admin).post(
+        URL,
+        payload(
+            branding={"source": "vdtc"},
+            offerTemplates={"mode": "copy", "source": "vdtc"},
+            members=[{"userId": "11111111-1111-1111-1111-111111111111", "roles": ["hr_admin"]}],
+        ),
+    )
+    assert_problem(resp, 400, "VALIDATION_ERROR")
+    assert (Document.objects.count(), DocumentBlob.objects.count()) == before
+    assert not Company.objects.filter(slug="newco").exists()
+
+
+def unique_violation():
+    """What Django raises for a unique violation: IntegrityError caused by psycopg's error."""
+    from django.db import IntegrityError
+    from psycopg import errors
+
+    error = IntegrityError("duplicate key value violates unique constraint")
+    error.__cause__ = errors.UniqueViolation("duplicate key")
+    return error
+
+
+@pytest.mark.parametrize("step", ["add_first_people", "initialise_company"])
+def test_a_constraint_race_in_a_later_step_is_a_409_and_rolls_back(
+    api, tech_admin, rich_vdtc, newco_body, monkeypatch, step
+):
+    """U61: the is_default check-then-write and the masters bulk insert can lose a race; that is
+    a 409 CONCURRENT_CHANGE (not 500), nothing is created, and a retry works."""
+    real = getattr(create_svc, step)
+
+    def lost_race(*args, **kwargs):
+        real(*args, **kwargs)  # the work happened, then the constraint fired
+        raise unique_violation()
+
+    monkeypatch.setattr(create_svc, step, lost_race)
+    before = Document.objects.count()
+    client = api(tech_admin)
+    body = dict(newco_body, branding={"source": "vdtc"})
+    assert_problem(client.post(URL, body), 409, "CONCURRENT_CHANGE")
+    assert not Company.objects.filter(slug="newco").exists()
+    assert Document.objects.count() == before
+    monkeypatch.setattr(create_svc, step, real)
+    assert client.post(URL, body).status_code == 201
+
+
+def test_another_integrity_error_is_not_called_a_lost_race(
+    api, tech_admin, newco_body, monkeypatch
+):
+    """U61: only a unique violation is CONCURRENT_CHANGE; a check or foreign-key failure is re-raised
+    and falls to the global handler's generic 409 CONFLICT, so it is not mistaken for a race."""
+    from django.db import IntegrityError
+    from psycopg import errors
+
+    def broken(*args, **kwargs):
+        error = IntegrityError("violates check constraint")
+        error.__cause__ = errors.CheckViolation("check")
+        raise error
+
+    monkeypatch.setattr(create_svc, "add_first_people", broken)
+    resp = api(tech_admin).post(URL, newco_body)
+    assert_problem(resp, 409, "CONFLICT")
+    assert not Company.objects.filter(slug="newco").exists()
+
+
 def test_create_copying_everything_from_a_company(api, tech_admin, rich_vdtc):
     body = payload(
         branding={"source": "vdtc", "brandTokens": {"accent": "#00FF00"}},

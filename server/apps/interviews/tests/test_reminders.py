@@ -101,6 +101,18 @@ def test_evening_reminder_skips_a_closed_application(w, make, mail_outbox, freez
     assert mail_outbox.for_type("interview_reminder") == []
 
 
+def test_reminders_skip_an_inactive_company(w, company, make, mail_outbox, freeze_ist):
+    """U61 (AS-265): a deactivated company's candidates and staff get nothing from the jobs."""
+    make("01-12-2026 10:00")
+    make("25-11-2026 10:00")  # past the nudge threshold too
+    company.status = "inactive"
+    company.save(update_fields=["status"])
+    freeze_ist("30-11-2026 18:00")
+    assert tasks.evening_reminder()["due"] == 0
+    assert tasks.unconfirmed_nudge()["due"] == 0
+    assert mail_outbox.for_type("interview_reminder") == []
+
+
 def test_a_rescheduled_interview_gets_a_new_reminder_for_its_new_day(
     w, make, mail_outbox, freeze_ist
 ):

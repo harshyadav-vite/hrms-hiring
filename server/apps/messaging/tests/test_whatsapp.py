@@ -293,7 +293,8 @@ def test_webhook_signature_header_variants_and_case_of_provider(configured, anon
     assert signed_post(anon_api, body, url=other).status_code == 200
 
 
-def test_webhook_needs_no_idempotency_key_and_is_rate_limited(configured, anon_api):
+def test_webhook_needs_no_idempotency_key_and_is_rate_limited(configured, anon_api, freeze_ist):
+    freeze_ist("10-12-2026 10:00")  # one fixed rate-limit window, however slow the machine is
     body = b"{}"
     anon_api.auto_key = False
     assert signed_post(anon_api, body).status_code == 200

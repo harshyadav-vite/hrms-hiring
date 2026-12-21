@@ -364,3 +364,17 @@ def test_confirm_event_has_no_reason_source_key(cand):
     assert answer(cand, "confirm").status_code == 200
     event = Event.objects.get(event_type="interviews.interview.candidate_responded")
     assert "reason_source" not in event.payload
+
+
+def test_an_inactive_company_does_not_offer_confirm_or_decline(cand):
+    """U61 (AS-281): the card says it cannot be answered, as the server will refuse it."""
+    from apps.applications.models import Application
+
+    section = registries.status_sections._items["interviews"][1]
+    assert section(cand.application)["items"][0]["can_respond"] is True
+    cand.application.company.__class__.objects.filter(pk=cand.application.company_id).update(
+        status="inactive"
+    )
+    fresh = Application.objects.select_related("company", "job_post").get(pk=cand.application.pk)
+    assert section(fresh)["items"][0]["can_respond"] is False
+    assert answer(cand, "confirm").status_code == 409

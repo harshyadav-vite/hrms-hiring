@@ -6,7 +6,9 @@ apply flow never reads masters. ``optionSource`` is only a bookmark for the buil
 
 * a draft, template or version may only name lists of its own company (``check_company_sources``);
 * the public form payload leaves it out (``public_schema``): visitors get the copied options and
-  nothing that identifies a master row (SEC-V16-04).
+  no ``optionSource`` and so no master row id (SEC-V16-04). Each copied option id is the last 12 hex
+  digits of its row's UUID (``option_id_for``): 48 random bits of it, not the whole id, so it cannot
+  be used to read the row, and the list endpoints are authenticated and company scoped (AS-279).
 """
 
 from __future__ import annotations
@@ -31,7 +33,8 @@ def option_id_for(row_id) -> str:
 
     Twin of ``listOptionId`` in ``client/src/form-engine/builder/optionSource.ts``: the same row
     always gives the same option id, so a refresh keeps the ids of unchanged items. (The first
-    digits of a UUIDv7 are a timestamp, so the random tail is used.)
+    digits of a UUIDv7 are a timestamp, so the random tail is used. Two rows of one list can in
+    theory share the tail, 2^-48 per pair; the client then gives the later option a fresh id.)
     """
     return "o" + uuid.UUID(str(row_id)).hex[-12:]
 

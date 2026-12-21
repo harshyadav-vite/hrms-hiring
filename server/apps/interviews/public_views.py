@@ -75,6 +75,7 @@ class ConfirmView(ProblemExtrasMixin, PublicAPIView):
 
     def post(self, request, token, id):
         application = _resolve(request, token)
+        access.require_company_active_for_write(application)
         _interview(application, id)
         respond.candidate_respond(
             application, id, response="confirmed", ip=client_ip(request), request=request
@@ -87,6 +88,7 @@ class DeclineView(ProblemExtrasMixin, PublicAPIView):
 
     def post(self, request, token, id):
         application = _resolve(request, token)
+        access.require_company_active_for_write(application)
         _interview(application, id)
         data = DeclineInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
