@@ -54,7 +54,19 @@ describe("master list hooks (U44)", () => {
     await waitFor(() => expect(result.current.data).toEqual(["MS Excel", "MS Word"]));
     expect(seen[0]?.searchParams.get("search")).toBe("ms");
     expect(seen[0]?.searchParams.get("status")).toBe("active");
-    expect(seen[0]?.searchParams.get("pageSize")).toBe("20");
+    expect(seen[0]?.searchParams.get("pageSize")).toBe("25");
+    // exact query: the server only accepts page sizes 25/50/100/250 (anything else is a 400)
+    expect(seen[0]?.search).toBe("?status=active&pageSize=25&search=ms");
+  });
+
+  it("shows at most `limit` suggestions even though the page size is 25", async () => {
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/skills", () =>
+        page(Array.from({ length: 25 }, (_, i) => ({ id: `s${i}`, name: `Skill ${i}`, ...base }))),
+      ),
+    );
+    const { result } = renderHook(() => useSkillSuggestions("vdtc", "", 20), { wrapper });
+    await waitFor(() => expect(result.current.data).toHaveLength(20));
   });
 
   it("reads the skills that are not in the list", async () => {

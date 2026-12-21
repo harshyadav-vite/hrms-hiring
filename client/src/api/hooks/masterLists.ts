@@ -119,6 +119,11 @@ async function fetchActive<Row>(
 
 // --- skills ---------------------------------------------------------------------------------
 
+/** Page sizes the server accepts (server/core/pagination.py PAGE_SIZES); anything else is a 400. */
+const SERVER_PAGE_SIZES = [25, 50, 100, 250] as const;
+const pageSizeFor = (n: number): number =>
+  SERVER_PAGE_SIZES.find((s) => s >= n) ?? SERVER_PAGE_SIZES[SERVER_PAGE_SIZES.length - 1]!;
+
 /**
  * Names of active skills matching `search` (server search, at most `limit`, default 20), for the
  * job builder's suggestions. Pass an already debounced `search`. Free typing stays allowed.
@@ -135,10 +140,10 @@ export function useSkillSuggestions(
     queryKey: ["masters", company, "skills-suggest", term, limit],
     queryFn: async ({ signal }) => {
       const res = await api.get<ListResponse<SkillRow>>(cpath(company, "/masters/skills"), {
-        params: { status: "active", pageSize: String(limit), ...(term ? { search: term } : {}) },
+        params: { status: "active", pageSize: String(pageSizeFor(limit)), ...(term ? { search: term } : {}) },
         signal,
       });
-      return res.data.results.map((r) => r.name);
+      return res.data.results.slice(0, limit).map((r) => r.name);
     },
     staleTime: 60_000,
   });

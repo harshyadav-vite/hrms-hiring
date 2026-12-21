@@ -140,10 +140,10 @@ export function useWizardUsers(search: string, enabled: boolean) {
     queryFn: async ({ signal }) =>
       (
         await api.get<ListResponse<PickablePerson>>("/users", {
-          params: { search, status: "active", pageSize: 20, sort: "fullName" },
+          params: { search, status: "active", pageSize: 25, sort: "fullName" },
           signal,
         })
-      ).data.results,
+      ).data.results.slice(0, 20),
   });
 }
 
