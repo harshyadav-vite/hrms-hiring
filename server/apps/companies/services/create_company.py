@@ -16,6 +16,7 @@ existing set-up checklist.
 
 from __future__ import annotations
 
+import structlog
 from django.db import IntegrityError, transaction
 
 from apps.accounts.models import CompanyMembership, User, validate_roles
@@ -29,6 +30,8 @@ from core.errors import Conflict, Forbidden, ValidationFailed
 from core.events import record_event
 from core.middleware import clear_public_origins_cache
 from core.tenancy import build_context
+
+log = structlog.get_logger("hrms.companies")
 
 MAX_MEMBERS = 50
 CREATED_FIELDS = (
@@ -282,17 +285,27 @@ def create_company(*, actor: User, data: dict, request=None) -> tuple[Company, d
             request=request,
             payload={"after": snapshot(company, CREATED_FIELDS)},
         )
-        ctx = build_context(actor, company)
-        if branding.get("source"):
-            source = source_company(ctx, branding, "branding")
-            copy_branding(source, company, overrides=overrides, actor=actor, request=request)
-        elif overrides:
-            company.brand_tokens = validators.normalize_brand_tokens(
-                company.brand_tokens, overrides
-            )
-            company.save()
-        initialised = initialise_company(company, options=options, ctx=ctx, request=request)
-        made = add_first_people(company, members, actor=actor, request=request)
+        try:
+            ctx = build_context(actor, company)
+            if branding.get("source"):
+                source = source_company(ctx, branding, "branding")
+                copy_branding(source, company, overrides=overrides, actor=actor, request=request)
+            elif overrides:
+                company.brand_tokens = validators.normalize_brand_tokens(
+                    company.brand_tokens, overrides
+                )
+                company.save()
+            initialised = initialise_company(company, options=options, ctx=ctx, request=request)
+            made = add_first_people(company, members, actor=actor, request=request)
+        except IntegrityError:
+            # A constraint lost a race (a user's default membership taken by a parallel create, or
+            # a masters bulk insert against a row added meanwhile). The whole transaction rolls back
+            # and the idempotency key is released, so a retry works (FOLLOWUPS U41, AS-281).
+            log.warning("companies.create.constraint_race", slug=slug)
+            raise Conflict(
+                "Another change happened at the same time. Nothing was created; please try again.",
+                code="CONCURRENT_CHANGE",
+            ) from None
         transaction.on_commit(clear_public_origins_cache)
 
     warnings = []
