@@ -120,6 +120,87 @@ def test_preflight_lists_our_headers(anon_api, company):
     )
 
 
+# --- CORS: public paths and credentials (AS-285, BUG-U59-02) ---------------------------------------------
+
+DEV_SPA = "http://127.0.0.1:5173"
+
+
+@pytest.fixture
+def dev_split(settings):
+    """The dev layout: the SPA and the API on different origins, the SPA listed in the env."""
+    settings.CORS_ALLOWED_ORIGINS = ["https://hrms.vdtc.co.in", DEV_SPA]
+
+
+def test_public_path_gives_the_apps_own_origin_credentials(anon_api, company):
+    resp = anon_api.get("/api/v1/public/ping", HTTP_ORIGIN="https://hrms.vdtc.co.in")
+    assert resp["Access-Control-Allow-Origin"] == "https://hrms.vdtc.co.in"
+    assert resp["Access-Control-Allow-Credentials"] == "true"
+    assert "origin" in resp["Vary"].lower()
+
+
+def test_public_path_gives_the_configured_dev_origin_credentials(anon_api, company, dev_split):
+    resp = anon_api.get("/api/v1/public/ping", HTTP_ORIGIN=DEV_SPA)
+    assert resp["Access-Control-Allow-Origin"] == DEV_SPA
+    assert resp["Access-Control-Allow-Credentials"] == "true"
+
+
+def test_public_path_never_answers_a_wildcard_with_credentials(anon_api, company, dev_split):
+    for origin in (DEV_SPA, "https://hrms.vdtc.co.in", "https://vdtc.co.in"):
+        resp = anon_api.get("/api/v1/public/ping", HTTP_ORIGIN=origin)
+        assert resp["Access-Control-Allow-Origin"] == origin != "*"
+
+
+def test_public_path_refuses_a_foreign_origin_even_with_the_dev_origin_set(
+    anon_api, company, dev_split
+):
+    for origin in ("https://evil.example", "http://127.0.0.1:5174", "http://localhost:5173", "null"):
+        resp = anon_api.get("/api/v1/public/ping", HTTP_ORIGIN=origin)
+        assert "Access-Control-Allow-Origin" not in resp, origin
+        assert "Access-Control-Allow-Credentials" not in resp, origin
+
+
+def test_a_company_site_still_gets_no_credentials_with_the_dev_origin_set(
+    anon_api, company, dev_split
+):
+    resp = anon_api.get("/api/v1/public/ping", HTTP_ORIGIN="https://vdtc.co.in")
+    assert resp["Access-Control-Allow-Origin"] == "https://vdtc.co.in"
+    assert "Access-Control-Allow-Credentials" not in resp
+
+
+def test_public_preflight_from_the_dev_origin_allows_credentials(anon_api, company, dev_split):
+    resp = anon_api.options(
+        "/api/v1/public/ping",
+        HTTP_ORIGIN=DEV_SPA,
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="idempotency-key,content-type",
+    )
+    assert resp.status_code == 200
+    assert resp["Access-Control-Allow-Origin"] == DEV_SPA
+    assert resp["Access-Control-Allow-Credentials"] == "true"
+    assert "idempotency-key" in resp["Access-Control-Allow-Headers"].lower()
+    assert "POST" in resp["Access-Control-Allow-Methods"]
+
+
+def test_public_preflight_from_a_foreign_origin_gets_nothing(anon_api, company, dev_split):
+    resp = anon_api.options(
+        "/api/v1/public/ping",
+        HTTP_ORIGIN="https://evil.example",
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+    )
+    assert "Access-Control-Allow-Origin" not in resp
+    assert "Access-Control-Allow-Credentials" not in resp
+
+
+def test_public_preflight_from_a_company_site_has_no_credentials(anon_api, company, dev_split):
+    resp = anon_api.options(
+        "/api/v1/public/ping",
+        HTTP_ORIGIN="https://vdtc.co.in",
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+    )
+    assert resp["Access-Control-Allow-Origin"] == "https://vdtc.co.in"
+    assert "Access-Control-Allow-Credentials" not in resp
+
+
 def test_origin_normalisation():
     assert origin_of("HTTPS://Vdtc.co.in/careers?x=1") == "https://vdtc.co.in"
     assert origin_of("not a url") == "" and origin_of("") == ""
