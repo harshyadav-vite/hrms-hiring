@@ -116,6 +116,16 @@ function Toolbar({ buttons, controls }: { buttons: ToolButton[]; controls: strin
   );
 }
 
+/** The editor's contenteditable element, or null while the view is not attached yet. */
+function mountedDom(editor: Editor): HTMLElement | null {
+  if (editor.isDestroyed) return null;
+  try {
+    return editor.view.dom;
+  } catch {
+    return null;
+  }
+}
+
 /** The Tiptap editor behind `RichTextField`. Loaded lazily: the public careers bundle never has it. */
 export default function RichTextEditor(props: RichTextEditorProps) {
   const { onChange, onBlur, onEditor, onRefused, value } = props;
@@ -159,13 +169,24 @@ export default function RichTextEditor(props: RichTextEditorProps) {
   }, [editor, onEditor]);
 
   // aria attributes follow the field's state (they are set once at creation otherwise).
+  // Tiptap 3 attaches the view only when EditorContent mounts, and `editor.view` throws until then;
+  // whether this effect runs before or after that depends on React's commit timing, so apply now if
+  // the view is there and again on the editor's "mount" event.
   useEffect(() => {
-    const el = editor?.view.dom;
-    if (!el) return;
-    el.setAttribute("aria-invalid", props.invalid ? "true" : "false");
-    if (props.required) el.setAttribute("aria-required", "true");
-    if (props.describedBy) el.setAttribute("aria-describedby", props.describedBy);
-    else el.removeAttribute("aria-describedby");
+    if (!editor) return;
+    const apply = () => {
+      const el = mountedDom(editor);
+      if (!el) return;
+      el.setAttribute("aria-invalid", props.invalid ? "true" : "false");
+      if (props.required) el.setAttribute("aria-required", "true");
+      if (props.describedBy) el.setAttribute("aria-describedby", props.describedBy);
+      else el.removeAttribute("aria-describedby");
+    };
+    apply();
+    editor.on("mount", apply);
+    return () => {
+      editor.off("mount", apply);
+    };
   }, [editor, props.invalid, props.required, props.describedBy]);
 
   // A value set from outside (form reset, a newer version) is adopted; what the editor itself wrote
