@@ -23,7 +23,7 @@ NUDGE_AFTER = dt.timedelta(hours=48)
 def _qs():
     return Interview.objects.select_related(
         "application", "application__candidate", "application__job_post", "application__company"
-    ).filter(state="scheduled", application__is_open=True)
+    ).filter(state="scheduled", application__is_open=True, application__company__status="active")
 
 
 def _send(interview: Interview, *, kind: str, key: str) -> str:

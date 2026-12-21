@@ -183,6 +183,23 @@ describe("Refresh and Unlink", () => {
     expect(q.options).toHaveLength(3);
   });
 
+  it("hides Refresh (but keeps Unlink) when the question is linked and there is no list provider", async () => {
+    const source = { type: "answerList" as const, id: LIST_ID, name: "Notice period" };
+    const kit = fakeLists();
+    const h = await build(kit.lists);
+    await fill(h, /^Notice period/);
+    await screen.findByText(/From list:/);
+    const linkedSchema = await emitted(h);
+    h.result.unmount();
+    const bare = mountBuilder({ initial: linkedSchema });
+    const outline = await screen.findByRole("navigation", { name: "Form outline" });
+    await bare.user.click(within(outline).getByText("Notice period"));
+    await screen.findByText(/From list:/);
+    expect(flatQuestions(await emitted(bare)).at(-1)?.optionSource).toEqual(source);
+    expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unlink" })).toBeInTheDocument();
+  });
+
   it("is axe-clean with the menu closed and open", async () => {
     const { h } = await linked();
     expect(await axeViolations(h.result.container)).toEqual([]);

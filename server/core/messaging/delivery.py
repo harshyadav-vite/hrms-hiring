@@ -27,6 +27,10 @@ log = structlog.get_logger("hrms.messaging")
 
 MAX_ATTEMPTS = 6  # the first try plus 5 retries (task max_retries=5)
 
+# Nothing is sent for a deactivated company (AS-283) except what keeps a person able to sign in or
+# to open the read-only status page: the one-time code and the account-security mails.
+SENT_WHEN_COMPANY_INACTIVE = frozenset({"otp_code", "staff_password_reset", "staff_new_device"})
+
 
 class DeliveryRetry(Exception):
     """Raised after a transport error so the task retries with backoff."""
@@ -109,6 +113,17 @@ def deliver(message_id) -> OutboundMessage | None:
     message = _claim(message_id)
     if message is None:
         return None
+
+    if message.company.status != "active" and message.email_type not in SENT_WHEN_COMPANY_INACTIVE:
+        # Deactivated after the message was queued (or while it waited for a retry): final, nothing
+        # is sent, and the reason is on the row and in the event (AS-283).
+        _finish(
+            message,
+            state=OutboundMessage.STATE_FAILED,
+            code="COMPANY_INACTIVE",
+            error="The company was deactivated before this message was sent.",
+        )
+        return message
 
     if message.channel != "email":
         channel = registry.get_channel(message.channel)

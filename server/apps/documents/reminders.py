@@ -38,7 +38,7 @@ def due_requests(today: dt.date):
         DocumentRequest.objects.filter(
             state__in=common.OPEN_FOR_CANDIDATE, due_at__gte=start, due_at__lt=end
         )
-        .filter(application__is_open=True)
+        .filter(application__is_open=True, application__company__status="active")
         .select_related("application__candidate", "application__job_post", "application__company")
         .order_by("created_at", "id")
     )

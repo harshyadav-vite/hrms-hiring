@@ -128,7 +128,8 @@ def public_status_payload(application: Application) -> dict:
             "company_slug": company.slug,
             "submitted_at": application.submitted_at,
             "status": candidate_label(application.stage),
-            "can_withdraw": bool(application.is_open),
+            # an inactive company refuses candidate writes (AS-281): do not offer the button
+            "can_withdraw": bool(application.is_open) and company.status == "active",
             "is_closed": not application.is_open,
         },
         "timeline": timeline_for(application),

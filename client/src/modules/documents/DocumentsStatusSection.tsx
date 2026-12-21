@@ -10,6 +10,7 @@ import {
   uploadPublicDocument,
   type DocumentsSection,
 } from "@/api/hooks/documents";
+import { COMPANY_INACTIVE_CODE, COMPANY_INACTIVE_MESSAGE } from "@/api/hooks/status";
 import { FormRenderer, type FormRendererHandle } from "@/form-engine";
 import type { AnswerMap, FileRef, Question } from "@/form-engine/schema";
 import { ToneChip, type Tone } from "@/shared/components/chips";
@@ -108,10 +109,18 @@ export function DocumentsStatusSection({ token, data, refresh }: Props) {
     });
   }, []);
 
-  const fail = useCallback((e: unknown, fallback: string) => {
-    const error = normalizeError(e);
-    setNotice(error.detail || error.title || fallback);
-  }, []);
+  const fail = useCallback(
+    (e: unknown, fallback: string) => {
+      const error = normalizeError(e);
+      if (error.code === COMPANY_INACTIVE_CODE) {
+        setNotice(COMPANY_INACTIVE_MESSAGE);
+        refresh(); // the refreshed page no longer offers the upload and Submit buttons
+        return;
+      }
+      setNotice(error.detail || error.title || fallback);
+    },
+    [refresh],
+  );
 
   const uploader = useCallback(
     async (file: File, q: Question): Promise<FileRef> => {

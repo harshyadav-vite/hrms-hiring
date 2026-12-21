@@ -58,6 +58,16 @@ def test_the_whole_ist_day_counts_not_just_ten_oclock(due_on_the_third, mail_out
     assert len(reminders(mail_outbox)) == 1
 
 
+def test_an_inactive_company_gets_no_reminder(due_on_the_third, mail_outbox):
+    """U61 (AS-265): reminders stop when the company is deactivated."""
+    company = due_on_the_third.w.app.company
+    company.status = "inactive"
+    company.save(update_fields=["status"])
+    with at("01-12-2026 10:00"):
+        assert due_reminder()["sent"] == 0
+    assert reminders(mail_outbox) == []
+
+
 def test_beat_twice_sends_one_email(due_on_the_third, mail_outbox):
     with at("01-12-2026 10:00"):
         due_reminder()

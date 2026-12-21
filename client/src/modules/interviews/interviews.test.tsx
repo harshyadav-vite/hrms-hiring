@@ -500,6 +500,28 @@ describe("StatusInterviewsSectionView", () => {
     return calls;
   }
 
+  it("explains a 409 COMPANY_INACTIVE and asks the page to reload", async () => {
+    server.use(
+      http.post("*/api/v1/public/applications/tok-1/interviews/:id/confirm", () =>
+        HttpResponse.json(
+          { code: "COMPANY_INACTIVE", title: "Conflict", detail: "Server wording", traceId: "t" },
+          { status: 409, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      ),
+    );
+    const refresh = vi.fn();
+    renderWithProviders(
+      <StatusInterviewsSectionView
+        token="tok-1"
+        data={{ items: [makeStatusItem(1)] }}
+        refresh={refresh}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("This company is no longer accepting changes through this page.")).toBeInTheDocument();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
   it("shows the card in the documented wording and confirms once", async () => {
     const calls = publicAnswers();
     const refresh = vi.fn();

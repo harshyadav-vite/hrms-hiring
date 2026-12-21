@@ -93,6 +93,7 @@ class AcceptInputSerializer(serializers.Serializer):
 class AcceptView(_Base):
     def post(self, request, token):
         application = trusted_application(request, token)
+        access.require_company_active_for_write(application)
         data = AcceptInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         payload = candidate_service.accept(
@@ -113,6 +114,7 @@ class DeclineInputSerializer(serializers.Serializer):
 class DeclineView(_Base):
     def post(self, request, token):
         application = trusted_application(request, token)
+        access.require_company_active_for_write(application)
         data = DeclineInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         payload = candidate_service.decline(

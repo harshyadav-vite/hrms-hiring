@@ -27,6 +27,11 @@ export interface StatusApplication {
   isClosed: boolean;
 }
 
+/** 409 from every candidate write when the company has been deactivated (AS-281). */
+export const COMPANY_INACTIVE_CODE = "COMPANY_INACTIVE";
+export const COMPANY_INACTIVE_MESSAGE =
+  "This company is no longer accepting changes through this page.";
+
 export interface TimelineEntry {
   label: string;
   at: string;

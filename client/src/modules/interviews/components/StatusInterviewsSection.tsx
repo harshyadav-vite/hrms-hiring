@@ -9,6 +9,7 @@ import {
 } from "@/api/hooks/interviews";
 import { ReasonPicker } from "@/shared/components/fields";
 import { formatDateLong, formatTime } from "@/shared/utils/format";
+import { COMPANY_INACTIVE_CODE, COMPANY_INACTIVE_MESSAGE } from "@/api/hooks/status";
 import { REASON_MAX } from "../schemas";
 
 function isSection(data: unknown): data is StatusInterviewsSection {
@@ -92,11 +93,14 @@ function Card({
   item,
   reasonOptions,
   onAnswered,
+  onStale,
 }: {
   token: string;
   reasonOptions?: readonly string[] | undefined;
   item: StatusInterviewItem;
   onAnswered(message: string): void;
+  /** The server refused because the page is out of date (the company was deactivated). */
+  onStale(): void;
 }) {
   const headingId = useId();
   const [declining, setDeclining] = useState(false);
@@ -120,10 +124,13 @@ function Card({
       );
     } catch (e) {
       const err = normalizeError(e);
+      if (err.code === COMPANY_INACTIVE_CODE) onStale();
       setError(
-        err.status === 409
-          ? "This interview can no longer be answered here. Please reload the page."
-          : "We could not save your answer. Please try again.",
+        err.code === COMPANY_INACTIVE_CODE
+          ? COMPANY_INACTIVE_MESSAGE
+          : err.status === 409
+            ? "This interview can no longer be answered here. Please reload the page."
+            : "We could not save your answer. Please try again.",
       );
     }
   };
@@ -289,6 +296,7 @@ export function StatusInterviewsSectionView({
             setMessage(m);
             refresh();
           }}
+          onStale={refresh}
         />
       ))}
     </section>

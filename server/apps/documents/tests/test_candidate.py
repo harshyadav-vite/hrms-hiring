@@ -512,3 +512,13 @@ def test_submit_rechecks_type_and_size_from_the_stored_record(requested):
     assert set(body["fieldErrors"]) == {"qpancard"}
     requested.doc_request.refresh_from_db()
     assert requested.doc_request.state == "sent"
+
+
+def test_an_inactive_company_does_not_offer_upload_or_submit(w, requested):
+    """U61 (AS-281): canEdit and canSubmit follow what the server will accept."""
+    assert section(requested)["canEdit"] is True
+    w.app.company.__class__.objects.filter(pk=w.app.company_id).update(status="inactive")
+    body = section(requested)
+    assert body["canEdit"] is False and body["canSubmit"] is False
+    resp = requested.client.post(f"{requested.base}/documents/submit", {}, format="json")
+    assert_problem(resp, 409, "COMPANY_INACTIVE")
