@@ -96,6 +96,19 @@ def test_rehire_requisition_creates_a_job_with_defaults_and_short_form(
     )
     assert published["state"] == "published", published
 
+    # link only: off the careers list, but the job's own link works
+    listed = ok(anon_api.get(f"/api/v1/public/companies/{company.slug}/jobs"))
+    rows = listed["results"] if isinstance(listed, dict) else listed
+    assert job_id not in [row["id"] for row in rows], "a link-only job is not listed"
+    assert (
+        ok(
+            anon_api.get(
+                f"/api/v1/public/companies/{company.slug}/jobs/{JobPost.objects.get(pk=job_id).slug}"
+            )
+        )["id"]
+        == job_id
+    )
+
     # a candidate applies through the short form
     job.refresh_from_db()
     sign_in_candidate(anon_api, job, sent_code)
