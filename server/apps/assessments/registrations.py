@@ -2,7 +2,8 @@
 
 * ``document_access`` for ``assessment.paper`` and ``assessment.answer_key``;
 * ``file_rules``: PDF only, 10 MB;
-* ``job_readiness``: ``MAX_MARKS_MISSING`` until the job has a test set with max marks;
+* ``job_readiness``: ``MAX_MARKS_MISSING`` until the job has a test set with max marks. A rehire job
+  (v1.6) needs no test set (AS-284);
 * ``job_clone_hooks``: a cloned job starts with a copy of the test set;
 * ``applicant_summary_fields``: ``assessment`` = the latest score for team views (U26).
 """
@@ -13,6 +14,7 @@ from apps.assessments import services
 from apps.assessments.models import AssessmentFile
 from apps.assessments.selectors import current_assessment, summary_provider
 from apps.jobs.scoping import job_permissions
+from apps.jobs.services.rehire_defaults import is_rehire
 from core import registries
 
 PAPER_KEY = "assessments.view"
@@ -57,6 +59,8 @@ def _document_access(ctx, document, action: str) -> bool:
 
 def _max_marks_ready(job) -> list[str]:
     current = current_assessment(job)
+    if current is None and is_rehire(job.requisition):
+        return []  # user decision 15-12-2026: rehire jobs skip the test (AS-284)
     return [] if current is not None and current.max_marks else ["MAX_MARKS_MISSING"]
 
 
