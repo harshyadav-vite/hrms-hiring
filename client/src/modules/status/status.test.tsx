@@ -165,6 +165,28 @@ describe("status page", () => {
     expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull();
   });
 
+  it("explains a 409 COMPANY_INACTIVE on withdraw and reloads the page", async () => {
+    let loads = 0;
+    server.use(
+      http.get(URL_PATTERN, () => {
+        loads += 1;
+        return HttpResponse.json(payload(loads > 1 ? { canWithdraw: false } : {}));
+      }),
+      http.post(`${URL_PATTERN}/withdraw`, () =>
+        problem(409, "COMPANY_INACTIVE", "This employer is not taking changes."),
+      ),
+    );
+    const u = user();
+    renderApp(registry, { route: ROUTE });
+    await u.click(await screen.findByRole("button", { name: "Withdraw application" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await u.click(within(dialog).getByRole("button", { name: "Withdraw application" }));
+    expect(
+      await screen.findByText("This company is no longer accepting changes through this page."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull());
+  });
+
   it("offers the company's withdraw reasons, sends the picked text, and Other lets them type", async () => {
     const bodies: unknown[] = [];
     server.use(

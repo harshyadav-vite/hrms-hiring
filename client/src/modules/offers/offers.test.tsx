@@ -708,6 +708,24 @@ describe("OfferStatusSection", () => {
     expect(posted).toBe(0);
   });
 
+  it("explains a 409 COMPANY_INACTIVE on accept and asks the page to reload", async () => {
+    server.use(
+      http.post(`${PUBLIC_BASE}/accept`, () =>
+        HttpResponse.json(
+          { code: "COMPANY_INACTIVE", title: "Conflict", detail: "Server wording", traceId: "t" },
+          { status: 409, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      ),
+    );
+    const { refresh } = renderSection(section());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("checkbox", { name: "I accept this offer" }));
+    await user.type(screen.getByRole("textbox", { name: /Type your full name/ }), "Asha Rao");
+    await user.click(screen.getByRole("button", { name: "Accept offer" }));
+    expect(await screen.findByText("This company is no longer accepting changes through this page.")).toBeInTheDocument();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
   it("accepts with the typed name and then shows the thank-you without the buttons", async () => {
     const bodies: unknown[] = [];
     server.use(

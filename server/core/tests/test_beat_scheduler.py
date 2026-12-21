@@ -102,6 +102,10 @@ def test_database_scheduler_builds_from_synced_rows_and_sends_the_due_task(freez
             continue
         due, next_check = entry.is_due()
         assert isinstance(next_check, (int, float)), name
+    # Close it while the database is still there: left to the garbage collector it would sync after
+    # the test database is dropped and log "database does not exist" at exit.
+    with mock.patch("django_celery_beat.schedulers.close_old_connections"):
+        scheduler.close()
 
 
 def test_every_synced_crontab_is_ist_and_has_a_next_run():

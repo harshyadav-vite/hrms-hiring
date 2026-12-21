@@ -33,6 +33,7 @@ from core.tenancy import build_context
 
 log = structlog.get_logger("hrms.companies")
 
+UNIQUE_VIOLATION = "23505"  # PostgreSQL SQLSTATE
 MAX_MEMBERS = 50
 CREATED_FIELDS = (
     "name",
@@ -297,11 +298,21 @@ def create_company(*, actor: User, data: dict, request=None) -> tuple[Company, d
                 company.save()
             initialised = initialise_company(company, options=options, ctx=ctx, request=request)
             made = add_first_people(company, members, actor=actor, request=request)
-        except IntegrityError:
-            # A constraint lost a race (a user's default membership taken by a parallel create, or
-            # a masters bulk insert against a row added meanwhile). The whole transaction rolls back
-            # and the idempotency key is released, so a retry works (FOLLOWUPS U41, AS-281).
-            log.warning("companies.create.constraint_race", slug=slug)
+        except IntegrityError as exc:
+            # Only a unique violation is a lost race (a user's default membership taken by a
+            # parallel create, a masters bulk insert against a row added meanwhile). Anything else
+            # (a check or foreign key failure) is a bug: re-raised, never called a race. Everything
+            # rolls back; the client sends a new Idempotency-Key after a 409, so a retry works
+            # (the store keeps the 409 for the old key; AS-282).
+            cause = exc.__cause__
+            if getattr(cause, "sqlstate", None) != UNIQUE_VIOLATION:
+                raise
+            diag = getattr(cause, "diag", None)  # the constraint name only, never the values
+            log.warning(
+                "companies.create.constraint_race",
+                slug=slug,
+                constraint=getattr(diag, "constraint_name", None),
+            )
             raise Conflict(
                 "Another change happened at the same time. Nothing was created; please try again.",
                 code="CONCURRENT_CHANGE",

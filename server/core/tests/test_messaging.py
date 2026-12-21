@@ -4,6 +4,7 @@ from unittest import mock
 import pytest
 from django.core import mail
 from django.test import override_settings
+from django.utils import timezone
 
 from core.errors import ValidationFailed
 from core.messaging import (
@@ -328,6 +329,26 @@ def test_attachments_are_loaded_from_documents(company):
     deliver(row.id)
     name, data, ctype = mail.outbox[0].attachments[0]
     assert name == "Offer Letter.pdf" and data == pdf and ctype == "application/pdf"
+
+
+def test_nothing_is_sent_after_the_company_is_deactivated(company):
+    """U61 (AS-283): a message queued before deactivation fails with a reason, the requeue task
+    cannot bring it back, and a one-time code (needed to read the status page) still goes."""
+    row = queue(company)
+    code = queue(company, email_type="otp_code", context={**CONTEXT, "otp_code": "123456"})
+    company.status = "inactive"
+    company.save(update_fields=["status"])
+    OutboundMessage.objects.filter(pk=row.pk).update(
+        updated_at=timezone.now() - dt.timedelta(hours=1)
+    )
+    assert requeue_stale_messages()["requeued"] == 1  # the code row is fresh, not stale
+    row.refresh_from_db()
+    assert row.state == "failed" and row.error_code == "COMPANY_INACTIVE" and row.sent_at is None
+    assert mail.outbox == []
+    assert_event("messaging.message.failed", subject=row)
+    deliver(code.id)
+    code.refresh_from_db()
+    assert code.state == "sent" and len(mail.outbox) == 1
 
 
 def test_whatsapp_channel_is_off():

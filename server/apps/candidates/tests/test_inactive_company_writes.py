@@ -89,3 +89,11 @@ def test_reactivating_the_company_lifts_the_refusal(application, company):
     company.status = "active"
     company.save(update_fields=["status"])
     assert client.post(f"{BASE}/{token}/withdraw", {}, format="json").status_code == 200
+
+
+def test_the_status_payload_does_not_offer_withdraw_for_an_inactive_company(application, company):
+    client, token = trusted(application), token_for(application)
+    assert client.get(f"{BASE}/{token}").json()["application"]["canWithdraw"] is True
+    company.status = "inactive"
+    company.save(update_fields=["status"])
+    assert client.get(f"{BASE}/{token}").json()["application"]["canWithdraw"] is False

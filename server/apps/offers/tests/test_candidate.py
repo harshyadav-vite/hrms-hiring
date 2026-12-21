@@ -363,3 +363,12 @@ def test_decline_without_a_reason_leaves_reason_source_out(o):
     assert decline(o).status_code == 200
     event = Event.objects.get(event_type="offers.letter.declined")
     assert "reason_source" not in event.payload and event.payload["has_reason"] is False
+
+
+def test_an_inactive_company_does_not_offer_the_reply_buttons(o):
+    """U61 (AS-281): the flag must match what the server will accept."""
+    assert o.client.get(f"{o.base}/offer").json()["canRespond"] is True
+    o.app.company.__class__.objects.filter(pk=o.app.company_id).update(status="inactive")
+    body = o.client.get(f"{o.base}/offer").json()
+    assert body["canRespond"] is False
+    assert_problem(accept(o), 409, "COMPANY_INACTIVE")

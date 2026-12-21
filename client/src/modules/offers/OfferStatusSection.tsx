@@ -20,6 +20,7 @@ import {
   publicOfferPdfPath,
   type OfferSection,
 } from "@/api/hooks/offers";
+import { COMPANY_INACTIVE_CODE, COMPANY_INACTIVE_MESSAGE } from "@/api/hooks/status";
 import { ToneChip, type Tone } from "@/shared/components/chips";
 import { ReasonPicker, TextField, focusFirstInvalid } from "@/shared/components/fields";
 import { DocumentViewer, publicSource } from "@/shared/components/viewer";
@@ -144,8 +145,10 @@ export function OfferStatusSection({ token, data, refresh, reasonOptions }: Prop
         const error = normalizeError(e);
         const placed = error.code === "VALIDATION_ERROR" && applyFieldErrors(e, form.setError);
         if (!placed) {
-          setNotice(error.detail || error.title);
-          if (error.code === "OFFER_NOT_OPEN") refresh();
+          setNotice(
+            error.code === COMPANY_INACTIVE_CODE ? COMPANY_INACTIVE_MESSAGE : error.detail || error.title,
+          );
+          if (error.code === "OFFER_NOT_OPEN" || error.code === COMPANY_INACTIVE_CODE) refresh();
         }
       }
     },
@@ -160,8 +163,10 @@ export function OfferStatusSection({ token, data, refresh, reasonOptions }: Prop
       setDeclining(false);
     } catch (e) {
       const error = normalizeError(e);
-      setDeclineError(error.detail || error.title);
-      if (error.code === "OFFER_NOT_OPEN") refresh();
+      setDeclineError(
+        error.code === COMPANY_INACTIVE_CODE ? COMPANY_INACTIVE_MESSAGE : error.detail || error.title,
+      );
+      if (error.code === "OFFER_NOT_OPEN" || error.code === COMPANY_INACTIVE_CODE) refresh();
     } finally {
       setDeclinePending(false);
     }

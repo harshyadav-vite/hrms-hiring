@@ -65,6 +65,7 @@ def can_respond(application, letter: OfferLetter | None) -> bool:
         and letter.state == "released"
         and application.is_open
         and application.stage == "offer"
+        and application.company.status == "active"  # AS-281
     )
 
 
