@@ -74,3 +74,36 @@ def job_detail(api, user, company, job_id) -> dict:
 
 def public_job(anon, job) -> dict:
     return ok(anon.get(public_base_job(job)))
+
+
+# --- offers (W4 world) -----------------------------------------------------------------------------
+
+
+def offer_ready(api, w) -> None:
+    """The W4 chain up to the verified documents: attendance, one score, the panel decision, the
+    salary forward, the document request, the candidate's uploads, verification. Afterwards the
+    application can get an offer preview and a released letter."""
+    from tests.integration.w4.helpers import (
+        candidate_browser,
+        candidate_fills_documents,
+        candidate_token,
+        decide,
+        enter_scores,
+        forward_salary,
+        mark_attendance,
+        request_documents,
+        score_row,
+        verify_all,
+    )
+
+    ok(mark_attendance(api, w, w.iv_a, "present"))
+    ok(mark_attendance(api, w, w.iv_b, "absent"))
+    ok(enter_scores(api, w, [score_row(w.a)]))
+    ok(decide(api, w, w.iv_a, w.panel_a), 201)
+    ok(forward_salary(api, w, w.iv_a), 201)
+    ok(request_documents(api, w), 201)
+    token = candidate_token(w.a)
+    browser = candidate_browser(w.a, token)
+    candidate_fills_documents(browser, token)
+    for response in verify_all(api, w):
+        ok(response)
