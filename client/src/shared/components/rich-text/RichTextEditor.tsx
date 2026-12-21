@@ -130,14 +130,12 @@ function mountedDom(editor: Editor): HTMLElement | null {
  * The editor's HTML ("" when empty), or null once the editor is destroyed. Tiptap's `destroy()` nulls
  * the schema, so `getHTML()` then throws "Cannot read properties of null (reading 'cached')".
  * `useEditor` destroys an editor on a 1 ms timer that its effect has to cancel; when React commits
- * the effects later than that (a busy page), an effect still holds the destroyed instance.
+ * the effects later than that (a busy page), an effect still holds the destroyed instance. Any other
+ * error is a real fault in a live editor and is not swallowed.
  */
 function currentHtml(editor: Editor): string | null {
-  try {
-    return editor.isEmpty ? "" : editor.getHTML();
-  } catch {
-    return null;
-  }
+  if (editor.isDestroyed) return null;
+  return editor.isEmpty ? "" : editor.getHTML();
 }
 
 /** The Tiptap editor behind `RichTextField`. Loaded lazily: the public careers bundle never has it. */

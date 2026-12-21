@@ -10,6 +10,15 @@ describe("pageSizeFor", () => {
   });
 });
 
+/** Page-size literals in a source text: `pageSize: 20`, `const OPTIONS_PAGE = "20"`, `set("pageSize", 20)`. */
+function pageSizeLiterals(text: string): number[] {
+  return [
+    ...text.matchAll(/pageSize\s*[:=]\s*(?:String\()?["'`]?(\d+)/g),
+    ...text.matchAll(/\bconst\s+\w*PAGE(?:_SIZE)?\s*(?::\s*\w+\s*)?=\s*["'`]?(\d+)/g),
+    ...text.matchAll(/\.set\(\s*["'`][\w.]*pageSize["'`]\s*,\s*(?:String\()?["'`]?(\d+)/g),
+  ].map((m) => Number(m[1]));
+}
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
@@ -19,14 +28,25 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("page size literals in the client", () => {
-  it("every literal pageSize sent to the API is one the server accepts", () => {
+  it("finds the three ways a literal page size is written", () => {
+    expect(pageSizeLiterals("params: { pageSize: 20 }")).toEqual([20]);
+    expect(pageSizeLiterals("{ pageSize: String(30) }")).toEqual([30]);
+    expect(pageSizeLiterals('const OPTIONS_PAGE = "20";')).toEqual([20]);
+    expect(pageSizeLiterals("const PAGE = 10;")).toEqual([10]);
+    expect(pageSizeLiterals("const PAGE_SIZE: number = 15;")).toEqual([15]);
+    expect(pageSizeLiterals('qs.set("pageSize", 20)')).toEqual([20]);
+    expect(pageSizeLiterals('p.set("jobs.pageSize", "40")')).toEqual([40]);
+    // not page sizes
+    expect(pageSizeLiterals("const MAX_PAGES = 20; const PAGE_SIZES = [25];")).toEqual([]);
+  });
+
+  it("every literal pageSize in the client is one the server accepts", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const bad: string[] = [];
     for (const file of sourceFiles(root)) {
-      const text = readFileSync(file, "utf8");
-      for (const m of text.matchAll(/pageSize\s*[:=]\s*(?:String\()?["'`]?(\d+)/g)) {
-        if (!(PAGE_SIZES as readonly number[]).includes(Number(m[1]))) {
-          bad.push(`${path.relative(root, file)}: pageSize ${m[1]}`);
+      for (const n of pageSizeLiterals(readFileSync(file, "utf8"))) {
+        if (!(PAGE_SIZES as readonly number[]).includes(n)) {
+          bad.push(`${path.relative(root, file)}: page size ${n}`);
         }
       }
     }
