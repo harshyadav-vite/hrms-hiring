@@ -449,6 +449,28 @@ def test_readiness_needs_max_marks(api, w):
     assert ready(w.j1) == []
 
 
+def test_a_rehire_job_is_ready_without_a_test_set(api, w):
+    """User decision 15-12-2026: rehire jobs skip the test (AS-284). Found by U58 (QUESTION-U58-01)."""
+    from apps.requisitions.factories import RequisitionFactory
+    from apps.requisitions.models import Requisition
+
+    rehire = dict(
+        reason=Requisition.REASON_REHIRE,
+        former_employee_name="Asha Rao",
+        former_employee_id="E-1042",
+    )
+    if w.j1.requisition_id:
+        Requisition.objects.filter(pk=w.j1.requisition_id).update(**rehire)
+    else:
+        w.j1.requisition = RequisitionFactory(company=w.company, **rehire)
+        w.j1.save(update_fields=["requisition"])
+    w.j1.refresh_from_db()
+    ready = registries.job_readiness.get("assessments")
+    assert ready(w.j1) == []
+    make_set(api, w.hr, w.j1)  # a test set added later is fine too (max marks are always set)
+    assert ready(w.j1) == []
+
+
 def test_clone_hook_copies_latest_version_and_is_safe_to_repeat(api, w, scored, ctx_for):
     make_set(api, w.hr, w.j1, max_marks=80, pass_marks=30, instructions="Latest")
     hook = registries.job_clone_hooks.get("assessments")

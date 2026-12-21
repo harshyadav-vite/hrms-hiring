@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { api, cpath } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
+import { pageSizeFor } from "@/api/pageSize";
 import type { ListResponse } from "@/shared/hooks/useListQuery";
 
 // Data layer for the v1.6 masters (U44), shared by U45 (screen), U53 (skills, venues, signatories),
@@ -135,10 +136,14 @@ export function useSkillSuggestions(
     queryKey: ["masters", company, "skills-suggest", term, limit],
     queryFn: async ({ signal }) => {
       const res = await api.get<ListResponse<SkillRow>>(cpath(company, "/masters/skills"), {
-        params: { status: "active", pageSize: String(limit), ...(term ? { search: term } : {}) },
+        params: {
+          status: "active",
+          pageSize: String(pageSizeFor(limit)),
+          ...(term ? { search: term } : {}),
+        },
         signal,
       });
-      return res.data.results.map((r) => r.name);
+      return res.data.results.slice(0, limit).map((r) => r.name);
     },
     staleTime: 60_000,
   });

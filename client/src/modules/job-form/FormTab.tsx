@@ -91,6 +91,12 @@ function FormEditor({
   const publish = usePublishForm(company, jobId);
   const live = useLiveSchemas.getState();
   const key = liveKey("application", jobId);
+  const mounted = useRef(false);
+  // Every write after mount goes through here: a save or a builder change that lands after unmount
+  // must not bring back an entry the unmount cleared (the next mount would preview stale edits).
+  const setLive = (schema: FormSchema) => {
+    if (mounted.current) live.set(key, schema);
+  };
 
   const [meta, setMeta] = useState<FormDraft>(initial);
   const metaRef = useRef(meta);
@@ -99,8 +105,12 @@ function FormEditor({
   const [epoch, setEpoch] = useState(0); // remounts the builder after a reload
 
   useEffect(() => {
+    mounted.current = true;
     live.set(key, initial.schema);
-    return () => live.clear(key);
+    return () => {
+      mounted.current = false; // a save that finishes after this must not bring the entry back
+      live.clear(key);
+    };
     // only on mount / unmount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -118,7 +128,7 @@ function FormEditor({
         if (JSON.stringify(saved.schema) !== JSON.stringify(sent)) {
           // The server tidied something (for example the declaration wording): follow it.
           setValue(saved.schema);
-          live.set(key, saved.schema);
+          setLive(saved.schema);
         }
       } else {
         // Edits were made while this save was in flight: never replace them with the server's copy.
@@ -126,7 +136,7 @@ function FormEditor({
         const patched = withDeclarationLabel(pending, declarationLabelOf(saved.schema));
         if (patched !== pending) {
           setValue(patched);
-          live.set(key, patched);
+          setLive(patched);
         }
       }
       for (const n of saved.notices) toast.info(n);
@@ -153,7 +163,7 @@ function FormEditor({
     autosave.reset(fresh.updatedAt);
     setMeta(fresh);
     setValue(fresh.schema);
-    live.set(key, fresh.schema);
+    setLive(fresh.schema);
     setEpoch((n) => n + 1);
   };
 
@@ -329,7 +339,7 @@ function FormEditor({
           value={value}
           readOnly={readOnly}
           onChange={(next) => {
-            live.set(key, next);
+            setLive(next);
             if (!readOnly) autosave.schedule(next);
           }}
           {...(templates ? { templates } : {})}
