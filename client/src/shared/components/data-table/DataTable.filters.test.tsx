@@ -83,7 +83,7 @@ describe("filters and chips", () => {
       {},
       "/c/vdtc/things?applicants.status=applied,rejected&applicants.amount_min=500000&applicants.appliedOn_from=2026-11-01&applicants.appliedOn_to=2026-11-30&applicants.name=ravi&applicants.knockout=true&applicants.zzz=1",
     );
-    await userEvent.type(screen.getByRole("searchbox"), "kumar");
+    await userEvent.type(await screen.findByRole("searchbox"), "kumar");
     await screen.findByText("Search: \u201ckumar\u201d");
     const chips = await screen.findByRole("list", { name: "Active filters" });
     const text = within(chips)
@@ -105,15 +105,15 @@ describe("filters and chips", () => {
     expect(list.last().searchParams.get("status")).toBe("applied,rejected");
     expect(list.last().searchParams.get("amount_min")).toBe("500000");
 
-    await userEvent.click(screen.getByRole("button", { name: "Remove filter Status: Applied" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove filter Status: Applied" }));
     await waitFor(() => expect(currentUrl()).toContain("applicants.status=rejected"));
     expect(currentUrl()).not.toContain("status=applied");
     await userEvent.click(
-      screen.getByRole("button", { name: "Remove filter Applied on: 01-11-2026 to 30-11-2026" }),
+      await screen.findByRole("button", { name: "Remove filter Applied on: 01-11-2026 to 30-11-2026" }),
     );
     await waitFor(() => expect(currentUrl()).not.toContain("appliedOn"));
 
-    await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(currentUrl()).toBe("/c/vdtc/things"));
     expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull();
   });
@@ -133,8 +133,10 @@ describe("filters and chips", () => {
     // order: amount From, applied-on From
     const dateFrom = fromBoxes[1] as HTMLElement;
     await user.type(dateFrom, "31-02-2026");
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("enter a real date as DD-MM-YYYY");
-    expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "enter a real date as DD-MM-YYYY",
+    );
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled());
     await user.clear(dateFrom);
     await user.type(dateFrom, "01-11-2026");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));

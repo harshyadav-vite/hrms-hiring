@@ -89,6 +89,9 @@ def test_database_scheduler_builds_from_synced_rows_and_sends_the_due_task(freez
         mock.patch.object(
             DatabaseScheduler, "apply_async", lambda self, entry, **kw: sent.append(entry.name)
         ),
+        # tick() builds ``self.producer`` first, and that opens a real broker connection whose
+        # retry never ends when Redis is down. Nothing is published here (apply_async is replaced).
+        mock.patch.object(DatabaseScheduler, "producer", mock.MagicMock()),
     ):
         scheduler = DatabaseScheduler(app=current_app)
         scheduler.tick()
