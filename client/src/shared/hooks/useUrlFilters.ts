@@ -7,8 +7,9 @@ import { useSearchParams } from "react-router";
 // logs) and lives in component state. Every URL name is prefixed with the grid id, so two grids on one
 // route do not share state: ?applicants.status=open,paused&applicants.sort=-createdAt.
 
-export const PAGE_SIZES = [25, 50, 100, 250] as const;
-export type PageSize = (typeof PAGE_SIZES)[number];
+import { PAGE_SIZES, type PageSize } from "@/api/pageSize";
+
+export { PAGE_SIZES, type PageSize };
 export const DEFAULT_PAGE_SIZE: PageSize = 50;
 
 /** Names (after the id prefix) the grid owns; every other prefixed name is a filter in API grammar. */

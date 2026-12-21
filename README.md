@@ -130,6 +130,9 @@ First deploy (the checklist from the house deployment guide, adapted: no MFA, no
 1. Copy `.env.prod.example` to `.env`, fill every value (`ENVIRONMENT=prod`, `PUBLIC_URL=https://hrms.vdtc.co.in`,
    `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, database password, `TRUSTED_PROXY_COUNT` of at least 1,
    `TECHNICAL_ADMIN_INITIAL_PASSWORD`), then `chmod 600 .env`.
+   `CORS_ALLOWED_ORIGINS` may hold only the HRMS SPA's own origin(s), never a company's careers-site origin
+   (those are set per company in Settings): origins in it receive credentialed answers on public paths.
+   `manage.py migrate` stops with `ops.E005` when an active company also lists one of them.
 2. Generate the secrets (Django key, `ENCRYPTION_KEYS`, `HMAC_KEY`, `JWT_SIGNING_KEY`, backup passphrase) and store
    `ENCRYPTION_KEYS` and the passphrase **separately** from the database and backups.
 3. Put the TLS certificate for `hrms.vdtc.co.in` in `CERTS_DIR` (`fullchain.pem`, `privkey.pem`).

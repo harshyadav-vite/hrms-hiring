@@ -163,7 +163,11 @@ class DynamicCorsMiddleware(CorsMiddleware):
     """CORS decided per path (CONTRACTS section 4.21, C09).
 
     * public endpoints: the union of the active companies' allowed origins plus the app's own
-      origin; never with credentials (a careers site is a cross-site reader, not a signed-in user)
+      origins. A company's careers site is a cross-site reader, not a signed-in user, so it never
+      gets credentials. The app's own origins (``PUBLIC_URL`` and ``CORS_ALLOWED_ORIGINS``, which
+      already get credentials everywhere else) do: the SPA sends its cookies on every call, and the
+      candidate status pages rely on the trusted-device cookie (AS-285). The origin is echoed,
+      never ``*``.
     * every other endpoint: only the app's own origin (``PUBLIC_URL`` and ``CORS_ALLOWED_ORIGINS``),
       with credentials (the refresh cookie)
 
@@ -180,11 +184,12 @@ class DynamicCorsMiddleware(CorsMiddleware):
             return response
         normalised = origin_of(origin)
         public = request.path_info.startswith(PUBLIC_PREFIX)
-        allowed = normalised in staff_origins() or (public and normalised in public_origins())
+        own_origin = normalised in staff_origins()
+        allowed = own_origin or (public and normalised in public_origins())
         if not normalised or not allowed:
             return response
         response[ACCESS_CONTROL_ALLOW_ORIGIN] = origin
-        if not public:
+        if own_origin:
             response[ACCESS_CONTROL_ALLOW_CREDENTIALS] = "true"
         if cors_conf.CORS_EXPOSE_HEADERS:
             response[ACCESS_CONTROL_EXPOSE_HEADERS] = ", ".join(cors_conf.CORS_EXPOSE_HEADERS)
