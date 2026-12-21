@@ -614,6 +614,23 @@ describe("DocumentsStatusSection", () => {
     expect(order).toEqual(["remove:doc-1", "upload"]);
   });
 
+  it("explains a 409 COMPANY_INACTIVE on upload and asks the page to reload", async () => {
+    server.use(
+      http.post(`${BASE}/uploads`, () =>
+        HttpResponse.json(
+          { code: "COMPANY_INACTIVE", title: "Conflict", detail: "Server wording", traceId: "t" },
+          { status: 409, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      ),
+    );
+    const { refresh } = renderSection(section());
+    await userEvent
+      .setup({ delay: null, applyAccept: false })
+      .upload(screen.getByTestId("file-input-qpancard"), pdf());
+    expect(await screen.findByText("This company is no longer accepting changes through this page.")).toBeInTheDocument();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
   it("shows the server's reason when an upload is refused", async () => {
     server.use(
       http.post(`${BASE}/uploads`, () =>

@@ -38,7 +38,9 @@ def current_for_candidate(application) -> DocumentRequest | None:
 
 
 def section(application) -> dict | None:
-    return payloads.public_documents_payload(current_for_candidate(application))
+    return payloads.public_documents_payload(
+        current_for_candidate(application), company_active=application.company.status == "active"
+    )
 
 
 def _lock_request(application) -> DocumentRequest:

@@ -1,6 +1,6 @@
 import { Alert, Button } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { normalizeError, toastApiError } from "@/api/errors";
 import {
@@ -63,13 +63,23 @@ function ChecklistEditor({
   const qc = useQueryClient();
   const live = useLiveSchemas.getState();
   const key = liveKey("checklist", jobId);
+  const mounted = useRef(false);
+  // Every write after mount goes through here: a save or a builder change that lands after unmount
+  // must not bring back an entry the unmount cleared (the next mount would preview stale edits).
+  const setLive = (schema: FormSchema) => {
+    if (mounted.current) live.set(key, schema);
+  };
   const [meta, setMeta] = useState<JobChecklist>(initial);
   const [value, setValue] = useState<FormSchema>(initial.schema);
   const [epoch, setEpoch] = useState(0);
 
   useEffect(() => {
+    mounted.current = true;
     live.set(key, initial.schema);
-    return () => live.clear(key);
+    return () => {
+      mounted.current = false; // a save that finishes after this must not bring the entry back
+      live.clear(key);
+    };
     // only on mount / unmount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -86,7 +96,7 @@ function ChecklistEditor({
       // in flight must survive (the next save converges on the server's tidied version).
       if (pending === null && JSON.stringify(saved.schema) !== JSON.stringify(sent)) {
         setValue(saved.schema);
-        live.set(key, saved.schema);
+        setLive(saved.schema);
       }
     },
   });
@@ -111,7 +121,7 @@ function ChecklistEditor({
     autosave.reset(fresh.updatedAt);
     setMeta(fresh);
     setValue(fresh.schema);
-    live.set(key, fresh.schema);
+    setLive(fresh.schema);
     setEpoch((n) => n + 1);
   };
 
@@ -221,7 +231,7 @@ function ChecklistEditor({
         value={value}
         readOnly={readOnly}
         onChange={(next) => {
-          live.set(key, next);
+          setLive(next);
           if (!readOnly) autosave.schedule(next);
         }}
         {...(templates ? { templates } : {})}

@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from apps.candidates.models import CandidateDevice, UsedFormToken
 from core.crypto import keyed_hash, new_token
-from core.errors import DomainError, RateLimited
+from core.errors import Conflict, DomainError, RateLimited
 
 # --- constants (CONTRACTS 6.5, C10, C11) ---
 DEVICE_COOKIE = "hrms_cd"
@@ -153,6 +153,18 @@ class PayloadTooLarge(CandidateError):
     http_status = 413
     code = "PAYLOAD_TOO_LARGE"
     title = "That is too large"
+
+
+def require_company_active_for_write(application) -> None:
+    """Decision 7 / AS-265: a deactivated company's status pages stay readable, but the candidate
+    may no longer change anything on an open application (withdraw, offer reply, document upload or
+    submit, interview reply). Called by every public write view right after the trusted-device
+    check, so an untrusted browser learns nothing about the company."""
+    if application.company.status != "active":
+        raise Conflict(
+            "This employer is not taking changes to applications at the moment.",
+            code="COMPANY_INACTIVE",
+        )
 
 
 def require_body_size(request, limit_bytes: int) -> None:

@@ -16,6 +16,7 @@ existing set-up checklist.
 
 from __future__ import annotations
 
+import structlog
 from django.db import IntegrityError, transaction
 
 from apps.accounts.models import CompanyMembership, User, validate_roles
@@ -30,6 +31,9 @@ from core.events import record_event
 from core.middleware import clear_public_origins_cache
 from core.tenancy import build_context
 
+log = structlog.get_logger("hrms.companies")
+
+UNIQUE_VIOLATION = "23505"  # PostgreSQL SQLSTATE
 MAX_MEMBERS = 50
 CREATED_FIELDS = (
     "name",
@@ -282,17 +286,37 @@ def create_company(*, actor: User, data: dict, request=None) -> tuple[Company, d
             request=request,
             payload={"after": snapshot(company, CREATED_FIELDS)},
         )
-        ctx = build_context(actor, company)
-        if branding.get("source"):
-            source = source_company(ctx, branding, "branding")
-            copy_branding(source, company, overrides=overrides, actor=actor, request=request)
-        elif overrides:
-            company.brand_tokens = validators.normalize_brand_tokens(
-                company.brand_tokens, overrides
+        try:
+            ctx = build_context(actor, company)
+            if branding.get("source"):
+                source = source_company(ctx, branding, "branding")
+                copy_branding(source, company, overrides=overrides, actor=actor, request=request)
+            elif overrides:
+                company.brand_tokens = validators.normalize_brand_tokens(
+                    company.brand_tokens, overrides
+                )
+                company.save()
+            initialised = initialise_company(company, options=options, ctx=ctx, request=request)
+            made = add_first_people(company, members, actor=actor, request=request)
+        except IntegrityError as exc:
+            # Only a unique violation is a lost race (a user's default membership taken by a
+            # parallel create, a masters bulk insert against a row added meanwhile). Anything else
+            # (a check or foreign key failure) is a bug: re-raised, never called a race. Everything
+            # rolls back; the client sends a new Idempotency-Key after a 409, so a retry works
+            # (the store keeps the 409 for the old key; AS-282).
+            cause = exc.__cause__
+            if getattr(cause, "sqlstate", None) != UNIQUE_VIOLATION:
+                raise
+            diag = getattr(cause, "diag", None)  # the constraint name only, never the values
+            log.warning(
+                "companies.create.constraint_race",
+                slug=slug,
+                constraint=getattr(diag, "constraint_name", None),
             )
-            company.save()
-        initialised = initialise_company(company, options=options, ctx=ctx, request=request)
-        made = add_first_people(company, members, actor=actor, request=request)
+            raise Conflict(
+                "Another change happened at the same time. Nothing was created; please try again.",
+                code="CONCURRENT_CHANGE",
+            ) from None
         transaction.on_commit(clear_public_origins_cache)
 
     warnings = []
