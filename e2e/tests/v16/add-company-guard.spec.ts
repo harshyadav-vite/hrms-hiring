@@ -46,11 +46,17 @@ test("an HR admin sees no New company entry and gets 403 at /admin/companies", a
   await page.context().clearCookies();
   await signInAs(page, hrAdmin.key);
   await openPath(page, "/c/vdtc/requisitions");
-  await page.getByRole("button", { name: /^Company:/ }).click();
-  await expect(page.getByRole("menuitem", { name: /New company/ })).toHaveCount(
-    0,
-  );
-  await page.keyboard.press("Escape");
+  // With one company the selector is not rendered at all (CompanySwitcher returns null below two
+  // companies), so "no entry" holds whether or not the button is there; open it when it is.
+  await page.waitForLoadState("networkidle");
+  const selector = page.getByRole("button", { name: /^Company:/ });
+  if ((await selector.count()) > 0) {
+    await selector.click();
+    await expect(
+      page.getByRole("menuitem", { name: /New company/ }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
 
   // The nav entry is absent, the page is refused, and so is the API behind it (BFLA: companies.create
   // is held by the technical admin only).
