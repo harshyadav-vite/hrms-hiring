@@ -82,7 +82,6 @@ def _urls(company, ids: dict) -> list[tuple[str, str, dict | None]]:
         ("post", f"{b}/tags/{ids['tag']}/deactivate", {"reason": "Hijack attempt"}),
         ("post", f"{b}/tags/{ids['tag']}/activate", {}),
         ("post", f"{b}/applications/{ids['app']}/tags", {"name": "Hijacked"}),
-        ("post", f"{b}/applications/bulk/tag", {"ids": [ids["app"]], "name": "Hijacked"}),
         ("get", f"{b}/masters/answer-lists/{ids['list']}/items", None),
         (
             "put",
@@ -169,3 +168,27 @@ def test_the_admin_company_list_is_technical_admin_only(tech_admin, hr_admin, ap
     url = ADMIN_COMPANIES
     assert client_for(hr_admin).get(url).status_code == 403
     assert client_for(tech_admin).get(url).status_code == 200
+
+
+def test_bulk_tag_reports_another_companys_id_as_not_found(company, hr_admin, foreign, api):
+    """Bulk results (core/bulk.py): another company's id is a failed row with NOT_FOUND, exactly
+    like a missing id, and the row is untouched (answer to QUESTION-U58-02)."""
+    url = f"{base(company)}/applications/bulk/tag"
+    resp = api(hr_admin).post(
+        url, {"ids": [str(foreign["app"].pk)], "name": "Hijacked"}, format="json"
+    )
+    assert resp.status_code == 200, resp.content[:300]
+    body = resp.json()
+    rows = [r for r in body["results"] if r["id"] == str(foreign["app"].pk)]
+    assert rows, "the foreign id must appear in results"
+    assert rows[0]["ok"] is False
+    assert rows[0]["code"] == "NOT_FOUND"
+    assert body["failed"] == 1
+    assert (
+        ApplicationTag.objects.filter(application=foreign["app"]).count() == 1
+    )  # the fixture's own
+    assert not Tag.objects.filter(company=other_company_of(foreign), name="Hijacked").exists()
+
+
+def other_company_of(foreign: dict):
+    return foreign["app"].company

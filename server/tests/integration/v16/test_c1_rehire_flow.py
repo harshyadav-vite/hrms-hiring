@@ -159,3 +159,35 @@ def test_rehire_needs_former_employee_details(company, department, hiring_manage
     body = requisition_body(department, reason="rehire", justification="Returning")
     resp = api(hiring_manager).post(f"{base(company)}/requisitions", body, format="json")
     assert resp.status_code == 400
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="BUG-U58-02: a rehire job with no test set cannot publish (MAX_MARKS_MISSING); "
+    "the rehire rule says no test set, so publish readiness must not demand one",
+)
+def test_a_rehire_job_without_a_test_set_is_ready_and_publishes(
+    company, department, hiring_manager, hr_admin, recruiter, panel_users, api
+):
+    stage = StageTemplateFactory(company=company, name="Rehire flow")
+    _set_defaults(api, hr_admin, company, stage)
+    req = raise_rehire(api, hiring_manager, company, department)
+    ok(submit_requisition(api, hiring_manager, company, req))
+    ok(approve_requisition(api, hr_admin, company, req))
+    job_id = str(ok(create_job(api, recruiter, company, req), 201)["id"])
+    ok(
+        patch_job(
+            api, recruiter, company, job_id, {"description": "Return.", "closingDate": FUTURE}
+        )
+    )
+    ok(set_panel(api, recruiter, company, job_id, panel_users))
+    ok(set_checklist(api, hiring_manager, company, job_id))
+    template_id = str(ok(upload_offer_template(api, hr_admin, company), 201)["id"])
+    ok(check_offer_template(api, hr_admin, company, template_id))
+    ok(assign_offer_template(api, hiring_manager, company, job_id, template_id))
+    ok(publish_form(api, recruiter, company, job_id), 201)
+    # no set_test_set here: the rehire default adds none
+    published = publish_ready_job(
+        api, company=company, hr=hr_admin, recruiter=recruiter, job_id=job_id
+    )
+    assert published["state"] == "published"
