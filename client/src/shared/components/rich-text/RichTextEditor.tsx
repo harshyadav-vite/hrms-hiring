@@ -126,6 +126,20 @@ function mountedDom(editor: Editor): HTMLElement | null {
   }
 }
 
+/**
+ * The editor's HTML ("" when empty), or null once the editor is destroyed. Tiptap's `destroy()` nulls
+ * the schema, so `getHTML()` then throws "Cannot read properties of null (reading 'cached')".
+ * `useEditor` destroys an editor on a 1 ms timer that its effect has to cancel; when React commits
+ * the effects later than that (a busy page), an effect still holds the destroyed instance.
+ */
+function currentHtml(editor: Editor): string | null {
+  try {
+    return editor.isEmpty ? "" : editor.getHTML();
+  } catch {
+    return null;
+  }
+}
+
 /** The Tiptap editor behind `RichTextField`. Loaded lazily: the public careers bundle never has it. */
 export default function RichTextEditor(props: RichTextEditorProps) {
   const { onChange, onBlur, onEditor, onRefused, value } = props;
@@ -159,7 +173,10 @@ export default function RichTextEditor(props: RichTextEditorProps) {
         return false;
       },
     },
-    onUpdate: ({ editor: ed }) => change.current(ed.isEmpty ? "" : ed.getHTML()),
+    onUpdate: ({ editor: ed }) => {
+      const html = currentHtml(ed);
+      if (html !== null) change.current(html);
+    },
     onBlur: () => blur.current(),
   });
 
@@ -193,7 +210,8 @@ export default function RichTextEditor(props: RichTextEditorProps) {
   // compares equal and is left alone, so the cursor never jumps.
   useEffect(() => {
     if (!editor) return;
-    const own = editor.isEmpty ? "" : editor.getHTML();
+    const own = currentHtml(editor);
+    if (own === null) return;
     if (normaliseHtml(own) !== normaliseHtml(value)) {
       editor.commands.setContent(value || "", { emitUpdate: false });
     }
