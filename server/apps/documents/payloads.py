@@ -74,7 +74,9 @@ def staff_current_payload(doc_request: DocumentRequest | None) -> dict:
 # --- the candidate's section ---
 
 
-def public_documents_payload(doc_request: DocumentRequest | None) -> dict | None:
+def public_documents_payload(
+    doc_request: DocumentRequest | None, *, company_active: bool
+) -> dict | None:
     """The ``documents`` status section; ``None`` when there is no request or it was cancelled."""
     if doc_request is None or doc_request.state not in PUBLIC_STATES:
         return None
@@ -102,7 +104,8 @@ def public_documents_payload(doc_request: DocumentRequest | None) -> dict | None
                 ]
         elif sub.answer is not None:
             answers[q["id"]] = sub.answer
-    can_edit = doc_request.state in common.OPEN_FOR_CANDIDATE
+    # an inactive company refuses candidate writes (AS-281): no upload or Submit button
+    can_edit = doc_request.state in common.OPEN_FOR_CANDIDATE and company_active
     return {
         "requestId": str(doc_request.pk),
         "state": doc_request.state,

@@ -274,6 +274,37 @@ describe("FormTab publish", () => {
   });
 });
 
+describe("FormTab Fill from a list", () => {
+  async function openDropdown(permissions: string[]) {
+    serve();
+    renderWithProviders(<FormTab {...props()} />, {
+      me: makeMe({ companies: [makeCompany({ permissions })] }),
+      route: "/c/vdtc/jobs/j1",
+      path: "/c/:company/jobs/:id",
+    });
+    const h = harness();
+    await screen.findByRole("heading", { name: "Application form" });
+    await addSectionWithTitle(h, "Extra");
+    await addQuestion(h, "Extra", "dropdown", "Notice period");
+    await screen.findByRole("textbox", { name: "Option 1" }); // the options editor is on screen
+  }
+
+  it("is hidden without masters.view", async () => {
+    await openDropdown(["forms.edit"]);
+    expect(screen.queryByRole("button", { name: "Fill from a list" })).not.toBeInTheDocument();
+  });
+
+  it("is offered with masters.view", async () => {
+    server.use(
+      http.get("*/api/v1/c/vdtc/masters/answer-lists", () =>
+        HttpResponse.json({ results: [], nextCursor: null }),
+      ),
+    );
+    await openDropdown(["forms.edit", "masters.view"]);
+    expect(await screen.findByRole("button", { name: "Fill from a list" })).toBeInTheDocument();
+  });
+});
+
 describe("FormTabPreview", () => {
   it("shows the candidate view and follows edits before they are saved", async () => {
     serve();

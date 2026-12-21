@@ -41,7 +41,7 @@ from .pattern import pattern_problem
 from .values import is_int, is_iso_date, is_number, strip_text, text_len
 
 _ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
-_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _OPTION_SOURCE_KEYS = frozenset({"type", "id", "name"})
 
 
@@ -94,7 +94,7 @@ def _structure_lists(q: dict, path: str, errs: _Errors) -> None:
             or set(source) != _OPTION_SOURCE_KEYS
             or source.get("type") not in OPTION_SOURCE_TYPES
             or not isinstance(source.get("id"), str)
-            or not _UUID.match(source["id"])
+            or not _UUID.fullmatch(source["id"])
             or _blank(source.get("name"))
             or text_len(source["name"]) > MAX_OPTION_SOURCE_NAME
             or q.get("type") not in CHOICE_TYPES

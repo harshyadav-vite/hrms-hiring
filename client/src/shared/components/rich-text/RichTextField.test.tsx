@@ -59,6 +59,9 @@ function Harness({ initial = "", readOnly = false }: { initial?: string; readOnl
           }}
         />
         <button type="button">After</button>
+        <button type="button" onClick={() => form.setValue("description", "<p>from outside</p>")}>
+          Set from outside
+        </button>
         <output data-testid="value">{value}</output>
       </form>
     </ThemeProvider>
@@ -327,6 +330,17 @@ describe("RichTextField", () => {
       editor.commands.setContent("<p>new</p>", { emitUpdate: false });
     });
     expect(editor.getHTML()).toBe("<p>new</p>");
+  });
+
+  it("survives an editor that was destroyed before its effects ran (BUG-U59-03)", async () => {
+    // useEditor destroys an editor on a 1 ms timer that its effect must cancel; on a slow commit the
+    // effect still holds the destroyed instance, and getHTML() threw "reading 'cached'" on null.
+    const user = userEvent.setup();
+    const editor = await open("<p>old</p>");
+    act(() => editor.destroy());
+    await user.click(screen.getByRole("button", { name: "Set from outside" }));
+    expect(screen.getByRole("form", { name: "Test form" })).toBeInTheDocument();
+    expect(valueOf()).toBe("<p>from outside</p>");
   });
 
   it("read-only shows the text as candidates see it, without the editor", async () => {

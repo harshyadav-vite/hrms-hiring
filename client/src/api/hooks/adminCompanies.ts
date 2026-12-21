@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
 import { fetchMe } from "@/api/hooks/me";
+import { pageSizeFor } from "@/api/pageSize";
 import { useAuthStore } from "@/shared/auth/authStore";
 import type { ListResponse } from "@/shared/hooks/useListQuery";
 
@@ -133,6 +134,9 @@ export interface PickablePerson {
   status: "active" | "inactive";
 }
 
+/** People shown in the wizard picker; the request asks for the next accepted page size. */
+const WIZARD_USERS_SHOWN = 20;
+
 export function useWizardUsers(search: string, enabled: boolean) {
   return useQuery<PickablePerson[]>({
     queryKey: adminCompanyKeys.users(search),
@@ -140,10 +144,15 @@ export function useWizardUsers(search: string, enabled: boolean) {
     queryFn: async ({ signal }) =>
       (
         await api.get<ListResponse<PickablePerson>>("/users", {
-          params: { search, status: "active", pageSize: 20, sort: "fullName" },
+          params: {
+            search,
+            status: "active",
+            pageSize: pageSizeFor(WIZARD_USERS_SHOWN),
+            sort: "fullName",
+          },
           signal,
         })
-      ).data.results,
+      ).data.results.slice(0, WIZARD_USERS_SHOWN),
   });
 }
 

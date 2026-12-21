@@ -159,11 +159,15 @@ async function fillForm(u: ReturnType<typeof user>, phone = "9876543210") {
   await u.type(screen.getByLabelText(/^Phone number/), phone);
   await u.upload(screen.getByTestId("file-input-qresume"), pdf());
   await screen.findByText("cv.pdf");
-  await u.click(screen.getByRole("checkbox", { name: new RegExp(DECLARATION.slice(0, 20)) }));
+  const declaration = screen.getByRole("checkbox", { name: new RegExp(DECLARATION.slice(0, 20)) });
+  await u.click(declaration);
+  // Wait until the form has taken every answer: under load a click on "Review" that lands before the
+  // last state update would validate a half-filled form and never reach the review step.
+  await waitFor(() => expect(declaration).toBeChecked());
 }
 
 async function toReview(u: ReturnType<typeof user>) {
-  await u.click(screen.getByRole("button", { name: "Review your application" }));
+  await u.click(await screen.findByRole("button", { name: "Review your application" }));
   await screen.findByRole("button", { name: "Submit application" });
 }
 
@@ -295,7 +299,7 @@ describe("apply page", () => {
     await toForm(u);
     await fillForm(u);
     await toReview(u);
-    await u.click(screen.getByRole("button", { name: "Submit application" }));
+    await u.click(await screen.findByRole("button", { name: "Submit application" }));
     expect(
       await screen.findByText(/We have emailed you the link to follow it/),
     ).toBeInTheDocument();

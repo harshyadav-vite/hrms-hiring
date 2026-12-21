@@ -64,11 +64,13 @@ describe("options editor", () => {
     const h = await build("multiple_choice", "Notice period");
     await h.user.type(screen.getByRole("textbox", { name: "Option 1" }), "Immediate");
     await h.user.click(screen.getByRole("button", { name: "Add option" }));
-    const second = screen.getByRole("textbox", { name: "Option 2" });
-    expect(second).toHaveFocus();
+    const second = await screen.findByRole("textbox", { name: "Option 2" });
+    await waitFor(() => expect(second).toHaveFocus());
     await h.user.type(second, "30 days");
     await h.user.click(screen.getByRole("button", { name: "Move option 2 up" }));
-    expect((screen.getByRole("textbox", { name: "Option 1" }) as HTMLInputElement).value).toBe("30 days");
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "Option 1" }) as HTMLInputElement).value).toBe("30 days"),
+    );
     await h.user.click(screen.getByRole("switch", { name: 'Allow "Other"' }));
     let q = await lastQuestion(h);
     expect(q.options?.map((o) => o.label)).toEqual(["30 days", "Immediate"]);
@@ -83,8 +85,8 @@ describe("options editor", () => {
     const h = await build("dropdown");
     expect(screen.queryByRole("switch", { name: 'Allow "Other"' })).toBeNull();
     await h.user.selectOptions(screen.getByRole("combobox", { name: "Type" }), TYPE_LABEL.checkboxes);
+    expect(await screen.findByRole("spinbutton", { name: "Minimum selections" })).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: 'Allow "Other"' })).toBeNull();
-    expect(screen.getByRole("spinbutton", { name: "Minimum selections" })).toBeInTheDocument();
   });
 });
 
@@ -126,7 +128,7 @@ describe("validation per type", () => {
     await h.user.clear(screen.getByRole("textbox", { name: "Pattern (regular expression)" }));
     await h.user.click(screen.getByRole("textbox", { name: "Pattern (regular expression)" }));
     await h.user.paste("[");
-    expect(screen.getAllByText(/pattern is not allowed/i).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/pattern is not allowed/i)).length).toBeGreaterThan(0);
   });
 
   it("paragraph: maximum length defaults to 2000", async () => {
