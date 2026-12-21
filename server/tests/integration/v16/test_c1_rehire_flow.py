@@ -161,11 +161,6 @@ def test_rehire_needs_former_employee_details(company, department, hiring_manage
     assert resp.status_code == 400
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-U58-02: a rehire job with no test set cannot publish (MAX_MARKS_MISSING); "
-    "the rehire rule says no test set, so publish readiness must not demand one",
-)
 def test_a_rehire_job_without_a_test_set_is_ready_and_publishes(
     company, department, hiring_manager, hr_admin, recruiter, panel_users, api
 ):
