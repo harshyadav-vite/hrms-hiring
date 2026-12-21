@@ -21,7 +21,11 @@ export function listOptionId(rowId: string): string {
   return `o${hex.slice(-12).padStart(12, "0")}`;
 }
 
-/** Options for `items`: derived ids, at most 100, labels as the list has them. A clash gets a fresh id. */
+/**
+ * Options for `items`: derived ids, at most 100, labels as the list has them. Two rows of one list (or a row
+ * and an option already on the question) share a derived id with odds of about 2^-48 per pair; the later
+ * option then gets a fresh random id, which only costs it the "same row, same id" stability on a Refresh.
+ */
 export function optionsFromItems(
   items: readonly ListItem[],
   taken: ReadonlySet<string> = new Set(),
