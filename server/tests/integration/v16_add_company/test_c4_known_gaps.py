@@ -7,8 +7,8 @@ stay allowed (C3). The scheduled reminders (interview evening reminder, document
 an inactive company.
 
 Each gap has a positive control on an active company where practical, so a broken setup cannot pass
-as "refused". Until U61 merges, the inactive cases are ``xfail(strict=True)`` with their BUG id; when
-U61 merges they must pass and the marks are removed.
+as "refused". The inactive cases were xfail-strict with their BUG-U43 ids until U61 merged (97b75b0);
+they now pass and the marks are gone.
 """
 
 from __future__ import annotations
@@ -77,7 +77,6 @@ def test_control_a_candidate_can_withdraw_on_an_active_company(anon_api, third):
     assert p.application.withdrawn_at is not None
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-01: {AS281}; withdraw is accepted")
 def test_withdraw_is_refused_on_an_inactive_company(anon_api, third):
     p = _open_offer(third)
     _deactivate(third)
@@ -105,7 +104,6 @@ def test_control_a_candidate_can_accept_an_offer_on_an_active_company(anon_api, 
     assert letter.state == "accepted"
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-02: {AS281}; offer accept is accepted")
 def test_offer_accept_is_refused_on_an_inactive_company(anon_api, third):
     p = _open_offer(third)
     letter = OfferLetter.objects.get(application=p.application)
@@ -124,20 +122,23 @@ def test_control_a_candidate_can_decline_an_offer_on_an_active_company(anon_api,
     p = _open_offer(third)
     letter = OfferLetter.objects.get(application=p.application)
     resp = trusted_browser(anon_api, p.candidate).post(
-        _url(status_token(p.application), "/offer/decline"), {"reason": "Other offer"}, format="json"
+        _url(status_token(p.application), "/offer/decline"),
+        {"reason": "Other offer"},
+        format="json",
     )
     assert resp.status_code == 200, resp.content[:300]
     letter.refresh_from_db()
     assert letter.state == "declined"
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-03: {AS281}; offer decline is accepted")
 def test_offer_decline_is_refused_on_an_inactive_company(anon_api, third):
     p = _open_offer(third)
     letter = OfferLetter.objects.get(application=p.application)
     _deactivate(third)
     resp = trusted_browser(anon_api, p.candidate).post(
-        _url(status_token(p.application), "/offer/decline"), {"reason": "Other offer"}, format="json"
+        _url(status_token(p.application), "/offer/decline"),
+        {"reason": "Other offer"},
+        format="json",
     )
     assert_company_inactive(resp)
     letter.refresh_from_db()
@@ -177,7 +178,6 @@ def test_control_a_candidate_can_upload_a_document_on_an_active_company(anon_api
     assert Document.objects.filter(company=third).count() == before + 1
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-04: {AS281}; document upload is accepted")
 def test_document_upload_is_refused_on_an_inactive_company(anon_api, third):
     p, _dr, item = _documents_request(third)
     _deactivate(third)
@@ -187,7 +187,6 @@ def test_document_upload_is_refused_on_an_inactive_company(anon_api, third):
     assert Document.objects.filter(company=third).count() == before
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-07: {AS281}; document submit is accepted")
 def test_document_submit_is_refused_on_an_inactive_company(anon_api, third):
     p, dr, _item = _documents_request(third)
     _deactivate(third)
@@ -199,7 +198,6 @@ def test_document_submit_is_refused_on_an_inactive_company(anon_api, third):
     assert dr.state != "submitted"
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-08: {AS281}; document item answer is accepted")
 def test_document_answer_is_refused_on_an_inactive_company(anon_api, third):
     p, _dr, item = _documents_request(third)
     _deactivate(third)
@@ -211,7 +209,6 @@ def test_document_answer_is_refused_on_an_inactive_company(anon_api, third):
     assert_company_inactive(resp)
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-09: {AS281}; remove-file is accepted")
 def test_document_remove_file_is_refused_on_an_inactive_company(anon_api, third):
     p, _dr, item = _documents_request(third)
     _deactivate(third)
@@ -242,7 +239,6 @@ def test_control_a_candidate_can_confirm_an_interview_on_an_active_company(anon_
     assert resp.status_code == 200, resp.content[:300]
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-10: {AS281}; interview confirm is accepted")
 def test_interview_confirm_is_refused_on_an_inactive_company(anon_api, third):
     p, interview = _invited(third)
     _deactivate(third)
@@ -252,7 +248,6 @@ def test_interview_confirm_is_refused_on_an_inactive_company(anon_api, third):
     assert_company_inactive(resp)
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-11: {AS281}; interview decline is accepted")
 def test_interview_decline_is_refused_on_an_inactive_company(anon_api, third):
     p, interview = _invited(third)
     _deactivate(third)
@@ -281,7 +276,6 @@ def test_control_the_evening_reminder_is_sent_for_an_active_company(third):
     assert OutboundMessage.objects.filter(company=third).count() > before
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-05: {REMIND}; evening reminder is sent")
 def test_evening_reminder_is_not_sent_for_an_inactive_company(third):
     _interview_tomorrow(third)
     _deactivate(third)
@@ -308,7 +302,6 @@ def test_control_the_document_reminder_is_sent_for_an_active_company(third):
     assert OutboundMessage.objects.filter(company=third).count() > before
 
 
-@pytest.mark.xfail(strict=True, reason=f"BUG-U43-06: {REMIND}; document reminder is sent")
 def test_document_reminder_is_not_sent_for_an_inactive_company(third):
     _due_in_two_days(third)
     _deactivate(third)

@@ -4,7 +4,13 @@
 import { test, expect } from "../../support/test";
 import { assertStackUp } from "../../support/stack";
 import { apiLogin } from "../../support/auth";
-import { ensurePerson, readCache, signInAs, signInBootstrapAdmin, type PersonSpec } from "../../support/users";
+import {
+  ensurePerson,
+  readCache,
+  signInAs,
+  signInBootstrapAdmin,
+  type PersonSpec,
+} from "../../support/users";
 import { openPath } from "../../support/nav";
 
 const stamp = Date.now().toString(36);
@@ -13,7 +19,15 @@ const hrAdmin: PersonSpec = {
   fullName: "V16 HR Admin",
   email: `v16.hr.${stamp}@example.com`,
   employeeId: `V16-HR-${stamp}`,
-  access: [{ slug: "vdtc", code: "VDTC", name: "V. D. Tiwari & Co.", roles: ["hr_admin"], isDefault: true }],
+  access: [
+    {
+      slug: "vdtc",
+      code: "VDTC",
+      name: "V. D. Tiwari & Co.",
+      roles: ["hr_admin"],
+      isDefault: true,
+    },
+  ],
 };
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
@@ -22,7 +36,10 @@ test.beforeAll(async () => {
   await assertStackUp();
 });
 
-test("an HR admin sees no New company entry and gets 403 at /admin/companies", async ({ page, request }) => {
+test("an HR admin sees no New company entry and gets 403 at /admin/companies", async ({
+  page,
+  request,
+}) => {
   await signInBootstrapAdmin(page, request);
   await ensurePerson(page, hrAdmin, request);
 
@@ -30,7 +47,9 @@ test("an HR admin sees no New company entry and gets 403 at /admin/companies", a
   await signInAs(page, hrAdmin.key);
   await openPath(page, "/c/vdtc/requisitions");
   await page.getByRole("button", { name: /^Company:/ }).click();
-  await expect(page.getByRole("menuitem", { name: /New company/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /New company/ })).toHaveCount(
+    0,
+  );
   await page.keyboard.press("Escape");
 
   // The nav entry is absent, the page is refused, and so is the API behind it (BFLA: companies.create

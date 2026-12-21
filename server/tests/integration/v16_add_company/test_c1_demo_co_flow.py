@@ -121,7 +121,9 @@ def test_hr_admin_finishes_setup_then_publishes_and_the_careers_link_lists_the_j
         api, company=demo, department=department, hm=hm, hr=demo_hr,
         recruiter=recruiter, panel_users=panel,
     )  # fmt: skip
-    body = publish_ready_job(api, company=demo, hr=demo_hr, recruiter=recruiter, job_id=ids["job_id"])
+    body = publish_ready_job(
+        api, company=demo, hr=demo_hr, recruiter=recruiter, job_id=ids["job_id"]
+    )
     assert body["state"] == "published"
 
     listed = ok(anon_api.get(f"/api/v1/public/companies/{DEMO['slug']}/jobs"))["results"]

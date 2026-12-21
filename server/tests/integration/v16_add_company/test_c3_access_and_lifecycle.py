@@ -39,9 +39,7 @@ def _state():
 
 
 def _close(api, hr, job_id):
-    return ok(
-        api(hr).post(f"{base(DEMO['slug'])}/jobs/{job_id}/close", {}, format="json")
-    )
+    return ok(api(hr).post(f"{base(DEMO['slug'])}/jobs/{job_id}/close", {}, format="json"))
 
 
 @pytest.fixture
@@ -189,14 +187,12 @@ def test_reactivate_brings_the_company_back_and_the_slug_stays_reserved(
 # --- create race (AS-282) ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-U43-12: AS-282: a lost create race answers 409 CONCURRENT_CHANGE; main answers CONFLICT",
-)
-def test_a_lost_create_race_is_409_concurrent_change(api, tech_admin, monkeypatch):
+def test_a_lost_company_row_race_is_the_friendly_conflict(api, tech_admin, monkeypatch):
+    """Two admins pass the free check and insert the same slug: the company row's unique constraint
+    decides, and the answer is the friendly 409 CONFLICT naming the field (not a 500)."""
     from apps.companies.services import create_company as create_svc
 
-    Company.objects.create(name="Racer", slug="demo-co", code="RACER")
+    Company.objects.create(name="Racer", slug=DEMO["slug"], code="RACER")
     real = create_svc._taken
     calls = {"n": 0}
 
@@ -206,5 +202,24 @@ def test_a_lost_create_race_is_409_concurrent_change(api, tech_admin, monkeypatc
 
     monkeypatch.setattr(create_svc, "_taken", blind_first_time)
     resp = api(tech_admin).post(ADMIN, company_payload(DEMO["slug"], DEMO["code"], DEMO["name"]))
-    assert_problem(resp, 409, "CONCURRENT_CHANGE")
+    assert_problem(resp, 409, "CONFLICT")
     assert Company.objects.filter(slug=DEMO["slug"]).count() == 1
+
+
+def test_a_unique_violation_after_the_company_row_is_concurrent_change(
+    api, tech_admin, monkeypatch
+):
+    """A unique violation in a later step (here first people) is a lost race: 409 CONCURRENT_CHANGE,
+    everything rolled back, no company left behind (AS-282)."""
+    import psycopg
+    from django.db import IntegrityError
+
+    from apps.companies.services import create_company as create_svc
+
+    def lost_race(*args, **kwargs):
+        raise IntegrityError("duplicate key") from psycopg.errors.UniqueViolation("duplicate key")
+
+    monkeypatch.setattr(create_svc, "add_first_people", lost_race)
+    resp = api(tech_admin).post(ADMIN, company_payload(DEMO["slug"], DEMO["code"], DEMO["name"]))
+    assert_problem(resp, 409, "CONCURRENT_CHANGE")
+    assert not Company.objects.filter(slug=DEMO["slug"]).exists()

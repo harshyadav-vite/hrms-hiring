@@ -105,9 +105,7 @@ def dangling_references(company: Company) -> list[str]:
             if not field.is_relation or field.related_model is None or field.name == "company":
                 continue
             target = field.related_model
-            if target is Company or "company" not in {
-                f.name for f in target._meta.concrete_fields
-            }:
+            if target is Company or "company" not in {f.name for f in target._meta.concrete_fields}:
                 continue
             leaks = (
                 model.objects.filter(company=company, **{f"{field.name}__isnull": False})

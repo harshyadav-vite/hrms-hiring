@@ -17,7 +17,10 @@ test.beforeAll(async () => {
   await assertStackUp();
 });
 
-test("technical admin creates a company from the selector and lands on its set-up", async ({ page, request }) => {
+test("technical admin creates a company from the selector and lands on its set-up", async ({
+  page,
+  request,
+}) => {
   await signInBootstrapAdmin(page, request);
 
   // The selector carries the entry for a technical admin, even with the company they are in.
@@ -25,7 +28,9 @@ test("technical admin creates a company from the selector and lands on its set-u
   await page.getByRole("menuitem", { name: /New company/ }).click();
 
   const wizard = page.getByRole("dialog");
-  await expect(wizard.getByRole("heading", { name: /Step 1 of 4/ })).toBeVisible();
+  await expect(
+    wizard.getByRole("heading", { name: /Step 1 of 4/ }),
+  ).toBeVisible();
   await wizard.getByLabel(/Display name/).fill(DISPLAY_NAME);
   await wizard.getByLabel(/Short code/).fill(SHORT_CODE);
   // The web address is suggested from the name; it becomes the slug and the careers link.
@@ -33,25 +38,37 @@ test("technical admin creates a company from the selector and lands on its set-u
   expect(slug).toMatch(/^[a-z][a-z0-9-]{1,48}$/);
   await wizard.getByRole("button", { name: "Next" }).click();
 
-  await expect(wizard.getByRole("heading", { name: /Step 2 of 4/ })).toBeVisible();
+  await expect(
+    wizard.getByRole("heading", { name: /Step 2 of 4/ }),
+  ).toBeVisible();
   await wizard.getByLabel(/Allowed email domains/).fill(DOMAIN);
   await wizard.getByRole("button", { name: "Next" }).click();
 
-  await expect(wizard.getByRole("heading", { name: /Step 3 of 4/ })).toBeVisible();
+  await expect(
+    wizard.getByRole("heading", { name: /Step 3 of 4/ }),
+  ).toBeVisible();
   // Copy every master kind from VDTC (the v1.6 kinds included) with the one bulk choice.
-  await wizard.getByLabel(/Copy everything from/).selectOption({ label: /VDTC|V\. ?D\. ?Tiwari/ });
-  await wizard.getByRole("button", { name: "Apply to every row below" }).click();
+  await wizard.getByLabel(/Copy everything from/).selectOption("vdtc");
+  await wizard
+    .getByRole("button", { name: "Apply to every row below" })
+    .click();
   await wizard.getByRole("button", { name: "Next" }).click();
 
-  await expect(wizard.getByRole("heading", { name: /Step 4 of 4/ })).toBeVisible();
+  await expect(
+    wizard.getByRole("heading", { name: /Step 4 of 4/ }),
+  ).toBeVisible();
   // No person is required here (the wizard only warns when there is no HR admin).
   await wizard.getByRole("button", { name: "Create company" }).click();
 
   // Created: the admin lands on the new company's set-up checklist (mail server first).
-  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings/smtp`), { timeout: 30_000 });
+  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings/smtp`), {
+    timeout: 30_000,
+  });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // The company now shows in the selector for its technical admin.
   await page.getByRole("button", { name: /^Company:/ }).click();
-  await expect(page.getByRole("menuitem", { name: new RegExp(DISPLAY_NAME) })).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: new RegExp(DISPLAY_NAME) }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 });
