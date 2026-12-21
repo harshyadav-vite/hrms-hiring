@@ -16,7 +16,10 @@ describe("useWizardUsers", () => {
     server.use(
       http.get("*/api/v1/users", ({ request }) => {
         seen.push(new URL(request.url));
-        const results = Array.from({ length: 25 }, (_, i) => ({ id: `u${i}`, fullName: `User ${i}` }));
+        const results = Array.from({ length: 25 }, (_, i) => ({
+          id: `u${i}`,
+          fullName: `User ${i}`,
+        }));
         return HttpResponse.json({ results, nextCursor: null, prevCursor: null, count: 25 });
       }),
     );

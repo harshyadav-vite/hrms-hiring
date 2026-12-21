@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { api, cpath } from "@/api/client";
 import { useIdempotentMutation } from "@/api/errors";
+import { pageSizeFor } from "@/api/pageSize";
 import type { ListResponse } from "@/shared/hooks/useListQuery";
 
 // Data layer for the v1.6 masters (U44), shared by U45 (screen), U53 (skills, venues, signatories),
@@ -119,11 +120,6 @@ async function fetchActive<Row>(
 
 // --- skills ---------------------------------------------------------------------------------
 
-/** Page sizes the server accepts (server/core/pagination.py PAGE_SIZES); anything else is a 400. */
-const SERVER_PAGE_SIZES = [25, 50, 100, 250] as const;
-const pageSizeFor = (n: number): number =>
-  SERVER_PAGE_SIZES.find((s) => s >= n) ?? SERVER_PAGE_SIZES[SERVER_PAGE_SIZES.length - 1]!;
-
 /**
  * Names of active skills matching `search` (server search, at most `limit`, default 20), for the
  * job builder's suggestions. Pass an already debounced `search`. Free typing stays allowed.
@@ -140,7 +136,11 @@ export function useSkillSuggestions(
     queryKey: ["masters", company, "skills-suggest", term, limit],
     queryFn: async ({ signal }) => {
       const res = await api.get<ListResponse<SkillRow>>(cpath(company, "/masters/skills"), {
-        params: { status: "active", pageSize: String(pageSizeFor(limit)), ...(term ? { search: term } : {}) },
+        params: {
+          status: "active",
+          pageSize: String(pageSizeFor(limit)),
+          ...(term ? { search: term } : {}),
+        },
         signal,
       });
       return res.data.results.slice(0, limit).map((r) => r.name);
