@@ -7,7 +7,7 @@ import { assertStackUp } from "../../support/stack";
 import { signInAs } from "../../support/users";
 import { openPath } from "../../support/nav";
 import { requireState } from "../../support/state";
-import { BUG_SAVE_NO_PATCH, expectPublicPageLoads, v16 } from "../../support/v16/helpers";
+import { expectPublicPageLoads, v16 } from "../../support/v16/helpers";
 import { expectNoIsoTimestamps } from "../../support/formatters";
 
 const JOB_TITLE = "Audit Associate (Articleship)";
@@ -32,7 +32,6 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
   });
 
   test("the hiring manager formats the description and pastes a payload; the edit goes back to review", async ({ page }) => {
-    test.fail(true, BUG_SAVE_NO_PATCH);
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/vdtc/jobs/${requireState("jobId")}/build?tab=details`);
 
@@ -57,7 +56,12 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
       (r) => r.request().method() === "PATCH" && /\/jobs\/[^/]+$/.test(new URL(r.url()).pathname),
       { timeout: 30_000 },
     );
+    // Two steps by design: the banner button opens the confirmation (the post comes off the careers page),
+    // and only that dialog's own button sends the PATCH.
     await page.getByRole("button", { name: "Save and send back to review", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: /^Save changes to / });
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "Save and send back to review", exact: true }).click();
     expect((await saved).ok()).toBeTruthy();
     v16.saveState({ rtMarker: marker });
     await expectNoIsoTimestamps(page);
@@ -68,6 +72,10 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
     await openPath(page, `/c/vdtc/jobs/${requireState("jobId")}/build`);
 
     const approve = page.getByRole("button", { name: "Approve", exact: true });
+    // The review bar renders after the job loads: wait for it before choosing a branch (count() does not wait).
+    await expect(
+      approve.or(page.getByRole("button", { name: "Publish", exact: true })).or(page.getByText(/^Published$/).first()),
+    ).toBeVisible({ timeout: 30_000 });
     if ((await approve.count()) > 0) {
       await approve.click();
       await page.getByRole("alertdialog", { name: /^Approve / }).getByRole("button", { name: "Approve", exact: true }).click();
@@ -82,8 +90,7 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
   });
 
   test("the careers page shows the formatting and the payload stays inert", async ({ page }) => {
-    // Needs the marker saved by the edit step; blocked by BUG-U59-04 until that save works.
-    test.fail(true, BUG_SAVE_NO_PATCH);
+    // Needs the marker saved by the edit step.
     await expectPublicPageLoads(page);
     await openPath(page, "/careers/vdtc");
     await page.locator('a[href*="/careers/vdtc/jobs/"]').filter({ hasText: JOB_TITLE }).first().click();
