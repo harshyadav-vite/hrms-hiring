@@ -422,7 +422,7 @@ export function ScheduleBulkDialog({ company, selection, rows, onDone, onClose }
                 {previewError ? <Alert severity="error">{previewError}</Alert> : null}
                 {computing ? (
                   <p role="status" className="m-0 text-sm text-ink-3">
-                    Working out the slots�
+                    Working out the slots…
                   </p>
                 ) : null}
                 {!canPreview ? (
@@ -513,7 +513,9 @@ export function ScheduleBulkDialog({ company, selection, rows, onDone, onClose }
               variant="contained"
               disabled={send.isPending || computing || eligibleRows.length === 0}
             >
-              {send.isPending ? "Sending…" : `Send ${eligibleRows.length} invitations`}
+              {send.isPending
+                ? "Sending…"
+                : `Send ${eligibleRows.length} ${eligibleRows.length === 1 ? "invitation" : "invitations"}`}
             </Button>
           </DialogActions>
         </form>

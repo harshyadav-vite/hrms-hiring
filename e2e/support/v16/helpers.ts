@@ -63,7 +63,3 @@ export const BUG_EDITOR_GETHTML =
   "BUG-U59-03 (U48 client shared/components/rich-text/RichTextEditor.tsx onUpdate/getHTML): opening the job description " +
   "editor and typing throws 'Cannot read properties of null (reading cached)' in ProseMirror DOMSerializer (getHTML before the " +
   "view is attached); React Router error render, the Description editor never shows";
-
-export const BUG_SCHEDULE_SEND =
-  "BUG-U59-05 (U52/V1.5 interviews ScheduleBulkDialog): the bulk schedule Send button stays disabled for one eligible " +
-  "shortlisted applicant after the round, date, first slot and gap are filled; the V1.5 screening spec fails the same way";
