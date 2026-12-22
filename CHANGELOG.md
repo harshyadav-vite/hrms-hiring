@@ -8,6 +8,133 @@ This file is compiled from the per-unit fragments in `changelog.d/` (kept as the
 
 Nothing yet.
 
+## 1.6.0 — 22-12-2026
+
+Second release: the masters grow into full lists, jobs get a job page, rich text and rehire defaults, and a technical
+admin can add a company. Built on 1.5.0; upgrading needs `manage.py migrate` (see Upgrade notes).
+
+### Companies
+
+- A technical admin can add a company: a Companies screen and a four-step "New company" wizard (details with a live
+  check of the web address and short code, masters, stages and templates, first people), reached from the company
+  switcher. New permission `companies.create`. Creation is all or nothing and safe to retry; slugs are permanent.
+- Each app registers its own start-up step (`initialise_company`), so a new company gets masters, pipeline stages,
+  email templates and offer letter templates; each master list can start empty, be copied from another company or use a
+  standard set; branding can be copied and overridden.
+- Deactivating a company is refused while a job is published. An inactive company leaves the switcher, its careers
+  site answers 404, candidate writes are refused with 409 `COMPANY_INACTIVE` (status links stay readable) and no mail
+  goes out after deactivation. Two companies created at once with the same address answer 409, not a server error.
+- Company branding: a colour swatch beside each hex field with a contrast hint (white or black text, ratio, warning
+  below 4.5:1).
+
+### Masters
+
+- Five new lists per company, with the same list, export and Excel import as the existing ones: **skills**,
+  **qualifications**, **answer lists** (ordered items with stable ids, at most 100), **reason lists** (eight
+  categories: offer declined, offer withdrawn, offer revised, candidate withdraws, document sent back, interview
+  cancelled, interview postponed, candidate cannot attend) and **signatories** (name and title). Locations have an
+  optional address (the interview venue).
+- The Masters screen groups the ten lists; answer lists have a drag, keyboard and Move up / Move down item editor;
+  Skills shows how many skills typed on jobs are not in the list yet and lets HR add them (one or all, up to 100 at once).
+- Master kinds are described by one `Kind` definition (serializer, validation, export and import columns are
+  generated). Existing payloads are unchanged except locations, which gain `address`.
+
+### Requisitions & jobs
+
+- **Rehire requisitions.** A new reason, "Rehire", asks for the former employee's name and ID and a justification
+  (form, import, export, filter). Those two fields are personal data: visible only to people who can already see the
+  requisition, never on job, careers or candidate payloads.
+- **Rehire defaults** (HR admin, new key `jobs.defaults.manage`): the pipeline, application form and visibility that a
+  job made from a rehire requisition starts with (built-in: link only, company pipeline, default form, no test set),
+  an optional standard short form, a Rehire chip on the builder and job page, and a note in the New job dialog. A rehire
+  job without a test set can be published. See ADR-U57-01.
+- **Rich text job texts.** Description, responsibilities and requirements are written in a rich-text editor (bold,
+  italic, underline, two heading levels, lists, links) and stored as sanitised HTML; the careers page and the builder
+  preview render them safely. Limits: 60,000 characters of HTML, 20,000 of visible text. The editor refuses what the
+  server would refuse. Opening a post and leaving it is never an edit. See ADR-U47-01.
+- **Job page** (`/c/<company>/jobs/<id>`) for published, paused, closed and archived posts: header with state, hired of
+  openings, copy link, QR, Edit job and the state actions; tabs Overview, Applicants (stage tabs with counts, bulk
+  Schedule interview from Shortlisted, List / Board switch), Interviews and Details. Panel members see only Interviews
+  and Details. Global search and the Jobs list lead live posts here. New endpoint
+  `GET applications/stage-counts/<jobId>`; `open=true|false` filter on applicants and export.
+- Job builder: a Back / Next / Done bar on every tab, a prompt before leaving a tab with an unsaved change that would
+  send a published post back to review, an optional preview pane in the form builder, skill suggestions from the Skills
+  list (free typing still works; skills not in the list are marked "new").
+
+### Apply & status page
+
+- A candidate who verifies the same email on the same device as an unfinished application sees "Welcome back" with
+  "Continue where you left off" or "Start new" (this replaces the old silent restore).
+- Candidate withdraw, offer decline and cannot-attend reasons come from the company's reason lists (or "Other" in the
+  candidate's words); the status page carries only the active labels of the candidate-facing lists.
+
+### Pipeline
+
+- Applicant tags screen (HR admin, new key `applications.tags.manage`): rename, merge into another tag, switch off and on
+  with a reason. Switched-off tags cannot be added to applicants but can still be removed. Tag names are now unique
+  ignoring case.
+- Stage counts for the job page share one grouped count with the board and the pipeline columns.
+
+### Interviews
+
+- The venue field suggests the company's locations that have an address ("Name: address"); typing anything still works.
+- Reasons for cancelling, postponing or "cannot attend" can be picked from the reason lists; a reason over 500
+  characters is refused (it used to be cut silently by the server).
+- "Send 1 invitation" reads correctly for one person.
+
+### Documents & offers
+
+- Releasing an offer letter has a **Signed by** choice (active signatories, remembered per company). The name and title
+  are copied into the letter, so changing a signatory later never alters a letter that went out. Another company's,
+  unknown or switched-off signatory is refused.
+- Withdrawing an offer and sending a document back take a reason from the lists; events record whether it was picked
+  from a list or typed (`reason_source`). A sender or company name longer than 120 characters no longer stops an offer
+  preview.
+
+### Forms
+
+- Form builder: "Fill from a list" on dropdown, multiple choice and checkboxes questions (Qualifications or an answer
+  list), with Refresh and Unlink; education questions can suggest degrees from the Qualifications list. Published form
+  versions never change when a list is edited. The public job payload leaves `optionSource` out.
+
+### Platform
+
+- The HTML sanitiser (email templates and job texts) runs on `nh3`, a browser-grade tokeniser, in place of the
+  standard library's `html.parser`; the standard library parser re-scanned the text for every unfinished tag (20,000
+  characters of `<a ` took 74 s). Raw size, tag count and nesting caps keep the worst cases cheap.
+- The SPA calls the API directly at `VITE_API_URL` (the Vite `/api` proxy is gone); `scripts/dev-up.ps1` writes
+  `client/.env` on the same host as `PUBLIC_URL`. Open the SPA on that host: the candidate device cookie is `SameSite=Strict`.
+- Public pages work from the app's own origins in the development layout (credentials allowed on public paths for the
+  app's own origins only; a company's careers-site origin still gets none).
+- Demo data covers the new lists, a rehire requisition per company and two answer lists; the venue has addresses.
+
+### Security
+
+- New rows SEC-V16-01 to SEC-V16-08 in `security.json`: stored XSS in job texts (server and client vector tables),
+  BOLA on stage counts, job page data, tags, signatories, rehire-defaults and option-source ids, BFLA on the four new
+  keys, public payloads without staff reason lists, `optionSource` or former-employee data, resource limits, explicit
+  serializer fields, pinned and MIT-licensed Tiptap, and a tenant-isolation sweep over every new route with three
+  companies (one created through the API).
+- Release scans on 22-12-2026: bandit 0 high, 3 medium (known false positives); gitleaks 0 in the full history;
+  `npm audit` prod 0, full 1 low (dev-only `minimatch`); semgrep and pip-audit: see the release ADR (ADR-U60-01).
+
+### Fixed
+
+- Job builder: skill suggestions and the new-company people picker asked for 20 rows per page, which the server
+  refuses, so the lists were empty (a test now fails for any refused page size). The description editor no longer
+  crashes when typing right after it is closed. A published post that cannot be sent back to review because a field is
+  invalid now says so.
+- Interview reasons are limited to 500 characters consistently on the server and in the form.
+
+### Upgrade notes
+
+Run `manage.py migrate` (then `manage.py sync_beat_schedules`). Migrations since 1.5.0, in order: `masters/0004_v16_masters`,
+`requisitions/0002_rehire`, `jobs/0005_rich_text_descriptions` (data only: plain-text descriptions become HTML; reversible),
+`jobs/0006_rehire_defaults`, `applications/0003_tag_admin` (tags that differed only by case are merged into the oldest
+one; the others stay as switched-off, renamed entries such as "keen (merged 2)", and each merge is written to the audit
+log). Reversing `requisitions/0002_rehire` fails while a rehire requisition exists. Install the new server
+dependency `nh3` (it is in `requirements.txt`).
+
 ## 1.5.0 — 11-12-2026
 
 First release: Phases 1 to 3 of the plan for V. D. Tiwari & Co. (`vdtc`) and Vite Knowledge Pvt. Ltd. (`vite`).
