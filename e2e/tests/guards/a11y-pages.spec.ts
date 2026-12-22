@@ -42,7 +42,12 @@ for (const company of ["vdtc", "vite"] as const) {
     await openPath(page, `/c/${company}/jobs`);
     // Job rows are grid rows that open the job on click (not links); row 0 is the header.
     await page.getByRole("grid", { name: "Jobs list" }).getByRole("row").nth(1).click();
-    await page.getByRole("tab", { name: /^2 · / }).click();
+    // Live posts open the job page (v1.6); its "Edit job" link leads to the builder.
+    const builderTab = page.getByRole("tab", { name: /^2 · / });
+    const editJob = page.getByRole("link", { name: "Edit job" });
+    await expect(builderTab.or(editJob)).toBeVisible({ timeout: 20_000 });
+    if (await editJob.isVisible()) await editJob.click();
+    await builderTab.click();
     await expectNoSeriousAxe(page, `${company} job builder tab 2`);
   });
 

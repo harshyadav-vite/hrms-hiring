@@ -80,6 +80,19 @@ def test_a06_every_runtime_dependency_is_in_the_lockfile():
     assert not missing, f"runtime dependencies absent from the lockfile: {missing}"
 
 
+def test_v16_tiptap_packages_are_one_exact_pin_and_mit_in_the_lockfile():
+    """SEC-V16-07: the rich-text editor packages are pinned (no ^ or ~), share one version and are MIT."""
+    deps = json.loads((CLIENT / "package.json").read_text(encoding="utf-8"))["dependencies"]
+    direct = {k: v for k, v in deps.items() if k.startswith("@tiptap/")}
+    assert direct, "no @tiptap packages in package.json"
+    assert all(re.fullmatch(r"\d+\.\d+\.\d+", v) for v in direct.values()), direct
+    assert len(set(direct.values())) == 1, direct
+    lock = json.loads((CLIENT / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    locked = {k: v for k, v in lock.items() if k.startswith("node_modules/@tiptap/")}
+    assert set(direct.values()) == {v["version"] for v in locked.values()}
+    assert {v.get("license") for v in locked.values()} == {"MIT"}
+
+
 def test_a06_sheetjs_is_the_official_tarball_not_the_vulnerable_npm_release():
     """WEB21-A06 control: SheetJS 0.18.5 from npm is vulnerable; the official tarball is used."""
     text = (CLIENT / "package.json").read_text(encoding="utf-8")

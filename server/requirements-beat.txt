@@ -3,7 +3,7 @@
 # Why a separate file: 2.9.0 is the newest release on PyPI (2026-02-28) but its metadata still says
 # `Django<6.1`, so pip refuses to resolve it together with Django 6.1.x. The code works on Django 6.1:
 # upstream main has already raised the cap to `Django<6.2`, and
-# core/tests/test_beat_scheduler.py runs the real DatabaseScheduler on Django 6.1.3. Move the pin back into
+# core/tests/test_beat_scheduler.py runs the real DatabaseScheduler on Django 6.1.4. Move the pin back into
 # requirements.txt once a release declares Django 6.1 support.
 # 2.1.0 (the old pin) calls pytz's `.localize()` and crashes on Django's zoneinfo timezones.
 django-celery-beat==2.9.0

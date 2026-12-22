@@ -78,3 +78,12 @@ Coverage gaps (honest limits):
 - ZAP active scan is limited to what the schema and spider reach; this is not a full penetration test.
 
 Result: no true positives from ZAP. No BUG ids raised by the ZAP run.
+
+## v1.6.0 release gate (22-12-2026, U60)
+
+- **pip-audit:** Django 6.1.3 had 7 advisories (incl. CVE-2026-132092, SQL injection in `range`/`in` lookups with percent signs in aliases or key transforms). Fixed by pinning Django 6.1.4 (BUG-U60-01); re-run clean.
+- **bandit:** HIGH 0, MEDIUM 3 (B608, unchanged false positives), LOW 52.
+- **semgrep:** 2 false positives: `nan-injection` (core/middleware.py, unchanged) and `dangerouslySetInnerHTML` in `SafeHtml.tsx`, which renders DOMPurify output only (server sanitizer nh3/html5 + client DOMPurify, ADR-U47-01).
+- **npm audit:** client prod 0, client full 1 low (minimatch, dev-only, accepted as in v1.5), e2e prod 0. Tiptap 3.35.2 exact pin, MIT (SEC-V16-07 test).
+- **gitleaks:** 0 over the full history, with and without the allowlist.
+- **ZAP:** not re-run (v1.5 decision): run before the first production deploy (FOLLOWUPS).

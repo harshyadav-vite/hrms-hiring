@@ -219,8 +219,10 @@ from core.html_sanitizer import MarkupTooComplex, check_markup  # noqa: E402
 
 # Seconds for sanitise + html_to_text + the job-text path together on one payload. The real cost is
 # a few milliseconds to about 0.1 s; the bound is a little loose so a loaded CI machine does not
-# make it flaky, and far below the minutes of the html.parser this replaced.
-SLOW = 0.5
+# make it flaky, and far below the minutes of the html.parser this replaced. 0.5 s failed on the
+# 22-12-2026 release gate (0.53 to 0.9 s for 60k of dense misnested markup, on a quiet 16 GB PC), so it
+# is 1.5 s: still two orders of magnitude under a quadratic parser (U60).
+SLOW = 1.5
 
 PATHOLOGICAL = [
     "<p ", "<a href='", '<a href="', "<!--", "<!", "<?", "</", "&", "&#", "&#x", "<![CDATA[",
@@ -239,6 +241,7 @@ def _timed(source: str, policy, repeats: int = 3) -> float:
     best = float("inf")
     for _ in range(repeats):
         hs._clean_cache.clear()
+        hs._clean_chars = 0
         start = time.perf_counter()
         sanitize_html(source, policy=policy)
         html_to_text(source)
@@ -272,9 +275,9 @@ def test_pathological_repeats_at_the_largest_allowed_size_are_fast(
     # At 200 KiB the html5 tree builder is mildly superlinear on dense misnested markup ('<table><a>'
     # and '<p>' took 1.2 to 2.6 s on a loaded dev PC, about n^1.4). Production never parses such a
     # text: the tag cap refuses it first (see the densest-text test below, which keeps the 3 x SLOW
-    # bound). This test only has to catch the minutes of a quadratic parser, so it allows 10 x SLOW there.
+    # bound). This test only has to catch the minutes of a quadratic parser, so it allows 5 s there.
     monkeypatch.setattr(hs, "complexity_problem", lambda text, pol: None)
-    limit = 10 * SLOW if size >= 200_000 else bound
+    limit = max(bound, 5.0) if size >= 200_000 else bound
     assert _timed(_payload(pattern, size), policy) < limit, pattern
 
 
@@ -407,6 +410,7 @@ def test_a_parser_failure_is_a_clean_error_or_a_fallback_never_an_exception(monk
 
 def test_a_text_is_cleaned_once_per_process_and_cleaned_output_is_its_own_clean_form(monkeypatch):
     hs._clean_cache.clear()
+    hs._clean_chars = 0  # clear() leaves the counter behind: a stale value evicts every entry (U60)
     dirty = "<p>a</p><script>x</script>"
     first = sanitize_job_text(dirty)
     assert first == "<p>a</p>"

@@ -1,10 +1,11 @@
-# HRMS: Hiring Module (v1.5.0)
+# HRMS: Hiring Module (v1.6.0)
 
 Hiring for V. D. Tiwari & Co. (`vdtc`) and Vite Knowledge (`vite`), in one system with the two companies kept apart.
 It covers the whole path from a requisition to a signed-off hire: requisition and approval, job builder and publishing,
 hosted careers pages, a phone-friendly apply and status page, screening pipeline, interview scheduling and day-of
 screens, test scores, document collection, offer letters and the hiring record. Phases 1 to 3 of the plan are built.
-See [CHANGELOG.md](CHANGELOG.md) for what is in 1.5.0.
+See [CHANGELOG.md](CHANGELOG.md) for what is in 1.6.0 (masters lists, job page, rich-text job texts, rehire
+requisitions and defaults, applicant tags, add a company) and in 1.5.0 (the first release).
 
 Spec: `../HRMS-Hiring-Module-Plan_v1.5_2026-11-30.md`; decisions: `../hrms-docs/DECISIONS.md`; contracts:
 `../hrms-docs/build/CONTRACTS.md`; house standards: `../system-designs-master/`.
@@ -94,6 +95,12 @@ scripts\test-client.ps1 [pattern]  # tsc -b, eslint, vitest run
 scripts\test-all.ps1               # both + makemigrations --check
 cd client; npm run build           # vite build
 ```
+
+A full `test-all` takes about an hour on the 16 GB build PC (8,400 server tests; the offer and signatory tests start
+LibreOffice, whose first conversion takes about 90 seconds). Run it with nothing else heavy open: a few timing tests
+in `core\tests\test_html_sanitizer.py` are sensitive to load. Another checkout (a clone or a worktree) needs its own
+`.env` with its own `DB_NAME`, `DJANGO_PORT`, `VITE_PORT` and `CELERY_KEY_PREFIX` (`scripts\new-worktree.ps1` does this
+for `.worktrees\Unn`; a plain clone keeps the values of `.env.example` until you change them).
 
 Pytest uses its own database `test_<DB_NAME>`, eager Celery and an in-memory cache, so it never touches dev data.
 It includes the `libreoffice` tests (real Word to PDF conversion; slow on a busy PC) and the `slow` tests.
@@ -198,9 +205,11 @@ Two product questions are waiting for the owner. The system works as described u
   README). Contracts: [CONTRACTS.md](../hrms-docs/build/CONTRACTS.md). Follow-ups: [FOLLOWUPS.md](../hrms-docs/build/FOLLOWUPS.md).
 - ADRs (`../hrms-docs/adr/`): ADR-U01-01 files in PostgreSQL; ADR-U01-02 cross-app imports; ADR-U01-03 log files on
   Windows; ADR-U01-04 Redis as broker only; ADR-U04-01 no MFA; ADR-U10-01 backups via Celery; ADR-U14-01 LibreOffice
-  conversion; ADR-U35-01 release v1.5.0.
-- Assumptions: [ASSUMPTIONS.md](../hrms-docs/ASSUMPTIONS.md), AS-01 to AS-248 (every unit's choices, each reversible),
-  by author:
+  conversion; ADR-U35-01 release v1.5.0; ADR-U47-01 HTML sanitiser on nh3; ADR-U57-01 rehire defaults; ADR-U60-01
+release v1.6.0.
+- Assumptions: [ASSUMPTIONS.md](../hrms-docs/ASSUMPTIONS.md), AS-01 to AS-286 (every unit's choices, each reversible;
+  AS-249 to AS-286 are the v1.6 units' and are listed with their unit in that file),
+  by author for AS-01 to AS-248:
 
   | Author | Assumptions |
   |---|---|

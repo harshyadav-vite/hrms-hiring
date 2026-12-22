@@ -117,7 +117,10 @@ test("the hiring manager has no Publish button on a job", async ({ page }) => {
   expect(count, "at least one job row").toBeGreaterThan(1);
   for (let i = 1; i < Math.min(count, 4); i++) {
     await rows.nth(i).click();
-    await expect(page.getByRole("tab", { name: /^1 · / })).toBeVisible({ timeout: 20_000 });
+    // A draft opens the builder (tab "1 · ..."), a live post opens the job page (v1.6, tab "Overview").
+    await expect(
+      page.getByRole("tab", { name: /^1 · / }).or(page.getByRole("tab", { name: "Overview" })),
+    ).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
     await openPath(page, "/c/vdtc/jobs");
   }
