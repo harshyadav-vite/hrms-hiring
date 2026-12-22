@@ -36,8 +36,8 @@ scripts\dev-up.ps1                             # Postgres, Redis, Django :8000, 
 scripts\dev-down.ps1                           # stop app processes (-IncludeInfra also stops Postgres and Redis)
 ```
 
-- API: `http://127.0.0.1:8000` (health: `/healthz`, readiness: `/readyz`); client: `http://localhost:5173`
-  (open it as `localhost`: a `127.0.0.1` origin is refused on token refresh). OpenAPI pages exist in development only.
+- API: `http://127.0.0.1:8000` (health: `/healthz`, readiness: `/readyz`); client: `PUBLIC_URL`
+  (`http://127.0.0.1:5173` by default; open it on exactly that host, see the same-host rule below). OpenAPI pages exist in development only.
 - Same-host rule: the SPA and the API must use the same host name (`localhost` with `localhost`, never
   `localhost` with `127.0.0.1`). The candidate device cookie is `SameSite=Strict`, so across the two names it is never
   sent, and after a correct OTP the status page still answers `401 OTP_REQUIRED`. `scripts\dev-up.ps1` writes the
