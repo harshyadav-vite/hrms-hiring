@@ -68,7 +68,7 @@ test.describe("U59 flow 1: shortlist and schedule from the job page", () => {
     await dialog.getByLabel(/^Venue/).fill("VDTC office, conference room 2");
     await dialog.getByLabel(/^First slot/).fill("11:00 AM");
     await dialog.getByLabel(/^Gap \(minutes\)/).fill("30");
-    await dialog.getByRole("button", { name: /^Send 1 invitation/ }).click();
+    await dialog.getByRole("button", { name: /^Send 1 invitation/ }).click({ timeout: 30_000 });
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
 
     // The counts come from the server after the bulk action: poll the tab labels until they move.

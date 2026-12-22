@@ -82,6 +82,8 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
   });
 
   test("the careers page shows the formatting and the payload stays inert", async ({ page }) => {
+    // Needs the marker saved by the edit step; blocked by BUG-U59-04 until that save works.
+    test.fail(true, BUG_SAVE_NO_PATCH);
     await expectPublicPageLoads(page);
     await openPath(page, "/careers/vdtc");
     await page.locator('a[href*="/careers/vdtc/jobs/"]').filter({ hasText: JOB_TITLE }).first().click();

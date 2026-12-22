@@ -63,8 +63,8 @@ export async function applyChainForm(page: Page, c: { name: string; email: strin
 export async function openStatusWithCode(page: Page, email: string, statusPath: string): Promise<void> {
   const sinceMs = Date.now();
   await openPath(page, statusPath);
-  await expect(page.getByRole("heading", { name: /Your application status|Check your email/ }).first()).toBeVisible({ timeout: 20_000 });
   const codeStep = page.getByRole("heading", { name: "Check your email" });
+  await expect(codeStep.or(page.getByRole("button", { name: "Withdraw application", exact: true }))).toBeVisible({ timeout: 20_000 });
   if ((await codeStep.count()) === 0) return;
   const mail = await latestMail({ to: email, subjectIncludes: "verification code", sinceMs }, 30_000);
   await page.getByLabel("6-digit code").fill(otpFrom(mail));
