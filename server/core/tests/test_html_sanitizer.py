@@ -275,9 +275,9 @@ def test_pathological_repeats_at_the_largest_allowed_size_are_fast(
     # At 200 KiB the html5 tree builder is mildly superlinear on dense misnested markup ('<table><a>'
     # and '<p>' took 1.2 to 2.6 s on a loaded dev PC, about n^1.4). Production never parses such a
     # text: the tag cap refuses it first (see the densest-text test below, which keeps the 3 x SLOW
-    # bound). This test only has to catch the minutes of a quadratic parser, so it allows 10 x SLOW there.
+    # bound). This test only has to catch the minutes of a quadratic parser, so it allows 5 s there.
     monkeypatch.setattr(hs, "complexity_problem", lambda text, pol: None)
-    limit = 10 * SLOW if size >= 200_000 else bound
+    limit = max(bound, 5.0) if size >= 200_000 else bound
     assert _timed(_payload(pattern, size), policy) < limit, pattern
 
 

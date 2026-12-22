@@ -1,17 +1,17 @@
 {
   "errors": [],
-  "generated_at": "2026-12-11T06:29:18Z",
+  "generated_at": "2026-12-22T10:35:17Z",
   "metrics": {
     "_totals": {
       "CONFIDENCE.HIGH": 34,
       "CONFIDENCE.LOW": 0,
-      "CONFIDENCE.MEDIUM": 22,
+      "CONFIDENCE.MEDIUM": 21,
       "CONFIDENCE.UNDEFINED": 0,
-      "SEVERITY.HIGH": 1,
+      "SEVERITY.HIGH": 0,
       "SEVERITY.LOW": 52,
       "SEVERITY.MEDIUM": 3,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 41586,
+      "loc": 45532,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -401,7 +401,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 12,
+      "loc": 17,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -453,7 +453,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 412,
+      "loc": 417,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -466,7 +466,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 193,
+      "loc": 206,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -479,7 +479,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 38,
+      "loc": 40,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -518,7 +518,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 98,
+      "loc": 129,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -557,7 +557,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 435,
+      "loc": 516,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -570,7 +570,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 39,
+      "loc": 45,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -622,7 +622,20 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 92,
+      "loc": 151,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\applications\\services\\tags.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 237,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -635,7 +648,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 99,
+      "loc": 117,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -648,7 +661,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 452,
+      "loc": 525,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -752,7 +765,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 61,
+      "loc": 65,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1064,7 +1077,7 @@
       "SEVERITY.LOW": 1,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 267,
+      "loc": 277,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1181,7 +1194,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 106,
+      "loc": 110,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1233,7 +1246,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 228,
+      "loc": 252,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1337,7 +1350,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 142,
+      "loc": 149,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1402,7 +1415,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 17,
+      "loc": 27,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1506,7 +1519,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 49,
+      "loc": 63,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1532,7 +1545,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 7,
+      "loc": 8,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1571,7 +1584,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 87,
+      "loc": 114,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1597,7 +1610,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 108,
+      "loc": 156,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1610,7 +1623,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 48,
+      "loc": 82,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1624,6 +1637,45 @@
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
       "loc": 0,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\companies\\services\\create_company.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 289,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\companies\\services\\initialise.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 80,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\companies\\services\\lifecycle.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 100,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1701,7 +1753,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 39,
+      "loc": 58,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1714,7 +1766,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 121,
+      "loc": 177,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1728,6 +1780,19 @@
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
       "loc": 184,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\companies\\views_admin.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 87,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1766,7 +1831,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 372,
+      "loc": 374,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1844,7 +1909,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 109,
+      "loc": 111,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1870,7 +1935,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 134,
+      "loc": 138,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -1935,7 +2000,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 204,
+      "loc": 208,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2091,7 +2156,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 211,
+      "loc": 218,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2130,7 +2195,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 126,
+      "loc": 130,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2169,7 +2234,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 51,
+      "loc": 52,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2221,7 +2286,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 349,
+      "loc": 384,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2316,6 +2381,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "server\\apps\\forms\\option_sources.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 88,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "server\\apps\\forms\\permissions.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -2338,7 +2416,20 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 29,
+      "loc": 31,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\forms\\rehire.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 130,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2351,7 +2442,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 37,
+      "loc": 43,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2403,7 +2494,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 249,
+      "loc": 255,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2416,7 +2507,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 26,
+      "loc": 31,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2429,7 +2520,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 129,
+      "loc": 142,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2572,7 +2663,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 79,
+      "loc": 81,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2624,7 +2715,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 518,
+      "loc": 519,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2676,7 +2767,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 270,
+      "loc": 301,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2728,7 +2819,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 96,
+      "loc": 109,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2910,7 +3001,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 189,
+      "loc": 210,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2923,7 +3014,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 16,
+      "loc": 20,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2936,7 +3027,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 9,
+      "loc": 11,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2949,7 +3040,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 67,
+      "loc": 77,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -2988,7 +3079,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 346,
+      "loc": 378,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3001,7 +3092,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 66,
+      "loc": 72,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3066,7 +3157,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 116,
+      "loc": 119,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3080,6 +3171,19 @@
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
       "loc": 23,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\jobs\\services\\rehire_defaults.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 159,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3131,7 +3235,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 240,
+      "loc": 254,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3157,7 +3261,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 37,
+      "loc": 42,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3170,7 +3274,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 265,
+      "loc": 289,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3200,6 +3304,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "server\\apps\\masters\\company_init.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 240,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "server\\apps\\masters\\events.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -3222,7 +3339,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 82,
+      "loc": 89,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3235,7 +3352,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 57,
+      "loc": 168,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3287,7 +3404,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 66,
+      "loc": 161,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3304,6 +3421,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "server\\apps\\masters\\registrations.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 5,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "server\\apps\\masters\\route_specs.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -3313,7 +3443,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 75,
+      "loc": 143,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3339,7 +3469,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 46,
+      "loc": 149,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3352,7 +3482,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 228,
+      "loc": 464,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3365,7 +3495,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 40,
+      "loc": 59,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3378,7 +3508,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 179,
+      "loc": 283,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3405,6 +3535,19 @@
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
       "loc": 10,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\messaging\\company_init.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 57,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3560,7 +3703,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 105,
+      "loc": 110,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3593,13 +3736,13 @@
     "server\\apps\\messaging\\sanitizer.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
-      "CONFIDENCE.MEDIUM": 1,
+      "CONFIDENCE.MEDIUM": 0,
       "CONFIDENCE.UNDEFINED": 0,
-      "SEVERITY.HIGH": 1,
+      "SEVERITY.HIGH": 0,
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 146,
+      "loc": 29,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -3703,7 +3846,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 77,
+      "loc": 85,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4015,7 +4158,20 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 252,
+      "loc": 259,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\offers\\company_init.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 64,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4080,7 +4236,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 168,
+      "loc": 170,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4093,7 +4249,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 653,
+      "loc": 704,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4184,7 +4340,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 96,
+      "loc": 98,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4197,7 +4353,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 107,
+      "loc": 108,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4366,7 +4522,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 287,
+      "loc": 328,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4379,7 +4535,7 @@
       "SEVERITY.LOW": 2,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 359,
+      "loc": 485,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4405,7 +4561,7 @@
       "SEVERITY.LOW": 1,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 119,
+      "loc": 129,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4431,7 +4587,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 382,
+      "loc": 383,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4444,7 +4600,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 160,
+      "loc": 164,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4457,7 +4613,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 77,
+      "loc": 79,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4613,7 +4769,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 28,
+      "loc": 64,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4977,7 +5133,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 132,
+      "loc": 158,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -4990,7 +5146,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 88,
+      "loc": 98,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5068,7 +5224,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 82,
+      "loc": 84,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5094,7 +5250,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 248,
+      "loc": 278,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5198,7 +5354,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 223,
+      "loc": 229,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5315,7 +5471,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 74,
+      "loc": 93,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5368,6 +5524,19 @@
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
       "loc": 10,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "server\\apps\\stages\\company_init.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 91,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5436,6 +5605,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "server\\apps\\stages\\registrations.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 5,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "server\\apps\\stages\\route_specs.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -5471,7 +5653,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 255,
+      "loc": 254,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5666,7 +5848,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 14,
+      "loc": 16,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5930,6 +6112,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "server\\core\\html_sanitizer.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 422,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "server\\core\\idempotency.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -5965,7 +6160,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 136,
+      "loc": 137,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -5978,7 +6173,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 488,
+      "loc": 523,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -6095,7 +6290,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 189,
+      "loc": 198,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -6186,7 +6381,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 215,
+      "loc": 220,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -6459,7 +6654,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 90,
+      "loc": 106,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -7075,26 +7270,6 @@
       "test_name": "hardcoded_password_string"
     },
     {
-      "code": "42 _PURE_VARIABLE = re.compile(r\"^\\{\\{\\s*[a-z_]+\\s*\\}\\}$\")\n43 _CONTROL = re.compile(r\"[\\x00-\\x20\\x7f-\\x9f\u200b-\u200f\u2028\u2029\ufeff]\")\n44 _ENTITY = re.compile(r\"^[A-Za-z][A-Za-z0-9]{1,31}$\")\n",
-      "col_offset": 46,
-      "end_col_offset": 0,
-      "filename": "server\\apps\\messaging\\sanitizer.py",
-      "issue_confidence": "MEDIUM",
-      "issue_cwe": {
-        "id": 838,
-        "link": "https://cwe.mitre.org/data/definitions/838.html"
-      },
-      "issue_severity": "HIGH",
-      "issue_text": "A Python source file contains bidirectional control characters ('\\u200f').",
-      "line_number": 43,
-      "line_range": [
-        43
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b613_trojansource.html",
-      "test_id": "B613",
-      "test_name": "trojansource"
-    },
-    {
       "code": "43 \n44 assert set(DESCRIPTIONS) == ALLOWED and len(MERGE_FIELDS) == 12\n45 \n",
       "col_offset": 0,
       "end_col_offset": 63,
@@ -7155,7 +7330,7 @@
       "test_name": "assert_used"
     },
     {
-      "code": "104                     \"username\": \"demo\",\n105                     \"password\": \"demo-not-a-real-password\",\n106                 },\n107                 \"imap\": {\n108                     \"host\": \"imap.example.com\",\n109                     \"port\": 993,\n110                     \"security\": SmtpConfig.SECURITY_SSL,\n111                     \"sent_folder\": \"Sent\",\n112                     \"username\": \"demo\",\n",
+      "code": "164                     \"username\": \"demo\",\n165                     \"password\": \"demo-not-a-real-password\",\n166                 },\n167                 \"imap\": {\n168                     \"host\": \"imap.example.com\",\n169                     \"port\": 993,\n170                     \"security\": SmtpConfig.SECURITY_SSL,\n171                     \"sent_folder\": \"Sent\",\n172                     \"username\": \"demo\",\n",
       "col_offset": 20,
       "end_col_offset": 30,
       "filename": "server\\apps\\ops\\demo\\foundation.py",
@@ -7166,22 +7341,22 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Possible hardcoded password: 'demo-not-a-real-password'",
-      "line_number": 105,
+      "line_number": 165,
       "line_range": [
-        100,
-        101,
-        102,
-        103,
-        104,
-        105,
-        106
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
       "test_id": "B105",
       "test_name": "hardcoded_password_string"
     },
     {
-      "code": "112                     \"username\": \"demo\",\n113                     \"password\": \"demo-not-a-real-password\",\n114                 },\n115             },\n116         )\n117         marks.mark_created(config, company=c.company, key=\"smtp\")\n118         tally.created(c.slug, \"mail server\")\n119     if not SmtpConfig.objects.filter(company=c.company, last_test_ok=True).exists():\n120         smtp_config.run_test(ctx=ctx)\n121     email = f\"demo.hiring@{c.cfg['domain']}\"\n",
+      "code": "172                     \"username\": \"demo\",\n173                     \"password\": \"demo-not-a-real-password\",\n174                 },\n175             },\n176         )\n177         marks.mark_created(config, company=c.company, key=\"smtp\")\n178         tally.created(c.slug, \"mail server\")\n179     if not SmtpConfig.objects.filter(company=c.company, last_test_ok=True).exists():\n180         smtp_config.run_test(ctx=ctx)\n181     email = f\"demo.hiring@{c.cfg['domain']}\"\n",
       "col_offset": 20,
       "end_col_offset": 30,
       "filename": "server\\apps\\ops\\demo\\foundation.py",
@@ -7192,23 +7367,23 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Possible hardcoded password: 'demo-not-a-real-password'",
-      "line_number": 113,
+      "line_number": 173,
       "line_range": [
-        107,
-        108,
-        109,
-        110,
-        111,
-        112,
-        113,
-        114
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
       "test_id": "B105",
       "test_name": "hardcoded_password_string"
     },
     {
-      "code": "94                     \"max_marks\": MAX_MARKS,\n95                     \"pass_marks\": 20,\n96                     \"instructions\": \"Written test, 60 minutes. Bring a pen and a photo ID.\",\n97                 },\n98             )\n99             for label in (\"Set A\", \"Set B\"):\n100                 assessment_services.add_file(\n",
+      "code": "105                     \"max_marks\": MAX_MARKS,\n106                     \"pass_marks\": 20,\n107                     \"instructions\": \"Written test, 60 minutes. Bring a pen and a photo ID.\",\n108                 },\n109             )\n110             for label in (\"Set A\", \"Set B\"):\n111                 assessment_services.add_file(\n",
       "col_offset": 20,
       "end_col_offset": 32,
       "filename": "server\\apps\\ops\\demo\\jobs.py",
@@ -7219,13 +7394,13 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Possible hardcoded password: '20'",
-      "line_number": 95,
+      "line_number": 106,
       "line_range": [
-        93,
-        94,
-        95,
-        96,
-        97
+        104,
+        105,
+        106,
+        107,
+        108
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
       "test_id": "B105",

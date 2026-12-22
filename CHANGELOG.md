@@ -116,8 +116,9 @@ admin can add a company. Built on 1.5.0; upgrading needs `manage.py migrate` (se
   serializer fields, pinned and MIT-licensed Tiptap, and a tenant-isolation sweep over every new route with three
   companies (one created through the API).
 - Release scans on 22-12-2026: bandit 0 high, 3 medium (known false positives); semgrep 2 (both false positives);
-  gitleaks 0 in the full history; `npm audit` prod 0, full 1 low (dev-only `minimatch`). **pip-audit reports 7 advisories
-  in Django 6.1.3, all fixed in Django 6.1.4: update the pin before deploying** (ADR-U60-01, BUG-U60-01).
+  gitleaks 0 in the full history; `npm audit` prod 0, full 1 low (dev-only `minimatch`). pip-audit found 7 advisories
+  in Django 6.1.3 (one an SQL injection in `range`/`in` lookups, CVE-2026-132092); **Django is now pinned to 6.1.4** and
+  pip-audit is clean (ADR-U60-01, BUG-U60-01). Reports and their triage are in `security/reports`.
 
 ### Fixed
 
