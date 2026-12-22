@@ -115,8 +115,9 @@ admin can add a company. Built on 1.5.0; upgrading needs `manage.py migrate` (se
   keys, public payloads without staff reason lists, `optionSource` or former-employee data, resource limits, explicit
   serializer fields, pinned and MIT-licensed Tiptap, and a tenant-isolation sweep over every new route with three
   companies (one created through the API).
-- Release scans on 22-12-2026: bandit 0 high, 3 medium (known false positives); gitleaks 0 in the full history;
-  `npm audit` prod 0, full 1 low (dev-only `minimatch`); semgrep and pip-audit: see the release ADR (ADR-U60-01).
+- Release scans on 22-12-2026: bandit 0 high, 3 medium (known false positives); semgrep 2 (both false positives);
+  gitleaks 0 in the full history; `npm audit` prod 0, full 1 low (dev-only `minimatch`). **pip-audit reports 7 advisories
+  in Django 6.1.3, all fixed in Django 6.1.4: update the pin before deploying** (ADR-U60-01, BUG-U60-01).
 
 ### Fixed
 
