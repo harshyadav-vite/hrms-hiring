@@ -38,6 +38,12 @@ scripts\dev-down.ps1                           # stop app processes (-IncludeInf
 
 - API: `http://127.0.0.1:8000` (health: `/healthz`, readiness: `/readyz`); client: `http://localhost:5173`
   (open it as `localhost`: a `127.0.0.1` origin is refused on token refresh). OpenAPI pages exist in development only.
+- Same-host rule: the SPA and the API must use the same host name (`localhost` with `localhost`, never
+  `localhost` with `127.0.0.1`). The candidate device cookie is `SameSite=Strict`, so across the two names it is never
+  sent, and after a correct OTP the status page still answers `401 OTP_REQUIRED`. `scripts\dev-up.ps1` writes the
+  git-ignored `client\.env` with `VITE_API_URL=http://<host of PUBLIC_URL>:<DJANGO_PORT>` when that file is missing
+  (an existing file is never changed: edit it yourself if you change `PUBLIC_URL`). Open the SPA on that host and
+  list its origin in `CORS_ALLOWED_ORIGINS`.
 - Logs and PID files: `..\local-stack\run`; JSON log files, kept 30 days: `..\local-stack\logs`.
 - Redis is only the Celery broker; the app runs correctly with Redis flushed.
 - `reset-db.ps1` is destructive for the database named in `.env`. Dev mail is written as `.eml` files, never sent.

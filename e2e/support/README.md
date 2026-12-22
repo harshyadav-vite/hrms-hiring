@@ -15,6 +15,13 @@ $env:VITE_PORT = "5233"; $env:DJANGO_PORT = "8133"; $env:BASE_URL = "http://loca
 cd e2e; npx.cmd playwright test tests/flows
 ```
 
+Same-host rule: the SPA and the API must share one host name. Set `BASE_URL` and `API_URL` on the same host
+(`http://localhost:5233` and `http://localhost:8133`), and make `client\.env` `VITE_API_URL` the same host
+(`scripts\dev-up.ps1` writes it from `PUBLIC_URL` when the file is missing; it never overwrites an existing one).
+The candidate device cookie is `SameSite=Strict`: with the SPA on `localhost` and the API on `127.0.0.1` it is
+never sent, an OTP verify "succeeds" and the status page still answers `401 OTP_REQUIRED` (BUG-U59-06). The
+worktree `CORS_ALLOWED_ORIGINS` must also list the SPA origin.
+
 Use `localhost` for `BASE_URL`: the app's origin list (PUBLIC_URL) is `http://localhost:<VITE_PORT>`.
 Browsers: Microsoft Edge only (`channel: "msedge"`); never run `npx playwright install`.
 
