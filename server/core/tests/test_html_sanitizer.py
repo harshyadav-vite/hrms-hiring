@@ -241,6 +241,7 @@ def _timed(source: str, policy, repeats: int = 3) -> float:
     best = float("inf")
     for _ in range(repeats):
         hs._clean_cache.clear()
+        hs._clean_chars = 0
         start = time.perf_counter()
         sanitize_html(source, policy=policy)
         html_to_text(source)
@@ -409,6 +410,7 @@ def test_a_parser_failure_is_a_clean_error_or_a_fallback_never_an_exception(monk
 
 def test_a_text_is_cleaned_once_per_process_and_cleaned_output_is_its_own_clean_form(monkeypatch):
     hs._clean_cache.clear()
+    hs._clean_chars = 0  # clear() leaves the counter behind: a stale value evicts every entry (U60)
     dirty = "<p>a</p><script>x</script>"
     first = sanitize_job_text(dirty)
     assert first == "<p>a</p>"
