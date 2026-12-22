@@ -85,13 +85,13 @@ test.afterAll(async () => {
 async function signIn(target: Page, who: Bootstrap): Promise<void> {
   await target.goto("/login");
   await target.getByLabel("Email").fill(who.email);
-  await target.getByLabel("Password").fill(who.password);
+  await target.getByRole("textbox", { name: /^Password/ }).fill(who.password);
   await target.getByRole("button", { name: "Sign in" }).click();
   await target.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 });
   if (new URL(target.url()).pathname.startsWith("/change-password")) {
-    await target.getByLabel("Current password").fill(who.password);
-    await target.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-    await target.getByLabel("Confirm new password").fill(NEW_PASSWORD);
+    await target.getByRole("textbox", { name: /^Current password/ }).fill(who.password);
+    await target.getByRole("textbox", { name: /^New password/ }).fill(NEW_PASSWORD);
+    await target.getByRole("textbox", { name: /^Confirm new password/ }).fill(NEW_PASSWORD);
     await target.getByRole("button", { name: "Change password" }).click();
     await target.waitForURL((url) => !url.pathname.startsWith("/change-password"), {
       timeout: 20_000,

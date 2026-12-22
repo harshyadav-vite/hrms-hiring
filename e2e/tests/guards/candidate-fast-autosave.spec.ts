@@ -54,6 +54,8 @@ test("G06: autosave restores after a reload and is cleared after submit", async 
     await page.getByLabel("6-digit code").fill(otpFrom(again));
     await page.getByRole("button", { name: "Verify", exact: true }).click();
   }
+  // Since v1.6 (U50) the same device is asked first: "Welcome back" with Continue or Start new.
+  await page.getByRole("button", { name: "Continue where you left off" }).click();
   await expect(page.getByLabel(/Total work experience/)).toHaveValue("7", { timeout: 20_000 });
 
   // Finish and submit: the draft must be gone afterwards.
