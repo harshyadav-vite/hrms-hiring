@@ -7,7 +7,7 @@ import { assertStackUp } from "../../support/stack";
 import { signInAs } from "../../support/users";
 import { openPath } from "../../support/nav";
 import { requireState } from "../../support/state";
-import { BUG_EDITOR_GETHTML, BUG_PUBLIC_CORS, BUG_SKILLS_PAGESIZE, expectPublicPageLoads, v16 } from "../../support/v16/helpers";
+import { BUG_SAVE_NO_PATCH, expectPublicPageLoads, v16 } from "../../support/v16/helpers";
 import { expectNoIsoTimestamps } from "../../support/formatters";
 
 const JOB_TITLE = "Audit Associate (Articleship)";
@@ -32,7 +32,7 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
   });
 
   test("the hiring manager formats the description and pastes a payload; the edit goes back to review", async ({ page }) => {
-    test.fail(true, BUG_EDITOR_GETHTML);
+    test.fail(true, BUG_SAVE_NO_PATCH);
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/vdtc/jobs/${requireState("jobId")}/build?tab=details`);
 
@@ -43,10 +43,11 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
     await page.keyboard.press("Control+A");
     await page.keyboard.type(marker);
     await page.keyboard.press("Control+A");
-    await page.getByRole("button", { name: "Bold", exact: true }).click();
+    // Three rich text fields each have a toolbar: the first one is the description.
+    await page.getByRole("button", { name: "Bold", exact: true }).first().click();
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Bulleted list", exact: true }).click();
+    await page.getByRole("button", { name: "Bulleted list", exact: true }).first().click();
     await page.keyboard.type("First point");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Second point");
@@ -63,7 +64,6 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
   });
 
   test("the HR admin approves and publishes the edited post", async ({ page }) => {
-    test.fail(true, BUG_SKILLS_PAGESIZE);
     await signInAs(page, "vdtc.hrAdmin");
     await openPath(page, `/c/vdtc/jobs/${requireState("jobId")}/build`);
 
@@ -82,7 +82,6 @@ test.describe("U59 flow 3: rich text from the builder to the careers page", () =
   });
 
   test("the careers page shows the formatting and the payload stays inert", async ({ page }) => {
-    test.fail(true, BUG_PUBLIC_CORS);
     await expectPublicPageLoads(page);
     await openPath(page, "/careers/vdtc");
     await page.locator('a[href*="/careers/vdtc/jobs/"]').filter({ hasText: JOB_TITLE }).first().click();

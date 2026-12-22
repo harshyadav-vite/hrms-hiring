@@ -8,7 +8,7 @@ import { assertStackUp } from "../../support/stack";
 import { signInAs } from "../../support/users";
 import { openPath } from "../../support/nav";
 
-import { BUG_SKILLS_PAGESIZE, v16 } from "../../support/v16/helpers";
+import { v16 } from "../../support/v16/helpers";
 import { expectNoIsoTimestamps } from "../../support/formatters";
 
 const ROLE = "Audit Associate (Rehire)";
@@ -95,7 +95,6 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
   });
 
   test("the hiring manager creates the job from the requisition and sees the defaults", async ({ page }) => {
-    test.fail(true, BUG_SKILLS_PAGESIZE);
     await signInAs(page, "vdtc.hiringManager");
     // A rerun on the same database: the requisition already has its job, so open that job instead of creating one.
     const existing = v16.readState().rehireJobId;
@@ -118,7 +117,7 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
 
     await expect(page.getByText("Rehire", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
     await page.getByRole("tab", { name: /Offer and settings/ }).click();
-    await expect(page.getByRole("radio", { name: /^Link only/ })).toBeChecked({ timeout: 20_000 });
+    await expect(page.getByLabel(/^Visibility/)).toHaveValue("link_only", { timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
 });

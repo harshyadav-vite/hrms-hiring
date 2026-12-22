@@ -7,7 +7,6 @@ import { signInAs } from "../../support/users";
 import { requireState } from "../../support/state";
 import { openPath } from "../../support/nav";
 import { expectNoIsoTimestamps } from "../../support/formatters";
-import { BUG_SKILLS_PAGESIZE } from "../../support/v16/helpers";
 
 const builderPath = (jobId: string, tab?: string) =>
   `/c/vdtc/jobs/${jobId}/build${tab ? `?tab=${tab}` : ""}`;
@@ -24,9 +23,8 @@ test.describe("U59 flow 2: builder Back / Next and the unsaved-changes prompt", 
   });
 
   test("Back and Next walk the six tabs in order and Done ends the last one", async ({ page }) => {
-    test.fail(true, BUG_SKILLS_PAGESIZE);
     await signInAs(page, "vdtc.hiringManager");
-    await openPath(page, builderPath(requireState("jobId")));
+    await openPath(page, builderPath(requireState("jobId"), "details"));
 
     await expect(activeTab(page)).toContainText("Job details", { timeout: 20_000 });
     // First tab: no Back. The next tab is named in the Next button.
@@ -49,7 +47,6 @@ test.describe("U59 flow 2: builder Back / Next and the unsaved-changes prompt", 
   });
 
   test("a gated edit on a published post asks before leaving the tab; Stay keeps it, Discard drops it", async ({ page }) => {
-    test.fail(true, BUG_SKILLS_PAGESIZE);
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, builderPath(requireState("jobId"), "details"));
     await expect(activeTab(page)).toContainText("Job details");

@@ -5,9 +5,9 @@
 import { test, expect } from "../../support/test";
 import { assertStackUp } from "../../support/stack";
 import { expectNoIsoTimestamps } from "../../support/formatters";
-import { applyFully, freshCandidate } from "../guards/candidate-journey";
-import { openCandidateStatus } from "../../support/candidate";
-import { BUG_PUBLIC_CORS, expectPublicPageLoads, v16 } from "../../support/v16/helpers";
+import { freshCandidate } from "../guards/candidate-journey";
+import { applyChainForm, openStatusWithCode } from "../../support/v16/apply";
+import { expectPublicPageLoads, v16 } from "../../support/v16/helpers";
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
 
@@ -17,17 +17,16 @@ test.describe("U59 flow 6: withdraw with a reason from the picker", () => {
   });
 
   test("a candidate withdraws and picks a reason from the list", async ({ page }) => {
-    test.fail(true, BUG_PUBLIC_CORS);
     await expectPublicPageLoads(page);
     const candidate = freshCandidate("v16-f6a");
-    const applied = await applyFully(page, candidate);
+    const applied = await applyChainForm(page, candidate);
     v16.saveState({
       applicationNumber: applied.number,
       candidateEmail: candidate.email,
       candidateStatusPath: applied.statusPath,
     });
 
-    await openCandidateStatus(page, v16);
+    await openStatusWithCode(page, v16.requireState("candidateEmail"), v16.requireState("candidateStatusPath"));
     await page.getByRole("button", { name: "Withdraw", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Withdraw your application?" });
     await expect(dialog).toBeVisible();
@@ -44,17 +43,16 @@ test.describe("U59 flow 6: withdraw with a reason from the picker", () => {
   });
 
   test("a candidate chooses Other and types the reason", async ({ page }) => {
-    test.fail(true, BUG_PUBLIC_CORS);
     await expectPublicPageLoads(page);
     const candidate = freshCandidate("v16-f6b");
-    const applied = await applyFully(page, candidate);
+    const applied = await applyChainForm(page, candidate);
     v16.saveState({
       applicationNumber: applied.number,
       candidateEmail: candidate.email,
       candidateStatusPath: applied.statusPath,
     });
 
-    await openCandidateStatus(page, v16);
+    await openStatusWithCode(page, v16.requireState("candidateEmail"), v16.requireState("candidateStatusPath"));
     await page.getByRole("button", { name: "Withdraw", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Withdraw your application?" });
     await dialog.getByLabel("Reason (optional)").selectOption({ label: "Other (type it)" });

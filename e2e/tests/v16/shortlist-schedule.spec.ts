@@ -9,8 +9,9 @@ import { signInAs } from "../../support/users";
 import { openPath } from "../../support/nav";
 import { requireState } from "../../support/state";
 import { expectNoIsoTimestamps } from "../../support/formatters";
-import { applyFully, freshCandidate } from "../guards/candidate-journey";
-import { BUG_PUBLIC_CORS, expectPublicPageLoads, openJob, stageCount, v16 } from "../../support/v16/helpers";
+import { freshCandidate } from "../guards/candidate-journey";
+import { applyChainForm } from "../../support/v16/apply";
+import { BUG_SCHEDULE_SEND, expectPublicPageLoads, openJob, stageCount, v16 } from "../../support/v16/helpers";
 
 const INTERVIEW_DATE = "15-01-2027";
 
@@ -22,19 +23,17 @@ test.describe("U59 flow 1: shortlist and schedule from the job page", () => {
   });
 
   test("a candidate applies to the live job", async ({ browser }) => {
-    test.fail(true, BUG_PUBLIC_CORS);
     const context = await browser.newContext();
     const page = await context.newPage();
     await expectPublicPageLoads(page);
     const candidate = freshCandidate("v16-f1");
-    const applied = await applyFully(page, candidate);
+    const applied = await applyChainForm(page, candidate);
     v16.saveState({ f1Number: applied.number, f1Email: candidate.email, f1StatusPath: applied.statusPath });
     expect(applied.number).toMatch(/^VDTC-[A-Z]+-\d{4}-\d{4}$/);
     await context.close();
   });
 
   test("recruiter moves the new applicant to Shortlisted on the board", async ({ page }) => {
-    test.fail(true, BUG_PUBLIC_CORS);
     await signInAs(page, "vdtc.recruiter");
     const number = v16.requireState("f1Number");
     await openPath(page, `/c/vdtc/jobs/${requireState("jobId")}/board`);
@@ -49,7 +48,7 @@ test.describe("U59 flow 1: shortlist and schedule from the job page", () => {
   });
 
   test("recruiter selects the shortlisted applicant and schedules an interview from the job page", async ({ page }) => {
-    test.fail(true, BUG_PUBLIC_CORS);
+    test.fail(true, BUG_SCHEDULE_SEND);
     await signInAs(page, "vdtc.recruiter");
     const jobId = requireState("jobId");
     const number = v16.requireState("f1Number");
