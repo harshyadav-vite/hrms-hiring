@@ -11,7 +11,7 @@ import { requireState } from "../../support/state";
 import { expectNoIsoTimestamps } from "../../support/formatters";
 import { freshCandidate } from "../guards/candidate-journey";
 import { applyChainForm } from "../../support/v16/apply";
-import { BUG_SCHEDULE_SEND, expectPublicPageLoads, openJob, stageCount, v16 } from "../../support/v16/helpers";
+import { expectPublicPageLoads, openJob, stageCount, v16 } from "../../support/v16/helpers";
 
 const INTERVIEW_DATE = "15-01-2027";
 
@@ -48,13 +48,21 @@ test.describe("U59 flow 1: shortlist and schedule from the job page", () => {
   });
 
   test("recruiter selects the shortlisted applicant and schedules an interview from the job page", async ({ page }) => {
-    test.fail(true, BUG_SCHEDULE_SEND);
     await signInAs(page, "vdtc.recruiter");
     const jobId = requireState("jobId");
     const number = v16.requireState("f1Number");
     await openJob(page, jobId, "applicants");
 
+    // Switching the stage tab lands a moment after the click (cold dev server: seconds). Selecting a row before
+    // it lands is cleared by it ("Selection cleared because the filters changed") and closes the bulk dialog,
+    // which looked like a Send button that never enables. Wait for the Shortlisted list before ticking.
+    const shortlistedList = page.waitForResponse(
+      (r) => r.request().method() === "GET" && /\/applications$/.test(new URL(r.url()).pathname) && r.url().includes("stage=shortlisted"),
+    );
     await page.getByRole("tab", { name: /^Shortlisted/ }).click();
+    await shortlistedList;
+    await expect(page.getByRole("tab", { name: /^Shortlisted/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("checkbox", { name: `Select application ${number}` })).toBeVisible();
     const shortlistedBefore = await stageCount(page, "Shortlisted");
     const interviewBefore = await stageCount(page, "Interview");
 
@@ -70,6 +78,11 @@ test.describe("U59 flow 1: shortlist and schedule from the job page", () => {
     await dialog.getByLabel(/^Gap \(minutes\)/).fill("30");
     await dialog.getByRole("button", { name: /^Send 1 invitation/ }).click({ timeout: 30_000 });
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    // The result dialog opens next and hides the page behind it: read it, then close it.
+    const result = page.getByRole("dialog", { name: /^Schedule interview: 1 succeeded, 0 failed/ });
+    await expect(result).toBeVisible({ timeout: 30_000 });
+    await result.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(result).toHaveCount(0);
 
     // The counts come from the server after the bulk action: poll the tab labels until they move.
     await expect(async () => {

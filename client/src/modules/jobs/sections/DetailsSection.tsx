@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Button, FormControlLabel, Switch } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Controller, FormProvider, useForm } from "react-hook-form";
+import { Controller, FormProvider, useForm, type FieldErrors } from "react-hook-form";
 import { toast } from "sonner";
 import { applyFieldErrors } from "@/api/errors";
 import {
@@ -156,6 +156,13 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
       }
     });
 
+  // A save that cannot start must say why: the field shows its message, and this toast tells the user
+  // where to look (the button that was pressed may be far from the invalid field).
+  const onInvalid = (errors: FieldErrors<DetailsFormValues>) => {
+    focusFirstInvalid(errors, form.setFocus);
+    toast.error("This post cannot be saved yet. Fix the fields marked with an error, then save again.");
+  };
+
   const saveGated = async () => {
     const ok = await confirm({
       title: `Save changes to "${job.title}"?`,
@@ -178,7 +185,7 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
   const leaveSave = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   leaveSave.current = async () => {
     if (!(await form.trigger())) {
-      focusFirstInvalid(form.formState.errors, form.setFocus);
+      onInvalid(form.formState.errors);
       return false;
     }
     return persistGated();
@@ -280,7 +287,7 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
           e.preventDefault();
           void form.handleSubmit(
             () => (gatedLabels.length > 0 ? saveGated() : void autosave.flush()),
-            (errors) => focusFirstInvalid(errors, form.setFocus),
+            onInvalid,
           )();
         }}
       >
@@ -310,7 +317,7 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
               <Button
                 color="inherit"
                 size="small"
-                onClick={() => void form.handleSubmit(saveGated, (e) => focusFirstInvalid(e, form.setFocus))()}
+                onClick={() => void form.handleSubmit(saveGated, onInvalid)()}
                 disabled={explicitSaving || autosave.saving}
               >
                 Save and send back to review

@@ -60,6 +60,17 @@ Start-Bg "$unit-django" $script:VenvPython @("manage.py", "runserver", "127.0.0.
 Start-Bg "$unit-worker" $script:VenvPython @("-m", "celery", "-A", "config", "worker", "-Q", "default,heavy,beat", "--pool=solo", "-l", "info") $serverDir
 Start-Bg "$unit-beat" $script:VenvPython @("-m", "celery", "-A", "config", "beat", "-l", "info", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler") $serverDir
 if (-not $NoClient) {
+    # client\.env (git-ignored) tells the SPA where the API is. The API must be on the same host name as
+    # the SPA (PUBLIC_URL): the candidate device cookie is SameSite=Strict, and localhost and 127.0.0.1 are
+    # different sites. Written only when missing; an existing file is never touched.
+    $clientEnv = Join-Path $clientDir ".env"
+    if (-not (Test-Path -LiteralPath $clientEnv)) {
+        $spaHost = "localhost"
+        $publicUri = $null
+        if ($envMap["PUBLIC_URL"] -and [Uri]::TryCreate($envMap["PUBLIC_URL"], [UriKind]::Absolute, [ref]$publicUri)) { $spaHost = $publicUri.Host }
+        [System.IO.File]::WriteAllText($clientEnv, "VITE_API_URL=http://${spaHost}:$djangoPort`n", (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "  client\.env written: VITE_API_URL=http://${spaHost}:$djangoPort (same host as PUBLIC_URL)"
+    }
     if (-not (Test-Path (Join-Path $clientDir "node_modules"))) { Write-Host "  client\node_modules missing: run 'npm ci' in client\ first." -ForegroundColor Yellow }
     else { Start-Bg "$unit-vite" "npm.cmd" @("run", "dev") $clientDir }
 }
@@ -67,5 +78,5 @@ if (-not $NoClient) {
 $vitePort = if ($envMap["VITE_PORT"]) { $envMap["VITE_PORT"] } else { "5173" }
 Write-Host ""
 Write-Host "API:    http://127.0.0.1:$djangoPort  (health: /healthz)"
-if (-not $NoClient) { Write-Host "Client: http://127.0.0.1:$vitePort" }
+if (-not $NoClient) { Write-Host "Client: $(if ($envMap['PUBLIC_URL']) { $envMap['PUBLIC_URL'] } else { "http://localhost:$vitePort" })  (open it on the host name of PUBLIC_URL, which client\.env VITE_API_URL shares)" }
 Write-Host "Logs:   $script:RunDir\$unit-*.out / .err      Stop: scripts\dev-down.ps1"

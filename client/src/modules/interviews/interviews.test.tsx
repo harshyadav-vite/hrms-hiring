@@ -318,6 +318,70 @@ describe("ScheduleBulkDialog", () => {
   });
 });
 
+// BUG-U59-05: the Send button follows the preview exactly. One eligible applicant enables "Send 1
+// invitation" (singular); nobody eligible leaves it disabled and says why for each person.
+describe("ScheduleBulkDialog with one applicant", () => {
+  async function openOne(preview: ReturnType<typeof slotPreview>) {
+    const log = mockInterviewApi({ rounds: [{ no: 1, name: "Interview" }] });
+    server.use(
+      http.post("*/api/v1/c/vdtc/interviews/bulk-schedule/preview", () => HttpResponse.json(preview)),
+      http.post("*/api/v1/c/vdtc/interviews/bulk-schedule", async ({ request }) => {
+        log.push({
+          method: "POST",
+          url: "/api/v1/c/vdtc/interviews/bulk-schedule",
+          body: await request.json(),
+        });
+        return HttpResponse.json({ succeeded: 1, failed: 0, results: [], batchId: "b1" });
+      }),
+    );
+    const rows = [makeRow(1, { stage: "shortlisted" })];
+    const done = vi.fn();
+    renderWithProviders(
+      <ScheduleBulkDialog
+        company="vdtc"
+        selection={{ mode: "ids", ids: rows.map((r) => r.id) }}
+        rows={rows}
+        onDone={done}
+        onClose={vi.fn()}
+      />,
+      { ...opts, me: me() },
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: /Schedule interviews for 1 applicant/ });
+    await user.type(within(dialog).getByRole("textbox", { name: /^Date/ }), future());
+    await user.type(within(dialog).getByLabelText(/^Venue/), "Head office");
+    await user.type(within(dialog).getByLabelText(/^First slot/), "11:00 AM");
+    return { user, dialog, log, done };
+  }
+
+  it("enables 'Send 1 invitation' for one eligible applicant and sends it", async () => {
+    const { user, dialog, log, done } = await openOne(
+      slotPreview([{ id: "app-1", n: 1, time: `${futureIso()}T05:30:00Z` }]), // 11:00 IST
+    );
+    const send = await within(dialog).findByRole("button", { name: "Send 1 invitation" });
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(within(dialog).getByLabelText("Start time for Candidate 1")).toHaveValue("11:00 AM");
+    await user.click(send);
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    expect(lastWrite(log, "/interviews/bulk-schedule").body).toMatchObject({
+      ids: ["app-1"],
+      firstSlot: "11:00",
+      slots: [{ applicationId: "app-1", startsAt: `${futureIso()}T05:30:00Z` }],
+    });
+  });
+
+  it("keeps Send disabled and gives the reason when the server says nobody can be scheduled", async () => {
+    const { dialog } = await openOne(
+      slotPreview([{ id: "app-1", n: 1, time: null, why: "Already scheduled for this round." }]),
+    );
+    expect(
+      await within(dialog).findByText("No one in this selection can be scheduled."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/Already scheduled for this round/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Send 0 invitations" })).toBeDisabled();
+  });
+});
+
 describe("row action dialogs", () => {
   it("postpone needs a reason and posts it", async () => {
     const log = mockInterviewApi();

@@ -8,9 +8,13 @@ import { makeCompany, makeMe } from "@/test/fixtures";
 import { problem } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderWithDataRouter, renderWithProviders } from "@/test/render";
+import { TOO_LONG } from "@/shared/components/rich-text/limits";
 import { JobBuilder } from "./builder/JobBuilder";
 import { jobBuilderSections } from "./jobBuilderSections";
 import JobsPage from "./pages/JobsPage";
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), message: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const BASE = "*/api/v1/c/vdtc";
 
@@ -420,6 +424,15 @@ describe("review bar", () => {
 });
 
 describe("real sections", () => {
+  // jsdom has no layout: ProseMirror asks for rectangles when focusing the invalid editor scrolls it into view.
+  beforeAll(() => {
+    const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    Range.prototype.getBoundingClientRect = () => ({ ...rect, toJSON: () => rect });
+    Range.prototype.getClientRects = () =>
+      ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
+    Document.prototype.elementFromPoint = () => null;
+  });
+
   it("autosaves a draft's details after typing and shows Saved", async () => {
     mockJob(makeJob());
     mockLookups();
@@ -497,6 +510,37 @@ describe("real sections", () => {
     expect(patches[0]).toMatchObject({ title: "Senior Auditor II" });
     await settle(view);
     expect(patches).toHaveLength(1);
+  });
+
+  // BUG-U59-04: on a published post "Save and send back to review" must never be a silent no-op. A text
+  // over its limit blocks the save: nothing is sent, the field says why and a message points to it.
+  it("explains why a published post cannot be sent back to review while a text is over its limit", async () => {
+    toast.error.mockClear();
+    mockJob(
+      makeJob({
+        state: "published",
+        actions: ["pause", "close", "clone"],
+        publishedAt: "2026-11-30T09:00:00Z",
+        description: `<p>${"a".repeat(20_001)}</p>`,
+      }),
+    );
+    mockLookups();
+    const patches: unknown[] = [];
+    server.use(
+      http.patch(`${BASE}/jobs/j1`, async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(makeJob({ state: "in_review" }));
+      }),
+    );
+    const view = renderBuilder(jobBuilderSections);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: /Job title/ }), " II");
+    await user.click(await screen.findByRole("button", { name: "Save and send back to review" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/cannot be saved yet/)));
+    expect(screen.getAllByText(TOO_LONG).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(patches).toHaveLength(0);
+    await settle(view);
   });
 
   it("autosaves the panel only once it has two people", async () => {
