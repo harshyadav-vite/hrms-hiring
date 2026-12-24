@@ -100,8 +100,8 @@ export function ApplicantPanel({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-col gap-2 border-b border-line p-3">
+    <div className="flex h-full min-h-0 flex-col" data-testid="applicant-panel">
+      <header className="flex shrink-0 flex-col gap-1.5 border-b border-line px-3 py-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             {variant === "drawer" ? (
@@ -162,13 +162,16 @@ export function ApplicantPanel({
             ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StageChip stage={application.stage} label={application.stageLabel} />
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0">
+            <StageChip stage={application.stage} label={application.stageLabel} />
+          </span>
           <ActionButtons
             company={company}
             row={row}
             actions={actions}
             canViewSentHistory={canHistory}
+            collapse
           />
         </div>
         <KnockoutFlags flags={application.knockoutFlags} />
@@ -179,7 +182,7 @@ export function ApplicantPanel({
         variant="scrollable"
         scrollButtons="auto"
         aria-label="Applicant sections"
-        className="border-b border-line"
+        className="shrink-0 border-b border-line"
         sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36, py: 0.5, textTransform: "none" } }}
       >
         {visibleTabs.map((t) => (
@@ -196,6 +199,7 @@ export function ApplicantPanel({
         role="tabpanel"
         id={active ? `${baseId}-panel-${active.id}` : undefined}
         aria-labelledby={active ? `${baseId}-tab-${active.id}` : undefined}
+        data-testid="applicant-panel-body"
         className="min-h-0 flex-1 overflow-y-auto p-3"
       >
         {active ? (

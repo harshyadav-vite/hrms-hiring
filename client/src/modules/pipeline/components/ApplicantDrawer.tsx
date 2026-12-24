@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import type { ApplicantAction, ApplicantTab } from "@/app/registry-types";
 import { useApplication } from "@/api/hooks/applications";
@@ -62,6 +62,16 @@ export interface ApplicantDrawerProps {
   onNext?: (() => void) | null;
 }
 
+/**
+ * Phones: a full-screen overlay. Desktop: a sticky column that fills the visible height below the
+ * top bar (3 rem) and the page padding (1 rem each side), so its tab body scrolls on its own
+ * whatever the height of the page above the grid. Keep `DRAWER_HEIGHT` in step with `AppLayout`.
+ */
+export const DRAWER_HEIGHT = "lg:h-[calc(100dvh-5rem)]";
+/** A grid row hosting the drawer is at least as tall as the drawer, so the sticky column can stick. */
+export const DRAWER_ROW_MIN_HEIGHT = "lg:min-h-[calc(100dvh-5rem)]";
+const DRAWER_CLASS = `scroll-mt-4 fixed bottom-0 right-0 top-0 z-30 w-full overflow-hidden border-l border-line bg-surface shadow-lg lg:sticky lg:bottom-auto lg:right-auto lg:top-4 lg:z-auto lg:w-[60%] lg:max-w-[60%] lg:shrink-0 lg:self-start lg:rounded lg:border lg:shadow-none ${DRAWER_HEIGHT}`;
+
 /** The applicant drawer beside a grid (M02). */
 export function ApplicantDrawer({
   company,
@@ -82,12 +92,17 @@ export function ApplicantDrawer({
     if (foreign) setOpen(undefined, true);
   }, [foreign, setOpen]);
 
+  // Opening an applicant from a row far down the page brings the panel to the top of the view; from
+  // then on it is sticky. (`scrollIntoView` is missing in jsdom.)
+  const asideRef = useRef<HTMLElement>(null);
+  const shown = Boolean(openId) && !foreign;
+  useEffect(() => {
+    if (shown) asideRef.current?.scrollIntoView?.({ block: "start" });
+  }, [shown]);
+
   if (!openId || foreign) return null;
   return (
-    <aside
-      aria-label="Applicant details"
-      className="fixed inset-y-0 right-0 z-30 w-full border-l border-line bg-surface shadow-lg lg:static lg:z-auto lg:w-[60%] lg:max-w-[60%] lg:shrink-0 lg:rounded lg:border lg:shadow-none"
-    >
+    <aside ref={asideRef} aria-label="Applicant details" className={DRAWER_CLASS}>
       <ApplicantPanel
         key={openId}
         company={company}
