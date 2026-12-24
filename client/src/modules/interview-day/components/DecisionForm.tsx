@@ -188,7 +188,9 @@ function DecisionFormInner({
           <Alert severity="info" data-testid="attendance-gate">
             {attendance === "absent"
               ? "The candidate was marked absent, so only On hold can be recorded here."
-              : "Mark whether the candidate was present on the day sheet before choosing Qualified or Not qualified."}
+              : packet.canAttend
+                ? "Mark the candidate Present at the top of this page before choosing Qualified or Not qualified."
+                : "The hiring manager or recruiter marks the candidate Present or Absent first; until then only On hold can be recorded."}
           </Alert>
         ) : null}
         <Controller

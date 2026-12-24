@@ -300,6 +300,14 @@ def batch_payload(ctx, batch_id) -> dict:
             interview_id__in=[r.pk for r in rows], superseded_by__isnull=True
         ):
             decided[row.interview_id] = row.decision
+    tests: dict = {}
+    if "assessments.score" in keys:
+        from apps.assessments.models import AssessmentResult
+
+        for application_id, attended in AssessmentResult.objects.filter(
+            application_id__in=[r.application_id for r in rows], superseded_by__isnull=True
+        ).values_list("application_id", "attended"):
+            tests[application_id] = "marks" if attended else "did_not_take"
     slots = [
         {
             "interview_id": str(i.pk),
@@ -312,6 +320,9 @@ def batch_payload(ctx, batch_id) -> dict:
             "response": i.candidate_response,
             "attendance": i.attendance,
             "decision": decided.get(i.pk),
+            # What the test result is, only for someone who may enter scores: "marks",
+            # "did_not_take" or None (nothing entered yet).
+            "test": tests.get(i.application_id),
             "is_open": i.application.is_open,
             "updated_at": _iso(i.updated_at),
         }

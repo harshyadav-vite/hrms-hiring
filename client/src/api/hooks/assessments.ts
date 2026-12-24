@@ -218,6 +218,7 @@ function useInvalidateScores(company: string) {
   return () => {
     void qc.invalidateQueries({ queryKey: ["assessments", company] });
     void qc.invalidateQueries({ queryKey: ["applications", company] });
+    void qc.invalidateQueries({ queryKey: ["interviews", company] }); // the packet and the day sheet
     void qc.invalidateQueries({ queryKey: ["history", company] });
   };
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from django.utils import timezone
@@ -225,3 +226,50 @@ def test_a_hiring_manager_outside_the_department_gets_404_for_the_day(w, api):
 def test_a_panel_member_of_another_job_gets_404_for_the_day(w, api):
     batch = InterviewBatchFactory(job_post=w.j2, round_no=1)
     assert_problem(api(w.panel_user).get(f"{BASE}/interview-batches/{batch.pk}"), 404, "NOT_FOUND")
+
+
+# --- U64: attendance and the written test stay independent --------------------------------
+
+
+def test_marking_absent_or_present_never_writes_a_test_result(w, api, iv):
+    from apps.assessments.factories import AssessmentFactory
+    from apps.assessments.models import AssessmentResult
+
+    AssessmentFactory(job_post=w.job)
+    client = api(w.hm)
+    assert mark(client, iv, "absent").status_code == 200
+    assert mark(client, iv, "present").status_code == 200
+    assert not AssessmentResult.objects.filter(application=iv.application).exists()
+    assert not Event.objects.filter(event_type__startswith="assessments.result").exists()
+
+
+def test_absent_with_marks_already_entered_is_allowed_and_keeps_the_marks(w, api, iv):
+    from apps.assessments.factories import AssessmentResultFactory
+
+    result = AssessmentResultFactory(
+        application=iv.application, assessment__job_post=w.job, marks=Decimal("30.0")
+    )
+    assert mark(api(w.hm), iv, "absent").status_code == 200
+    result.refresh_from_db()
+    assert result.marks == Decimal("30.0") and result.attended is True
+
+
+def test_day_list_shows_the_test_state_only_to_someone_who_may_score(w, api, day):
+    from apps.assessments.factories import AssessmentFactory, AssessmentResultFactory
+
+    batch, rows, _ = day
+    assessment = AssessmentFactory(job_post=w.job)
+    AssessmentResultFactory(
+        application=rows[0].application, assessment=assessment, marks=Decimal("12.0")
+    )
+    AssessmentResultFactory(
+        application=rows[1].application, assessment=assessment, attended=False, marks=None
+    )
+    by_name = {
+        s["candidateName"]: s["test"]
+        for s in api(w.hm).get(f"{BASE}/interview-batches/{batch.pk}").json()["slots"]
+    }
+    assert by_name == {"Meera Rao": "marks", "Arun Das": "did_not_take", "Kavya Nair": None}
+    for user in (w.rec, w.panel_user):
+        slots = api(user).get(f"{BASE}/interview-batches/{batch.pk}").json()["slots"]
+        assert {s["test"] for s in slots} == {None}

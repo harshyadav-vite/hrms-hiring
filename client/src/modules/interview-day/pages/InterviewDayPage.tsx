@@ -1,4 +1,5 @@
 import { Button } from "@mui/material";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useBatchDay, type BatchSlot, type DecisionValue } from "@/api/hooks/interviews";
 import { useCompany } from "@/shared/auth";
@@ -6,6 +7,7 @@ import { ToneChip, type Tone } from "@/shared/components/chips";
 import { LoadingScreen, MessageScreen } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDate, formatTime } from "@/shared/utils/format";
+import { ScoreDialogFor } from "../../test-scores/components/ScoreDialog";
 import { AttendanceToggle } from "../components/AttendanceToggle";
 
 const RESPONSE: Record<BatchSlot["response"], { tone: Tone; label: string }> = {
@@ -28,6 +30,7 @@ export default function InterviewDayPage() {
   const { slug: company } = useCompany();
   const { batchId = "" } = useParams();
   const day = useBatchDay(company, batchId);
+  const [scoring, setScoring] = useState<BatchSlot | null>(null);
 
   if (day.isLoading) return <LoadingScreen label="Loading the interview day…" />;
   if (day.isError || !day.data) {
@@ -90,7 +93,11 @@ export default function InterviewDayPage() {
                       label={`Candidate: ${RESPONSE[slot.response].label}`}
                     />
                   )}
-                  {slot.attendance === "absent" ? <ToneChip tone="danger" label="No-show" /> : null}
+                  {slot.attendance === "absent" ? <ToneChip tone="danger" label="Absent" /> : null}
+                  {slot.test === "marks" ? <ToneChip tone="info" label="Marks entered" /> : null}
+                  {slot.test === "did_not_take" ? (
+                    <ToneChip tone="neutral" label="Did not take the test" />
+                  ) : null}
                   {slot.decision ? (
                     <ToneChip
                       tone={DECISION[slot.decision].tone}
@@ -101,6 +108,16 @@ export default function InterviewDayPage() {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <AttendanceToggle company={company} slot={slot} canMark={data.can.attendance} />
+                {data.can.scores && slot.attendance === "present" && slot.isOpen ? (
+                  <Button
+                    variant="outlined"
+                    sx={{ minHeight: 48 }}
+                    aria-label={`${slot.test ? "Edit test score of" : "Enter marks for"} ${slot.candidateName}`}
+                    onClick={() => setScoring(slot)}
+                  >
+                    {slot.test ? "Edit score" : "Enter marks"}
+                  </Button>
+                ) : null}
                 {data.can.packet ? (
                   <Button
                     component={Link}
@@ -117,6 +134,16 @@ export default function InterviewDayPage() {
           ))}
         </ul>
       )}
+      {scoring ? (
+        <ScoreDialogFor
+          company={company}
+          applicationId={scoring.applicationId}
+          candidateName={scoring.candidateName}
+          requireWaiverReason
+          onDone={() => setScoring(null)}
+          onClose={() => setScoring(null)}
+        />
+      ) : null}
     </div>
   );
 }

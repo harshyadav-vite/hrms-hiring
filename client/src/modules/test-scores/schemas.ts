@@ -20,7 +20,12 @@ export function marksToNumber(text: string): number | null {
   return MARKS_PATTERN.test(value) ? Number(value) : null;
 }
 
-export function scoreSchema(max: number | null, labels: string[], needsReason: boolean) {
+export function scoreSchema(
+  max: number | null,
+  labels: string[],
+  needsReason: boolean,
+  waiverNeedsReason = false,
+) {
   return z
     .object({
       attended: z.boolean(),
@@ -40,6 +45,13 @@ export function scoreSchema(max: number | null, labels: string[], needsReason: b
             message: "Choose the test set used",
           });
         }
+      }
+      if (waiverNeedsReason && !v.attended && v.remark.trim() === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["remark"],
+          message: "Give the reason, for example: test waived",
+        });
       }
       if (needsReason && v.correctionReason.trim() === "") {
         ctx.addIssue({

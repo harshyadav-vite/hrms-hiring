@@ -310,6 +310,8 @@ export interface BatchSlot {
   attendance: Attendance | null;
   /** The decision that counts, once the panel recorded one (only for packet viewers). */
   decision: DecisionValue | null;
+  /** The written-test state, only for someone who may enter scores. */
+  test?: "marks" | "did_not_take" | null;
   isOpen: boolean;
   updatedAt: string;
 }
@@ -445,6 +447,15 @@ export interface PacketPayload {
   canForwardSalary: boolean;
   decideBlockedReason: string;
   canAttend: boolean;
+  /** The viewer holds assessments.score on this job. */
+  canScore: boolean;
+  /** Paper labels come only with `canScore`. */
+  testSet: {
+    hasTestSet: boolean;
+    maxMarks: number | null;
+    passMarks: number | null;
+    setLabels: string[];
+  };
   can: { print: boolean; salaryView: boolean };
 }
 

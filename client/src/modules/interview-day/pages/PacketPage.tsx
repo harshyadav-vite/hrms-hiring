@@ -9,7 +9,8 @@ import { DocumentViewer, companyDocumentSource } from "@/shared/components/viewe
 import { DecisionForm } from "../components/DecisionForm";
 import { DecisionHistory } from "../components/DecisionHistory";
 import { PacketAnswers } from "../components/PacketAnswers";
-import { PacketSummary, TestScoreCard } from "../components/PacketSummary";
+import { PacketSummary } from "../components/PacketSummary";
+import { TestScoreCard } from "../components/PacketTestCard";
 
 /**
  * The interview packet (H13): summary and test score on top, the answers on the left and the resume
@@ -57,8 +58,8 @@ export default function PacketPage() {
       />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
-          <PacketSummary packet={data} />
-          <TestScoreCard packet={data} />
+          <PacketSummary packet={data} company={company} />
+          <TestScoreCard packet={data} company={company} />
           <section
             aria-label="Panel decision"
             className="flex flex-col gap-3 rounded border border-line bg-surface p-3"

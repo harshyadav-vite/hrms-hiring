@@ -296,7 +296,7 @@ function GridBody({
                   Candidate
                 </th>
                 <th scope="col" className={cell}>
-                  Absent
+                  Did not take the test
                 </th>
                 <th scope="col" className={`${cell} text-right`}>
                   Marks{max !== null ? ` (max ${formatScore(max)})` : ""}

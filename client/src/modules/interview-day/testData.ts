@@ -137,6 +137,8 @@ export function makePacket(over: Partial<PacketPayload> = {}): PacketPayload {
     canForwardSalary: false,
     decideBlockedReason: "",
     canAttend: false,
+    canScore: false,
+    testSet: { hasTestSet: true, maxMarks: 50, passMarks: 20, setLabels: ["Set A", "Set B"] },
     can: { print: true, salaryView: false },
     ...over,
   };

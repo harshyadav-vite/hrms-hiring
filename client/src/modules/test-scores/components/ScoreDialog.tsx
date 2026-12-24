@@ -1,29 +1,16 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  FormControlLabel,
-} from "@mui/material";
-import { useId, useMemo, useState } from "react";
-import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
-import { toast } from "sonner";
-import { applyFieldErrors, normalizeError } from "@/api/errors";
-import { useRecordScore, type ScoreTab } from "@/api/hooks/assessments";
-import { SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
-import { onCtrlEnter } from "@/shared/layout/shortcuts";
-import { formatScore } from "@/shared/utils/format";
-import { marksToNumber, scoreSchema, type ScoreFormValues } from "../schemas";
+import { Dialog, DialogTitle } from "@mui/material";
+import { useId } from "react";
+import { useApplicationScore, type ScoreTab } from "@/api/hooks/assessments";
+import { LoadingScreen } from "@/shared/components/feedback";
+import { ScoreForm } from "./ScoreForm";
 
 interface Props {
   company: string;
   applicationId: string;
   candidateName?: string;
   tab: ScoreTab;
+  /** Set it for a candidate marked Present: "Did not take the test" then needs a reason. */
+  requireWaiverReason?: boolean;
   onDone(): void;
   onClose(): void;
 }
@@ -34,138 +21,53 @@ export function ScoreDialog({
   applicationId,
   candidateName,
   tab,
+  requireWaiverReason,
   onDone,
   onClose,
 }: Props) {
   const titleId = useId();
-  const current = tab.result;
-  const correcting = current !== null;
-  const record = useRecordScore(company, applicationId);
-  const [formError, setFormError] = useState<string | null>(null);
-  const schema = useMemo(
-    () => scoreSchema(tab.maxMarks, tab.setLabels, correcting),
-    [tab.maxMarks, tab.setLabels, correcting],
-  );
-  const form = useForm<ScoreFormValues>({
-    resolver: zodResolver(schema),
-    defaultValues: {
-      attended: current ? current.attended : true,
-      marks: current?.marks != null ? formatScore(current.marks) : "",
-      setLabel: current?.setLabel ?? "",
-      remark: current?.remark ?? "",
-      correctionReason: "",
-    },
-  });
-  const attended = useWatch({ control: form.control, name: "attended" });
-  const submit = form.handleSubmit(
-    async (v) => {
-      setFormError(null);
-      try {
-        await record.mutateAsync({
-          attended: v.attended,
-          marks: v.attended ? marksToNumber(v.marks) : null,
-          setLabel: v.attended ? v.setLabel : "",
-          remark: v.remark.trim(),
-          ...(current
-            ? { correctionReason: v.correctionReason.trim(), expectedRevision: current.revision }
-            : {}),
-        });
-        toast.success(correcting ? "Score corrected" : "Score saved");
-        onDone();
-      } catch (e) {
-        const error = normalizeError(e);
-        if (!applyFieldErrors(error, form.setError)) {
-          setFormError(
-            error.code === "STALE_WRITE"
-              ? "Someone else changed this score. Close this and open it again."
-              : error.detail || error.title,
-          );
-        }
-      }
-    },
-    (errors) => focusFirstInvalid(errors, form.setFocus),
-  );
-
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      fullWidth
-      maxWidth="sm"
-      aria-labelledby={titleId}
-      onKeyDown={onCtrlEnter(() => void submit())}
-    >
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby={titleId}>
       <DialogTitle id={titleId}>
-        {correcting ? "Correct test score" : "Enter test score"}
+        {tab.result !== null ? "Correct test score" : "Enter test score"}
       </DialogTitle>
-      <FormProvider {...form}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-          noValidate
-        >
-          <DialogContent className="flex flex-col gap-3">
-            {candidateName ? <p className="m-0 text-sm text-ink-2">{candidateName}</p> : null}
-            {formError ? <Alert severity="error">{formError}</Alert> : null}
-            <Controller
-              control={form.control}
-              name="attended"
-              render={({ field }) => (
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={!field.value}
-                      onChange={(e) => field.onChange(!e.target.checked)}
-                    />
-                  }
-                  label="Did not take the test"
-                />
-              )}
-            />
-            {attended ? (
-              <>
-                <TextField<ScoreFormValues>
-                  name="marks"
-                  label={`Marks (out of ${tab.maxMarks ?? "—"})`}
-                  required
-                  inputMode="decimal"
-                  maxLength={7}
-                  hint={tab.passMarks !== null ? `Pass mark ${tab.passMarks}` : undefined}
-                />
-                {tab.setLabels.length > 0 ? (
-                  <SelectField<ScoreFormValues>
-                    name="setLabel"
-                    label="Test set used"
-                    required
-                    options={tab.setLabels.map((l) => ({ value: l, label: l }))}
-                  />
-                ) : null}
-              </>
-            ) : null}
-            <TextField<ScoreFormValues> name="remark" label="Remark" multiline rows={2} />
-            {correcting ? (
-              <TextField<ScoreFormValues>
-                name="correctionReason"
-                label="Reason for the correction"
-                required
-                multiline
-                rows={2}
-                hint="The earlier score stays in the history."
-              />
-            ) : null}
-          </DialogContent>
-          <DialogActions>
-            <Button variant="text" onClick={onClose}>
-              Close
-            </Button>
-            <Button type="submit" variant="contained" disabled={record.isPending}>
-              {correcting ? "Save correction" : "Save score"}
-            </Button>
-          </DialogActions>
-        </form>
-      </FormProvider>
+      <ScoreForm
+        company={company}
+        applicationId={applicationId}
+        {...(candidateName ? { candidateName } : {})}
+        tab={tab}
+        layout="dialog"
+        {...(requireWaiverReason ? { requireWaiverReason } : {})}
+        onDone={onDone}
+        onClose={onClose}
+      />
     </Dialog>
   );
+}
+
+/**
+ * The dialog for a place that has no score tab data yet (the day sheet): it reads the score of the
+ * application first.
+ */
+export function ScoreDialogFor(props: Omit<Props, "tab">) {
+  const score = useApplicationScore(props.company, props.applicationId);
+  if (!score.data) {
+    return (
+      <Dialog open onClose={props.onClose} fullWidth maxWidth="sm" aria-label="Enter test score">
+        {score.isError ? (
+          <p className="m-4">The test score could not be loaded.</p>
+        ) : (
+          <LoadingScreen label="Loading the test score…" />
+        )}
+      </Dialog>
+    );
+  }
+  if (!score.data.hasTestSet) {
+    return (
+      <Dialog open onClose={props.onClose} fullWidth maxWidth="sm" aria-label="Enter test score">
+        <p className="m-4">This job has no test set, so there is no score to enter.</p>
+      </Dialog>
+    );
+  }
+  return <ScoreDialog {...props} tab={score.data} />;
 }
