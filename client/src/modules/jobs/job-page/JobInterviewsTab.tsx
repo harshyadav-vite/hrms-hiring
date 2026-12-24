@@ -1,7 +1,11 @@
 import { useMemo } from "react";
 import type { JobDetail } from "@/api/hooks/jobs";
 import { InterviewsGrid } from "../../interviews/components/InterviewsGrid";
-import { ApplicantDrawer, useOpenApplicant } from "../../pipeline/components/ApplicantDrawer";
+import {
+  ApplicantDrawer,
+  DRAWER_ROW_MIN_HEIGHT,
+  useOpenApplicant,
+} from "../../pipeline/components/ApplicantDrawer";
 import { registeredActions, registeredTabs } from "../../pipeline/registry";
 
 const HIDDEN_COLUMNS = ["jobId"] as const;
@@ -15,7 +19,7 @@ export function JobInterviewsTab({ company, job }: { company: string; job: JobDe
   const fixedParams = useMemo(() => ({ jobId: job.id }), [job.id]);
   const { openId, tab, setOpen, setTab } = useOpenApplicant();
   return (
-    <div className="flex min-h-0 flex-1 gap-3">
+    <div className={`flex min-h-0 flex-1 gap-3 ${openId ? DRAWER_ROW_MIN_HEIGHT : ""}`}>
       <section aria-label="Interview list" className="min-w-0 flex-1">
         <InterviewsGrid
           id="job-interviews"

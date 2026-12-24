@@ -1,11 +1,15 @@
 import type { PacketPayload } from "@/api/hooks/interviews";
 import { ToneChip } from "@/shared/components/chips";
-import { formatDate, formatExperience, formatScore, formatTime } from "@/shared/utils/format";
+import { AttendanceControl } from "./AttendanceToggle";
+import { formatDate, formatExperience, formatTime } from "@/shared/utils/format";
 
 const MODE = { in_person: "In person", virtual: "Virtual" } as const;
 
-/** Name, job, experience, current employer, slot and contact (masked per viewer). */
-export function PacketSummary({ packet }: { packet: PacketPayload }) {
+/**
+ * Name, job, experience, current employer, slot and contact (masked per viewer). Whoever holds
+ * interviews.attendance marks Present or Absent right here.
+ */
+export function PacketSummary({ packet, company }: { packet: PacketPayload; company: string }) {
   const { summary, interview } = packet;
   return (
     <section aria-label="Candidate summary" className="rounded border border-line bg-surface p-3">
@@ -14,8 +18,21 @@ export function PacketSummary({ packet }: { packet: PacketPayload }) {
         <span className="font-mono text-xs text-ink-3">{summary.number}</span>
         <ToneChip tone="info" label={summary.stageLabel} />
         {interview?.attendance === "present" ? <ToneChip tone="success" label="Present" /> : null}
-        {interview?.attendance === "absent" ? <ToneChip tone="danger" label="No-show" /> : null}
+        {interview?.attendance === "absent" ? <ToneChip tone="danger" label="Absent" /> : null}
       </div>
+      {interview && packet.canAttend ? (
+        <div className="mt-3">
+          <AttendanceControl
+            company={company}
+            interviewId={interview.id}
+            candidateName={summary.candidateName}
+            attendance={interview.attendance}
+            isOpen={summary.isOpen}
+            state={interview.state}
+            canMark
+          />
+        </div>
+      ) : null}
       <dl className="m-0 mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-ink-3">Role</dt>
         <dd className="m-0">{summary.jobTitle}</dd>
@@ -52,38 +69,6 @@ export function PacketSummary({ packet }: { packet: PacketPayload }) {
           {packet.salaryForwarded.forwardedBy}
         </p>
       ) : null}
-    </section>
-  );
-}
-
-/** The paper test result against the maximum and the pass mark (never shown to the candidate). */
-export function TestScoreCard({ packet }: { packet: PacketPayload }) {
-  const score = packet.testScore;
-  return (
-    <section aria-label="Test score" className="rounded border border-line bg-surface p-3">
-      <h2 className="m-0 text-sm font-semibold">Written test</h2>
-      {score === null ? (
-        <p className="m-0 mt-1 text-sm text-ink-3">No test score has been entered yet.</p>
-      ) : !score.attended ? (
-        <p className="m-0 mt-1 text-sm">Did not attend the test.</p>
-      ) : (
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <span className="text-lg font-semibold tabular-nums">
-            {formatScore(score.marks)} out of {formatScore(score.maxMarks)}
-          </span>
-          {score.passMarks !== null ? (
-            <span className="text-sm text-ink-2">Pass mark {formatScore(score.passMarks)}</span>
-          ) : null}
-          {score.passed === null ? null : (
-            <ToneChip
-              tone={score.passed ? "success" : "danger"}
-              label={score.passed ? "Passed" : "Below pass mark"}
-            />
-          )}
-          {score.setLabel ? <span className="text-sm text-ink-2">{score.setLabel}</span> : null}
-          {score.remark ? <span className="text-sm text-ink-2">{score.remark}</span> : null}
-        </div>
-      )}
     </section>
   );
 }

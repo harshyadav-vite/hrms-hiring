@@ -38,6 +38,7 @@ MANAGE_KEY = "interviews.manage"
 ATTENDANCE_KEY = "interviews.attendance"
 PACKET_KEY = "interviews.packet.view"
 DECIDE_KEY = "interviews.decide"
+SCORE_KEY = "assessments.score"
 FORWARD_KEY = "salary.forward"
 SALARY_VIEW_KEY = "salary.view"
 STATES = ("scheduled", "postponed", "cancelled", "completed")
@@ -77,6 +78,7 @@ def filter_spec() -> FilterSpec:
             "state": EnumFilter("state", choices=STATES),
             "response": EnumFilter("candidate_response", choices=RESPONSES),
             "mode": EnumFilter("mode", choices=MODES),
+            "attendance": EnumFilter("attendance", choices=("present", "absent")),
             "startsAt": DateRangeFilter("starts_at"),
         },
         search=["application__candidate__full_name", "application__number", "venue"],
@@ -136,6 +138,7 @@ def row_payload(interview: Interview) -> dict:
         "candidate_note": interview.candidate_note,
         "state": interview.state,
         "attendance": interview.attendance,
+        "is_open": application.is_open,
         "response": interview.candidate_response,
         "response_reason": interview.response_reason,
         "responded_at": _iso(interview.responded_at),
@@ -146,6 +149,39 @@ def row_payload(interview: Interview) -> dict:
         "sender_id": str(interview.sender_id) if interview.sender_id else None,
         "updated_at": _iso(interview.updated_at),
     }
+
+
+def enrich_list_rows(ctx, payloads: list[dict]) -> list[dict]:
+    """Add what a list row needs to act on it, for one page, in a constant number of queries:
+
+    * ``can``: what the viewer holds on that row's job (``packet`` opens the interview packet,
+      ``attendance`` marks Present / Absent), by the same rules as ``job_permissions``;
+    * ``decision``: the panel's latest decision value, only where the viewer may open the packet
+      (decisions are team-only data).
+    """
+    from apps.jobs.models import JobPost
+    from apps.jobs.scoping import job_permissions_for
+
+    if not payloads:
+        return payloads
+    jobs = JobPost.objects.filter(
+        pk__in={p["job_id"] for p in payloads}, company_id=ctx.company.pk
+    ).only("id", "company_id", "department_id", "hiring_manager_id")
+    keys_by_job = {str(pk): keys for pk, keys in job_permissions_for(ctx, jobs).items()}
+    packet_ids = [
+        p["id"] for p in payloads if PACKET_KEY in keys_by_job.get(p["job_id"], frozenset())
+    ]
+    decided = {
+        str(interview_id): decision
+        for interview_id, decision in InterviewDecision.objects.filter(
+            interview_id__in=packet_ids, superseded_by__isnull=True
+        ).values_list("interview_id", "decision")
+    }
+    for p in payloads:
+        keys = keys_by_job.get(p["job_id"], frozenset())
+        p["can"] = {"packet": PACKET_KEY in keys, "attendance": ATTENDANCE_KEY in keys}
+        p["decision"] = decided.get(p["id"]) if p["can"]["packet"] else None
+    return payloads
 
 
 def next_interview_summary(application: Application, ctx) -> dict:
@@ -299,6 +335,14 @@ def batch_payload(ctx, batch_id) -> dict:
             interview_id__in=[r.pk for r in rows], superseded_by__isnull=True
         ):
             decided[row.interview_id] = row.decision
+    tests: dict = {}
+    if "assessments.score" in keys:
+        from apps.assessments.models import AssessmentResult
+
+        for application_id, attended in AssessmentResult.objects.filter(
+            application_id__in=[r.application_id for r in rows], superseded_by__isnull=True
+        ).values_list("application_id", "attended"):
+            tests[application_id] = "marks" if attended else "did_not_take"
     slots = [
         {
             "interview_id": str(i.pk),
@@ -311,6 +355,9 @@ def batch_payload(ctx, batch_id) -> dict:
             "response": i.candidate_response,
             "attendance": i.attendance,
             "decision": decided.get(i.pk),
+            # What the test result is, only for someone who may enter scores: "marks",
+            # "did_not_take" or None (nothing entered yet).
+            "test": tests.get(i.application_id),
             "is_open": i.application.is_open,
             "updated_at": _iso(i.updated_at),
         }
@@ -414,6 +461,23 @@ def _latest_test_score(application: Application) -> dict | None:
         "remark": row.remark,
         "entered_by": row.entered_by.full_name,
         "entered_at": _iso(row.created_at),
+    }
+
+
+def _packet_test_set(job, *, can_score: bool) -> dict:
+    """What the packet needs to show or enter written-test marks: whether the job has a test set
+    and its limits. The paper labels (needed by the score form) go only to someone who may score;
+    the answer key is never read."""
+    from apps.assessments import selectors as assessment_selectors
+
+    current = assessment_selectors.current_assessment(job)
+    if current is None:
+        return {"has_test_set": False, "max_marks": None, "pass_marks": None, "set_labels": []}
+    return {
+        "has_test_set": True,
+        "max_marks": _number(current.max_marks),
+        "pass_marks": _number(current.pass_marks),
+        "set_labels": assessment_selectors.paper_labels(current) if can_score else [],
     }
 
 
@@ -594,5 +658,7 @@ def packet_payload(ctx, application: Application, *, interview: Interview | None
         "can_forward_salary": can_forward,
         "decide_blocked_reason": blocked,
         "can_attend": ATTENDANCE_KEY in keys and focus is not None and focus.state == "scheduled",
+        "can_score": SCORE_KEY in keys,
+        "test_set": _packet_test_set(job, can_score=SCORE_KEY in keys),
         "can": {"print": "applications.print" in keys, "salary_view": SALARY_VIEW_KEY in keys},
     }

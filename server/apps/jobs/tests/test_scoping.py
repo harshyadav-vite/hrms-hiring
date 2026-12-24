@@ -9,6 +9,7 @@ from apps.jobs.scoping import (
     PANEL_BASE_KEYS,
     get_job_for,
     job_permissions,
+    job_permissions_for,
     panel_job_keys,
     visible_jobs,
 )
@@ -245,3 +246,25 @@ def test_get_job_for_other_company_is_404_even_for_technical_admin(w, other_comp
             get_job_for(build_context(user, w.company), foreign.pk, need="jobs.view")
     with pytest.raises(NotFound):
         get_job_for(system_context(w.company), foreign.pk, need="jobs.view")
+
+
+def test_job_permissions_for_agrees_with_job_permissions_for_every_user_and_job(
+    w, django_assert_num_queries
+):
+    """The one-query version used by list pages must give exactly the per-job answer (U64)."""
+    w.jp.panel.add(w.hm)  # a hiring manager with a seat outside their department
+    jobs = list(visible_jobs(system_context(w.company)))
+    for user in (w.hr, w.rec, w.hm, w.panel_user, w.nobody):
+        ctx = build_context(user, w.company)
+        bulk = job_permissions_for(ctx, jobs)
+        assert bulk == {job.pk: job_permissions(ctx, job) for job in jobs}
+    ctx = build_context(w.hm, w.company)
+    with django_assert_num_queries(1):
+        job_permissions_for(ctx, jobs)
+
+
+def test_job_permissions_for_gives_nothing_on_another_companys_job(w, other_company):
+    foreign = JobPostFactory(company=other_company, state="published")
+    foreign.panel.add(w.panel_user)
+    ctx = build_context(w.panel_user, w.company)
+    assert job_permissions_for(ctx, [foreign]) == {foreign.pk: frozenset()}

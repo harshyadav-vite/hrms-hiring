@@ -107,6 +107,32 @@ def job_permissions(ctx, job: JobPost) -> frozenset[str]:
     return keys
 
 
+def job_permissions_for(ctx, jobs) -> dict:
+    """``{job pk: keys held on that job}`` for already loaded jobs, in one query (a list page).
+
+    Same rules as ``job_permissions`` (role keys inside the staff scope, panel keys on a panel
+    seat, the union of both); jobs of another company get nothing.
+    """
+    jobs = list(jobs)
+    seats: set = set()
+    if ctx.user is not None and jobs:
+        through = JobPost.panel.through
+        seats = set(
+            through.objects.filter(
+                user_id=ctx.user.pk, jobpost_id__in=[j.pk for j in jobs]
+            ).values_list("jobpost_id", flat=True)
+        )
+    out: dict = {}
+    for job in jobs:
+        keys: frozenset[str] = frozenset()
+        if in_staff_scope(ctx, job):
+            keys |= ctx.perms
+        if job.company_id == ctx.company.pk and job.pk in seats:
+            keys |= panel_job_keys()
+        out[job.pk] = keys
+    return out
+
+
 def get_job_for(ctx, job_id, *, need: str) -> JobPost:
     """The job, if the user may see it and holds ``need`` on it.
 

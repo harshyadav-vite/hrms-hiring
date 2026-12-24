@@ -31,6 +31,12 @@ export interface InterviewRow {
   state: InterviewState;
   /** Interview day (U25): null until the candidate is marked at the desk. */
   attendance?: Attendance | null;
+  /** The application is still open (attendance can only be marked on an open one). */
+  isOpen?: boolean;
+  /** What the viewer holds on this row's job (the list only; not in a write's answer). */
+  can?: { packet: boolean; attendance: boolean };
+  /** The panel's latest decision, only where the viewer may open the packet. */
+  decision?: DecisionValue | null;
   response: InterviewResponse;
   responseReason: string;
   respondedAt: string | null;
@@ -82,6 +88,19 @@ export function useApplicationInterviews(
           params: { applicationId, sort: "roundNo", pageSize: "100" },
         })
         .then((r) => r.data.results),
+  });
+}
+
+/** How many interviews sit on jobs where the caller holds a panel seat ("My panels"). */
+export function useMyPanelInterviewCount(company: string): UseQueryResult<number, ApiError> {
+  return useQuery<number, ApiError>({
+    queryKey: [...keys.all(company), "my-panels-count"],
+    queryFn: () =>
+      api
+        .get<{ count: number }>(cpath(company, INTERVIEWS_ENDPOINT), {
+          params: { mine: "panel", pageSize: "25" },
+        })
+        .then((r) => r.data.count),
   });
 }
 
@@ -310,6 +329,8 @@ export interface BatchSlot {
   attendance: Attendance | null;
   /** The decision that counts, once the panel recorded one (only for packet viewers). */
   decision: DecisionValue | null;
+  /** The written-test state, only for someone who may enter scores. */
+  test?: "marks" | "did_not_take" | null;
   isOpen: boolean;
   updatedAt: string;
 }
@@ -445,6 +466,15 @@ export interface PacketPayload {
   canForwardSalary: boolean;
   decideBlockedReason: string;
   canAttend: boolean;
+  /** The viewer holds assessments.score on this job. */
+  canScore: boolean;
+  /** Paper labels come only with `canScore`. */
+  testSet: {
+    hasTestSet: boolean;
+    maxMarks: number | null;
+    passMarks: number | null;
+    setLabels: string[];
+  };
   can: { print: boolean; salaryView: boolean };
 }
 

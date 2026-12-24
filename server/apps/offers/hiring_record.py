@@ -106,7 +106,8 @@ def _test_text(application) -> str:
     if result is None:
         return DASH
     if not result.attended:
-        return "Did not attend"
+        # Test not taken (waived after Present, AS-287); interview attendance is a separate field.
+        return "Did not take the test"
     if result.marks is None:
         return DASH
     return f"{fmt_score(result.marks)} out of {fmt_score(result.assessment.max_marks)}"

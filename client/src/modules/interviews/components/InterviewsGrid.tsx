@@ -4,6 +4,7 @@ import { INTERVIEWS_ENDPOINT, type InterviewRow } from "@/api/hooks/interviews";
 import { useCompany } from "@/shared/auth";
 import { DataTable, type ColumnDef } from "@/shared/components/data-table";
 import { formatDate, formatDateTime, formatTime } from "@/shared/utils/format";
+import { AttendanceCell, DecisionChip, InterviewOpenLinks } from "./InterviewDayLinks";
 import { InterviewRowActions, ResponseChip, StateChip } from "./InterviewRowActions";
 
 const MODE_LABEL = { in_person: "In person", virtual: "Virtual" } as const;
@@ -150,10 +151,35 @@ export function InterviewsGrid({
         ),
       },
       {
+        key: "attendance",
+        header: "Attendance",
+        width: 190,
+        filter: {
+          type: "enum",
+          options: [
+            { value: "present", label: "Present" },
+            { value: "absent", label: "Absent" },
+          ],
+        },
+        render: (r) => <AttendanceCell company={company} interview={r} />,
+      },
+      {
+        key: "decision",
+        header: "Decision",
+        width: 130,
+        render: (r) => <DecisionChip decision={r.decision} />,
+      },
+      {
         key: "invitedAt",
         header: "Invited",
         hiddenByDefault: true,
         render: (r) => (r.invitedAt ? formatDateTime(r.invitedAt) : "—"),
+      },
+      {
+        key: "open",
+        header: "Open",
+        exportable: false,
+        render: (r) => <InterviewOpenLinks company={company} interview={r} />,
       },
       {
         key: "actions",

@@ -1,4 +1,6 @@
+import { Button } from "@mui/material";
 import { useMemo, type ReactNode } from "react";
+import { Link } from "react-router";
 import type {
   ApplicantAction,
   ApplicantTab,
@@ -13,7 +15,7 @@ import { useCompany, usePermission } from "@/shared/auth";
 import { ToneChip } from "@/shared/components/chips";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
 import { formatDate } from "@/shared/utils/format";
-import { ApplicantDrawer, useOpenApplicant } from "./ApplicantDrawer";
+import { ApplicantDrawer, DRAWER_ROW_MIN_HEIGHT, useOpenApplicant } from "./ApplicantDrawer";
 import { useAllowedActions } from "./ActionButtons";
 import { KnockoutFlags, StageChip } from "./bits";
 import { useApplicantKeys } from "../hooks/useApplicantKeys";
@@ -205,7 +207,7 @@ export function ApplicantsGrid({
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 gap-3">
+      <div className={`flex min-h-0 flex-1 gap-3 ${openId ? DRAWER_ROW_MIN_HEIGHT : ""}`}>
         <section aria-label="Applicant list" className="min-w-0 flex-1">
           <DataTable<ApplicationRow>
             id={id}
@@ -223,6 +225,19 @@ export function ApplicantsGrid({
             exportScreen={exportScreen}
             selectable={bulkActions.length > 0}
             bulkActions={bulkActions}
+            bulkResultActions={(result) => {
+              // "Schedule interview" answers with the day it created (batchId).
+              const batchId = (result as { batchId?: string | null }).batchId;
+              return batchId ? (
+                <Button
+                  component={Link}
+                  to={`/c/${company}/interviews/day/${batchId}`}
+                  variant="outlined"
+                >
+                  Open day sheet
+                </Button>
+              ) : null;
+            }}
             onRowOpen={(r) => setOpen(r.id, Boolean(openId))}
             emptyMessage={{
               noData: "No applications yet",
