@@ -31,6 +31,12 @@ export interface InterviewRow {
   state: InterviewState;
   /** Interview day (U25): null until the candidate is marked at the desk. */
   attendance?: Attendance | null;
+  /** The application is still open (attendance can only be marked on an open one). */
+  isOpen?: boolean;
+  /** What the viewer holds on this row's job (the list only; not in a write's answer). */
+  can?: { packet: boolean; attendance: boolean };
+  /** The panel's latest decision, only where the viewer may open the packet. */
+  decision?: DecisionValue | null;
   response: InterviewResponse;
   responseReason: string;
   respondedAt: string | null;
@@ -82,6 +88,19 @@ export function useApplicationInterviews(
           params: { applicationId, sort: "roundNo", pageSize: "100" },
         })
         .then((r) => r.data.results),
+  });
+}
+
+/** How many interviews sit on jobs where the caller holds a panel seat ("My panels"). */
+export function useMyPanelInterviewCount(company: string): UseQueryResult<number, ApiError> {
+  return useQuery<number, ApiError>({
+    queryKey: [...keys.all(company), "my-panels-count"],
+    queryFn: () =>
+      api
+        .get<{ count: number }>(cpath(company, INTERVIEWS_ENDPOINT), {
+          params: { mine: "panel", pageSize: "25" },
+        })
+        .then((r) => r.data.count),
   });
 }
 

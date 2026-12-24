@@ -78,6 +78,7 @@ def filter_spec() -> FilterSpec:
             "state": EnumFilter("state", choices=STATES),
             "response": EnumFilter("candidate_response", choices=RESPONSES),
             "mode": EnumFilter("mode", choices=MODES),
+            "attendance": EnumFilter("attendance", choices=("present", "absent")),
             "startsAt": DateRangeFilter("starts_at"),
         },
         search=["application__candidate__full_name", "application__number", "venue"],

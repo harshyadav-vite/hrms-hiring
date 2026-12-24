@@ -1,5 +1,6 @@
 import { useApplicationInterviews } from "@/api/hooks/interviews";
 import { formatDateTime } from "@/shared/utils/format";
+import { InterviewOpenLinks } from "./InterviewDayLinks";
 import { InterviewRowActions, ResponseChip, StateChip } from "./InterviewRowActions";
 
 const MODE = { in_person: "In person", virtual: "Virtual" } as const;
@@ -62,7 +63,8 @@ export function InterviewsTab({
               </>
             ) : null}
           </dl>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <InterviewOpenLinks company={company} interview={r} />
             <InterviewRowActions company={company} interview={r} />
           </div>
         </li>

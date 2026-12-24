@@ -3,7 +3,7 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import { useCallback, useId } from "react";
+import { useCallback, useId, type ReactNode } from "react";
 import { writeSheet } from "@/shared/utils/sheet";
 import "../data-table/data-table.css";
 import type { BulkResult } from "./types";
@@ -15,6 +15,8 @@ interface Props {
   onClose(): void;
   /** Optional: show a readable name for a row id (e.g. the application number). */
   labelFor?(id: string): string | undefined;
+  /** Optional extra buttons beside Close, for example a link to what the action created. */
+  extraActions?: ReactNode;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -23,7 +25,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * Partial success is the normal case: always say how many worked and how many did not, and why
  * (frontend guide "Bulk actions"). Receives focus on open so the outcome is announced.
  */
-export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Props) {
+export function BulkResultDialog({ result, actionLabel, onClose, labelFor, extraActions }: Props) {
   const titleId = useId();
   const descId = useId();
   // Focus the heading as soon as it mounts so the outcome is announced (a11y guide 10).
@@ -108,6 +110,7 @@ export function BulkResultDialog({ result, actionLabel, onClose, labelFor }: Pro
             Download failures as CSV
           </Button>
         )}
+        {extraActions}
         <Button variant="contained" onClick={onClose}>
           Close
         </Button>

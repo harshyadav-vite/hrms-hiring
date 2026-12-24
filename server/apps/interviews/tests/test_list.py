@@ -217,3 +217,11 @@ def test_my_panels_composes_with_the_other_filters_and_rejects_other_values(w, a
     assert ids(client.get(URL, {"mine": "panel", "state": "postponed"})) == {str(rows.own.pk)}
     resp = client.get(URL, {"mine": "all"})
     assert resp.status_code == 400
+
+
+def test_attendance_filter(w, api, rows):
+    Interview.objects.filter(pk=rows.own.pk).update(attendance="absent")
+    Interview.objects.filter(pk=rows.d1.pk).update(attendance="present")
+    assert ids(api(w.hr).get(URL, {"attendance": "absent"})) == {str(rows.own.pk)}
+    assert ids(api(w.hr).get(URL, {"attendance": "present"})) == {str(rows.d1.pk)}
+    assert api(w.hr).get(URL, {"attendance": "late"}).status_code == 400

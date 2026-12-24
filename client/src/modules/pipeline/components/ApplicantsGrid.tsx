@@ -1,4 +1,6 @@
+import { Button } from "@mui/material";
 import { useMemo, type ReactNode } from "react";
+import { Link } from "react-router";
 import type {
   ApplicantAction,
   ApplicantTab,
@@ -223,6 +225,19 @@ export function ApplicantsGrid({
             exportScreen={exportScreen}
             selectable={bulkActions.length > 0}
             bulkActions={bulkActions}
+            bulkResultActions={(result) => {
+              // "Schedule interview" answers with the day it created (batchId).
+              const batchId = (result as { batchId?: string | null }).batchId;
+              return batchId ? (
+                <Button
+                  component={Link}
+                  to={`/c/${company}/interviews/day/${batchId}`}
+                  variant="outlined"
+                >
+                  Open day sheet
+                </Button>
+              ) : null;
+            }}
             onRowOpen={(r) => setOpen(r.id, Boolean(openId))}
             emptyMessage={{
               noData: "No applications yet",

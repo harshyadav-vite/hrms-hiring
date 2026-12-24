@@ -74,6 +74,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     onRowOpen,
     emptyMessage,
     toolbarExtra,
+    bulkResultActions,
     rowTone,
     density = "compact",
     label,
@@ -501,6 +502,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
         <BulkResultDialog
           result={result.result}
           actionLabel={result.label}
+          {...(bulkResultActions ? { extraActions: bulkResultActions(result.result) } : {})}
           onClose={() => setResult(null)}
         />
       )}

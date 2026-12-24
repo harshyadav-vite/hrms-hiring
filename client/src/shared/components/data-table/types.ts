@@ -65,6 +65,8 @@ export interface DataTableProps<Row> {
   exportScreen?: string;
   emptyMessage: { noData: string; noMatch: string };
   toolbarExtra?: ReactNode;
+  /** Extra buttons in the bulk result dialog (for example "Open day sheet" after scheduling). */
+  bulkResultActions?(result: BulkResult): ReactNode;
   rowTone?(r: Row): "warning" | "danger" | undefined;
   density?: "compact" | "comfortable";
   /** v1.1: accessible checkbox label, e.g. "Select application VDTC-AUD-2026-0042". */
