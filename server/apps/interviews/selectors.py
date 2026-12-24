@@ -38,6 +38,7 @@ MANAGE_KEY = "interviews.manage"
 ATTENDANCE_KEY = "interviews.attendance"
 PACKET_KEY = "interviews.packet.view"
 DECIDE_KEY = "interviews.decide"
+SCORE_KEY = "assessments.score"
 FORWARD_KEY = "salary.forward"
 SALARY_VIEW_KEY = "salary.view"
 STATES = ("scheduled", "postponed", "cancelled", "completed")
@@ -417,6 +418,23 @@ def _latest_test_score(application: Application) -> dict | None:
     }
 
 
+def _packet_test_set(job, *, can_score: bool) -> dict:
+    """What the packet needs to show or enter written-test marks: whether the job has a test set
+    and its limits. The paper labels (needed by the score form) go only to someone who may score;
+    the answer key is never read."""
+    from apps.assessments import selectors as assessment_selectors
+
+    current = assessment_selectors.current_assessment(job)
+    if current is None:
+        return {"has_test_set": False, "max_marks": None, "pass_marks": None, "set_labels": []}
+    return {
+        "has_test_set": True,
+        "max_marks": _number(current.max_marks),
+        "pass_marks": _number(current.pass_marks),
+        "set_labels": assessment_selectors.paper_labels(current) if can_score else [],
+    }
+
+
 def _experience_summary(application: Application) -> tuple[dict | None, str]:
     """Total experience and the current employer, read from the first ``experience`` question of
     the submitted form (none: nulls). Overlapping jobs are counted once."""
@@ -594,5 +612,7 @@ def packet_payload(ctx, application: Application, *, interview: Interview | None
         "can_forward_salary": can_forward,
         "decide_blocked_reason": blocked,
         "can_attend": ATTENDANCE_KEY in keys and focus is not None and focus.state == "scheduled",
+        "can_score": SCORE_KEY in keys,
+        "test_set": _packet_test_set(job, can_score=SCORE_KEY in keys),
         "can": {"print": "applications.print" in keys, "salary_view": SALARY_VIEW_KEY in keys},
     }

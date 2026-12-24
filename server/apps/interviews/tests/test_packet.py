@@ -189,3 +189,42 @@ def test_panel_cannot_open_an_application_without_a_live_interview(w, api):
     app = ApplicationFactory(job_post=w.job, stage="shortlisted")
     assert_problem(api(w.panel_user).get(f"{BASE}/applications/{app.pk}/packet"), 404, "NOT_FOUND")
     assert api(w.rec).get(f"{BASE}/applications/{app.pk}/packet").json()["interview"] is None
+
+
+# --- U64: what the packet needs to enter the written-test marks ------------------------------
+
+
+def test_packet_says_who_may_score_and_what_the_test_set_allows(w, api, pk):
+    from apps.assessments.factories import AssessmentFileFactory
+
+    AssessmentFileFactory(assessment=pk.result.assessment, label="Set A")
+    scorer = get(api(w.hm), pk).json()
+    assert scorer["canScore"] is True
+    assert scorer["testSet"] == {
+        "hasTestSet": True,
+        "maxMarks": 50.0,
+        "passMarks": 20.0,
+        "setLabels": ["Set A"],
+    }
+    # The recruiter holds no assessments.score: no score button, and no paper labels either.
+    reader = get(api(w.rec), pk).json()
+    assert reader["canScore"] is False
+    assert reader["testSet"]["hasTestSet"] is True and reader["testSet"]["setLabels"] == []
+    assert get(api(w.panel_user), pk).json()["canScore"] is False
+
+
+def test_a_job_without_a_test_set_has_no_test_set_in_the_packet(w, api):
+    app = ApplicationFactory(job_post=w.job, stage="interview")
+    InterviewFactory(application=app, starts_at=soon(5))
+    body = api(w.hm).get(f"{BASE}/applications/{app.pk}/packet").json()
+    assert body["testSet"] == {
+        "hasTestSet": False,
+        "maxMarks": None,
+        "passMarks": None,
+        "setLabels": [],
+    }
+    assert body["canScore"] is True  # the key is held; the client hides entry without a test set
+
+
+def test_another_companys_packet_is_still_404_with_the_new_fields(w, api, outsider, pk):
+    assert_other_company_denied(api(outsider), "get", f"{BASE}/interviews/{pk.iv.pk}/packet")
