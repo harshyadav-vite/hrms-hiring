@@ -137,6 +137,7 @@ def row_payload(interview: Interview) -> dict:
         "candidate_note": interview.candidate_note,
         "state": interview.state,
         "attendance": interview.attendance,
+        "is_open": application.is_open,
         "response": interview.candidate_response,
         "response_reason": interview.response_reason,
         "responded_at": _iso(interview.responded_at),
@@ -147,6 +148,39 @@ def row_payload(interview: Interview) -> dict:
         "sender_id": str(interview.sender_id) if interview.sender_id else None,
         "updated_at": _iso(interview.updated_at),
     }
+
+
+def enrich_list_rows(ctx, payloads: list[dict]) -> list[dict]:
+    """Add what a list row needs to act on it, for one page, in a constant number of queries:
+
+    * ``can``: what the viewer holds on that row's job (``packet`` opens the interview packet,
+      ``attendance`` marks Present / Absent), by the same rules as ``job_permissions``;
+    * ``decision``: the panel's latest decision value, only where the viewer may open the packet
+      (decisions are team-only data).
+    """
+    from apps.jobs.models import JobPost
+    from apps.jobs.scoping import job_permissions_for
+
+    if not payloads:
+        return payloads
+    jobs = JobPost.objects.filter(
+        pk__in={p["job_id"] for p in payloads}, company_id=ctx.company.pk
+    ).only("id", "company_id", "department_id", "hiring_manager_id")
+    keys_by_job = {str(pk): keys for pk, keys in job_permissions_for(ctx, jobs).items()}
+    packet_ids = [
+        p["id"] for p in payloads if PACKET_KEY in keys_by_job.get(p["job_id"], frozenset())
+    ]
+    decided = {
+        str(interview_id): decision
+        for interview_id, decision in InterviewDecision.objects.filter(
+            interview_id__in=packet_ids, superseded_by__isnull=True
+        ).values_list("interview_id", "decision")
+    }
+    for p in payloads:
+        keys = keys_by_job.get(p["job_id"], frozenset())
+        p["can"] = {"packet": PACKET_KEY in keys, "attendance": ATTENDANCE_KEY in keys}
+        p["decision"] = decided.get(p["id"]) if p["can"]["packet"] else None
+    return payloads
 
 
 def next_interview_summary(application: Application, ctx) -> dict:

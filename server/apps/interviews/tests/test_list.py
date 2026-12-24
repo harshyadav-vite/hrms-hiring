@@ -124,3 +124,96 @@ def test_date_range_search_and_sort(w, api, rows):
 
 def test_a_bad_filter_value_is_a_400(w, api):
     assert api(w.hr).get(URL, {"state": "nonsense"}).status_code == 400
+
+
+# --- U64: the actions a row offers, and "My panels" -----------------------------------------
+
+
+def by_id(resp) -> dict:
+    assert resp.status_code == 200, resp.content
+    return {row["id"]: row for row in resp.json()["results"]}
+
+
+def test_rows_say_what_the_viewer_may_do_on_that_job(w, api, rows):
+    rec = by_id(api(w.rec).get(URL))
+    assert rec[str(rows.own.pk)]["can"] == {"packet": True, "attendance": True}
+    hm = by_id(api(w.hm).get(URL))
+    assert hm[str(rows.d1.pk)]["can"] == {"packet": True, "attendance": True}
+    # A panel member may open the packet of their own jobs, but marks nothing.
+    panel = by_id(api(w.panel_user).get(URL))
+    assert panel[str(rows.own.pk)]["can"] == {"packet": True, "attendance": False}
+    assert panel[str(rows.jp.pk)]["can"] == {"packet": True, "attendance": False}
+
+
+def test_a_hiring_manager_on_another_departments_panel_gets_panel_keys_there_only(w, api, rows):
+    w.jp.panel.add(w.hm)  # dept 2 job: not in the hiring manager's staff scope
+    got = by_id(api(w.hm).get(URL))
+    assert got[str(rows.jp.pk)]["can"] == {"packet": True, "attendance": False}
+    assert got[str(rows.d1.pk)]["can"]["attendance"] is True
+
+
+def test_rows_carry_attendance_openness_and_the_latest_decision_for_packet_viewers(w, api, rows):
+    from apps.interviews.factories import InterviewDecisionFactory
+
+    Interview.objects.filter(pk=rows.own.pk).update(attendance="present")
+    InterviewDecisionFactory(interview=rows.own, decision="qualified")
+    row = by_id(api(w.rec).get(URL))[str(rows.own.pk)]
+    assert row["attendance"] == "present" and row["isOpen"] is True
+    assert row["decision"] == "qualified"
+    assert by_id(api(w.panel_user).get(URL))[str(rows.own.pk)]["decision"] == "qualified"
+    assert by_id(api(w.rec).get(URL))[str(rows.d1.pk)]["decision"] is None
+
+
+def test_the_list_query_count_does_not_grow_with_the_rows(
+    w, api, rows, django_assert_max_num_queries
+):
+    client = api(w.hr)
+    client.get(URL)  # warm the caches that are not about the list
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as small:
+        client.get(URL)
+    for _ in range(6):
+        InterviewFactory(application=ApplicationFactory(job_post=w.job, stage="interview"))
+    with CaptureQueriesContext(connection) as big:
+        resp = client.get(URL)
+    assert len(resp.json()["results"]) >= 9
+    assert len(big) <= len(small) + 1  # no query per row
+
+
+def test_my_panels_lists_only_jobs_where_the_caller_holds_a_seat(w, api, rows):
+    got = ids(api(w.panel_user).get(URL, {"mine": "panel"}))
+    assert got == {str(rows.own.pk), str(rows.jp.pk)}
+    # Seat on one job only: the other panelist of those jobs, nothing else.
+    assert ids(api(w.other_panelist).get(URL, {"mine": "panel"})) == {
+        str(rows.own.pk),
+        str(rows.jp.pk),
+    }
+
+
+def test_my_panels_is_empty_for_staff_without_a_seat_and_never_widens_their_scope(w, api, rows):
+    for user in (w.hr, w.rec, w.hm):
+        assert ids(api(user).get(URL, {"mine": "panel"})) == set()
+    w.job.panel.add(w.hm)
+    assert ids(api(w.hm).get(URL, {"mine": "panel"})) == {str(rows.own.pk)}
+    # Without the filter the manager still sees their whole scope.
+    assert {str(rows.d1.pk), str(rows.own.pk)} <= ids(api(w.hm).get(URL))
+
+
+def test_my_panels_does_not_leak_another_companys_seat(w, api, other_company, outsider, rows):
+    foreign_job = JobPostFactory(company=other_company, state="published")
+    foreign_job.panel.add(w.panel_user)  # a seat in a company the session is not in
+    foreign = InterviewFactory(
+        application=ApplicationFactory(job_post=foreign_job, stage="interview")
+    )
+    assert str(foreign.pk) not in ids(api(w.panel_user).get(URL, {"mine": "panel"}))
+    assert_other_company_denied(api(outsider), "get", f"{URL}?mine=panel")
+
+
+def test_my_panels_composes_with_the_other_filters_and_rejects_other_values(w, api, rows):
+    client = api(w.panel_user)
+    Interview.objects.filter(pk=rows.own.pk).update(state="postponed")
+    assert ids(client.get(URL, {"mine": "panel", "state": "postponed"})) == {str(rows.own.pk)}
+    resp = client.get(URL, {"mine": "all"})
+    assert resp.status_code == 400

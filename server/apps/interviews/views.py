@@ -38,7 +38,7 @@ from apps.interviews.serializers import (
 )
 from apps.interviews.services import attendance, change, decision, salary, schedule
 from apps.jobs.scoping import panel_jobs
-from core.errors import Forbidden
+from core.errors import Forbidden, ValidationFailed
 from core.filters import apply_filters
 from core.pagination import paginate
 from core.permissions.drf import require_permission
@@ -103,14 +103,21 @@ class InterviewListView(CompanyAPIView):
     permission_classes = [*CompanyAPIView.permission_classes, CanView]
 
     def get(self, request, company):
+        base = selectors.visible_interviews(request.ctx)
+        mine = request.query_params.get("mine")
+        if mine:
+            # "My panels": only the jobs the caller holds a panel seat on (AS-288).
+            if mine != "panel":
+                raise ValidationFailed(
+                    "Use mine=panel.", field_errors={"mine": ["Use mine=panel."]}
+                )
+            base = base.filter(application__job_post__in=panel_jobs(request.ctx).values("pk"))
         qs = selectors.with_related(
-            apply_filters(
-                selectors.visible_interviews(request.ctx),
-                request.query_params,
-                selectors.filter_spec(),
-            )
+            apply_filters(base, request.query_params, selectors.filter_spec())
         )
-        return Response(paginate(qs, request.query_params, to_payload=selectors.row_payload))
+        page = paginate(qs, request.query_params, to_payload=selectors.row_payload)
+        selectors.enrich_list_rows(request.ctx, page["results"])
+        return Response(page)
 
 
 class ScheduleView(CompanyAPIView):
