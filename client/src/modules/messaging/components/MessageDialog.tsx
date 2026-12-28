@@ -105,7 +105,9 @@ export function MessageDialog({
               {m.state === "failed" && (m.error || m.errorCode) ? (
                 <Alert severity="error">
                   {m.error || "The message could not be sent."}
-                  {m.errorCode ? ` (${m.errorCode})` : ""}
+                  {m.errorCode ? (
+                    <span className="mt-1 block text-xs">Technical code: {m.errorCode}</span>
+                  ) : null}
                 </Alert>
               ) : null}
 

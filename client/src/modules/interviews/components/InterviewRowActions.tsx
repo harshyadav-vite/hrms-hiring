@@ -1,35 +1,22 @@
-import { Button } from "@mui/material";
 import { useState } from "react";
 import type { InterviewRow } from "@/api/hooks/interviews";
 import { usePermission } from "@/shared/auth";
-import { ToneChip, type Tone } from "@/shared/components/chips";
+import { RowActions, type RowAction } from "@/shared/components/layout-kit";
 import { SentHistoryIcon } from "@/shared/components/sent-history";
+import { StatusBadge } from "@/shared/status";
+import { EMPTY } from "@/shared/utils/format";
 import { RescheduleDialog, ReasonDialog, ResponseDialog } from "./InterviewActionDialogs";
 
-const RESPONSE: Record<InterviewRow["response"], { tone: Tone; label: string }> = {
-  awaiting: { tone: "warning", label: "Awaiting" },
-  confirmed: { tone: "success", label: "Confirmed" },
-  declined: { tone: "danger", label: "Declined" },
-};
-const STATE: Record<InterviewRow["state"], { tone: Tone; label: string }> = {
-  scheduled: { tone: "info", label: "Scheduled" },
-  postponed: { tone: "warning", label: "Postponed" },
-  cancelled: { tone: "neutral", label: "Cancelled" },
-  completed: { tone: "success", label: "Completed" },
-};
-
 export function StateChip({ state }: { state: InterviewRow["state"] }) {
-  const s = STATE[state];
-  return <ToneChip tone={s.tone} label={s.label} />;
+  return <StatusBadge kind="interview" value={state} />;
 }
 
 /** A state with nothing to answer shows a dash; otherwise the answer, in words. */
 export function ResponseChip({ row }: { row: Pick<InterviewRow, "response" | "state"> }) {
   if (row.state === "cancelled" || row.state === "postponed") {
-    return <span className="text-ink-3">—</span>;
+    return <span className="text-ink-3">{EMPTY}</span>;
   }
-  const r = RESPONSE[row.response];
-  return <ToneChip tone={r.tone} label={r.label} />;
+  return <StatusBadge kind="answer" value={row.response} />;
 }
 
 type Open = "reschedule" | "postpone" | "cancel" | "response" | null;
@@ -68,47 +55,20 @@ export function InterviewRowActions({
       canView={canHistory}
     />
   );
-  const label = (verb: string) => `${verb} ${interview.number}`;
+  const actions: RowAction[] = [
+    { label: "Reschedule", onClick: () => setOpen("reschedule") },
+    ...(live
+      ? [
+          { label: "Postpone", onClick: () => setOpen("postpone") },
+          { label: "Set response", onClick: () => setOpen("response") },
+        ]
+      : []),
+    { label: "Cancel interview", danger: true, onClick: () => setOpen("cancel") },
+  ];
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      <Button
-        size="small"
-        variant="text"
-        aria-label={label("Reschedule")}
-        onClick={() => setOpen("reschedule")}
-      >
-        Reschedule
-      </Button>
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <RowActions name={interview.number} actions={actions} maxVisible={1} />
       {history}
-      {live ? (
-        <>
-          <Button
-            size="small"
-            variant="text"
-            aria-label={label("Postpone")}
-            onClick={() => setOpen("postpone")}
-          >
-            Postpone
-          </Button>
-          <Button
-            size="small"
-            variant="text"
-            aria-label={label("Set response for")}
-            onClick={() => setOpen("response")}
-          >
-            Set response
-          </Button>
-        </>
-      ) : null}
-      <Button
-        size="small"
-        variant="text"
-        color="error"
-        aria-label={label("Cancel interview of")}
-        onClick={() => setOpen("cancel")}
-      >
-        Cancel
-      </Button>
       {open === "reschedule" ? (
         <RescheduleDialog company={company} interview={interview} onDone={done} onClose={close} />
       ) : null}

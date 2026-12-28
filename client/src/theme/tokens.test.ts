@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { applyBranding } from "./branding";
 import { contrastRatio, darkenToContrast, isHexColor, readableOn } from "./contrast";
 import { muiTheme } from "./muiTheme";
-import { contrastPairs, cssVariables, TONES } from "./tokens";
+import { contrastPairs, cssVariables, heading, primary, PRIMARY_SHADES, TONES } from "./tokens";
 
 describe("contrast helpers", () => {
   it("matches known WCAG ratios", () => {
@@ -77,6 +77,41 @@ describe("globals.css mirrors tokens.ts", () => {
     for (const tone of TONES) {
       expect(declared.has(`--chip-${tone}-bg`)).toBe(true);
       expect(declared.has(`--chip-${tone}-fg`)).toBe(true);
+    }
+  });
+});
+
+describe("primary scale and v1.7 tokens", () => {
+  const css = readFileSync("src/styles/globals.css", "utf8");
+  const theme = /@theme inline\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+  it("has 11 shades in both files and in the Tailwind theme", () => {
+    expect(PRIMARY_SHADES).toHaveLength(11);
+    for (const shade of PRIMARY_SHADES) {
+      expect(css.toLowerCase()).toContain(`--primary-${shade}: ${primary[shade].toLowerCase()};`);
+      expect(theme).toContain(`--color-primary-${shade}: var(--primary-${shade});`);
+    }
+  });
+  it("keeps the navy brand as shade 600", () => {
+    expect(primary[600].toLowerCase()).toBe("#1b2a4a");
+  });
+  it.each(PRIMARY_SHADES.filter((s) => s >= 600))("primary-%s is text-safe on white", (shade) => {
+    expect(contrastRatio(primary[shade], "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(PRIMARY_SHADES.filter((s) => s <= 200))("ink-1 reads on primary-%s", (shade) => {
+    expect(contrastRatio("#111827", primary[shade])).toBeGreaterThanOrEqual(4.5);
+  });
+  it("defines 6 px control and 8 px card radii", () => {
+    expect(cssVariables()["--radius"]).toBe("6px");
+    expect(cssVariables()["--radius-card"]).toBe("8px");
+    expect(theme).toContain("--radius-card: var(--radius-card);");
+    expect(theme).toContain("--radius-ui: var(--radius);");
+  });
+  it("defines the heading scale 20 / 16 / 14 px semibold", () => {
+    expect([heading.h1.size, heading.h2.size, heading.h3.size]).toEqual(["20px", "16px", "14px"]);
+    expect(heading.weight).toBe(600);
+    for (const level of ["h1", "h2", "h3"]) {
+      expect(theme).toContain(`--text-${level}: var(--${level}-size);`);
     }
   });
 });

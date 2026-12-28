@@ -225,7 +225,8 @@ describe("Users page", () => {
       }),
     );
     renderWithProviders(<UsersPage />, { me: adminMe() });
-    await user.click(await screen.findByRole("button", { name: "Deactivate Ravi Kumar" }));
+    await user.click(await screen.findByRole("button", { name: "More actions for Ravi Kumar" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Deactivate" }));
     const dialog = await screen.findByRole("alertdialog", { name: /Deactivate Ravi Kumar/ });
     await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
     expect(await within(dialog).findByText("Enter a reason")).toBeInTheDocument(); // refused without a reason
@@ -251,7 +252,8 @@ describe("Users page", () => {
       }),
     );
     renderWithProviders(<UsersPage />, { me: adminMe() });
-    await user.click(await screen.findByRole("button", { name: "Reset password for Ravi Kumar" }));
+    await user.click(await screen.findByRole("button", { name: "More actions for Ravi Kumar" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset password" }));
     const dialog = await screen.findByRole("dialog", { name: /Reset password for Ravi Kumar/ });
     await user.type(
       within(dialog).getByLabelText(/^Temporary password/),

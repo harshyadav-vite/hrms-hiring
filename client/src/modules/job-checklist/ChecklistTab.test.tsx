@@ -108,7 +108,7 @@ describe("ChecklistTab", () => {
     const puts = serve(checklistOf());
     mount(<ChecklistTab {...props()} />);
     const user = userEvent.setup({ delay: null });
-    await screen.findByRole("heading", { name: "Documents" });
+    await screen.findByText(/What a candidate uploads/);
     const add = screen.getByRole("button", { name: /^add (upload )?section$/i });
     await user.click(add);
     await user.click(add);
@@ -169,7 +169,7 @@ describe("ChecklistTabPreview", () => {
     );
     const preview = await screen.findByRole("region", { name: "Document checklist preview" });
     const user = userEvent.setup({ delay: null });
-    await screen.findByRole("heading", { name: "Documents" });
+    await screen.findByText(/What a candidate uploads/);
     expect(within(preview).queryByText("Aadhaar")).not.toBeInTheDocument();
     const title = await screen.findByDisplayValue("Identity");
     const section = title.closest("section");

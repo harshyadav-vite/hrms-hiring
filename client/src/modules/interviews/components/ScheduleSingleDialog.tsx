@@ -20,7 +20,7 @@ import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { formatDateTime } from "@/shared/utils/format";
 import { scheduleSchema, splitAddresses, type ScheduleFormValues } from "../schemas";
 import { istToIso } from "../time";
-import { MailFields } from "./MailFields";
+import { MailFields } from "@/shared/components/mail";
 import { PlaceFields } from "./PlaceFields";
 
 interface Props {

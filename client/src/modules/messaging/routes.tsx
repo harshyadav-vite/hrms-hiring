@@ -14,7 +14,7 @@ export const routes: ModuleRoute[] = [
     path: "settings/send-log",
     area: "company",
     permission: "messages.log.view",
-    title: "Send log",
+    title: "Sent messages",
     load: () => import("./pages/SendLogPage"),
   },
   {

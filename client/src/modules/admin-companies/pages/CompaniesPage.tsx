@@ -5,20 +5,17 @@ import { toast } from "sonner";
 import { toastApiError } from "@/api/errors";
 import { useReactivateCompany, type AdminCompany } from "@/api/hooks/adminCompanies";
 import { useGlobalPermission } from "@/shared/auth/permissions";
-import { createChoiceChip } from "@/shared/components/chips";
+import { ToneChip } from "@/shared/components/chips";
 import { useConfirm } from "@/shared/components/confirm";
 import { DataTable, type ColumnDef } from "@/shared/components/data-table";
-import { Icon, IconAction } from "@/shared/components/feedback";
+import { Icon } from "@/shared/components/feedback";
+import { RowActions } from "@/shared/components/layout-kit";
 import { PageHeader } from "@/shared/components/PageHeader/PageHeader";
-import { formatDate } from "@/shared/utils/format";
+import { StatusBadge, statusOptions } from "@/shared/status";
+import { EMPTY, formatDate, formatNumber } from "@/shared/utils/format";
 import { DeactivateDialog } from "../DeactivateDialog";
 
 const NewCompanyWizard = lazy(() => import("../wizard/NewCompanyWizard"));
-
-const StatusChip = createChoiceChip("company status", {
-  active: { label: "Active", tone: "success" },
-  inactive: { label: "Inactive", tone: "neutral" },
-});
 
 function SetupProgress({ company }: { company: AdminCompany }) {
   const steps: Array<[string, boolean]> = [
@@ -27,10 +24,13 @@ function SetupProgress({ company }: { company: AdminCompany }) {
     ["Sender", company.setup.senderOk],
   ];
   return (
-    <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-xs">
+    <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
       {steps.map(([label, ok]) => (
-        <li key={label} className={ok ? "text-ink-2" : "text-ink-3"}>
-          {label}: <strong>{ok ? "done" : "to do"}</strong>
+        <li key={label}>
+          <ToneChip
+            tone={ok ? "success" : "warning"}
+            label={`${label}: ${ok ? "Done" : "To do"}`}
+          />
         </li>
       ))}
     </ul>
@@ -71,12 +71,9 @@ export default function CompaniesPage() {
       header: "Status",
       filter: {
         type: "enum",
-        options: [
-          { value: "active", label: "Active" },
-          { value: "inactive", label: "Inactive" },
-        ],
+        options: statusOptions("active"),
       },
-      render: (c) => <StatusChip value={c.status} />,
+      render: (c) => <StatusBadge kind="active" value={c.status} />,
     },
     {
       key: "setup",
@@ -88,13 +85,13 @@ export default function CompaniesPage() {
       key: "peopleCount",
       header: "People",
       align: "right",
-      render: (c) => c.peopleCount ?? "—",
+      render: (c) => (c.peopleCount == null ? EMPTY : formatNumber(c.peopleCount)),
     },
     {
       key: "openJobs",
       header: "Published jobs",
       align: "right",
-      render: (c) => c.openJobs ?? "—",
+      render: (c) => (c.openJobs == null ? EMPTY : formatNumber(c.openJobs)),
     },
     {
       key: "created",
@@ -106,37 +103,23 @@ export default function CompaniesPage() {
       key: "actions",
       header: "Actions",
       exportable: false,
-      width: 120,
+      width: 210,
       render: (c) => (
-        <span className="flex gap-0.5">
-          {/* An inactive company's routes answer 404 even for the technical admin (U41 review). */}
-          <IconAction
-            icon="ExternalLink"
-            label={
-              c.status === "active"
-                ? `Open ${c.name} settings`
-                : `Open ${c.name} (not available while inactive)`
-            }
-            size="small"
-            disabled={c.status !== "active"}
-            onClick={() => void navigate(`/c/${encodeURIComponent(c.slug)}/settings/company`)}
-          />
-          {c.status === "active" ? (
-            <IconAction
-              icon="Ban"
-              label={`Deactivate ${c.name}`}
-              size="small"
-              onClick={() => setDeactivating(c)}
-            />
-          ) : (
-            <IconAction
-              icon="RefreshCw"
-              label={`Reactivate ${c.name}`}
-              size="small"
-              onClick={() => void askReactivate(c)}
-            />
-          )}
-        </span>
+        // An inactive company's routes answer 404 even for the technical admin (U41 review).
+        <RowActions
+          name={c.name}
+          actions={[
+            {
+              label: "Open settings",
+              disabled: c.status !== "active",
+              disabledReason: "Not available while the company is inactive",
+              onClick: () => void navigate(`/c/${encodeURIComponent(c.slug)}/settings/company`),
+            },
+            c.status === "active"
+              ? { label: "Deactivate", danger: true, onClick: () => setDeactivating(c) }
+              : { label: "Reactivate", onClick: () => void askReactivate(c) },
+          ]}
+        />
       ),
     },
   ];

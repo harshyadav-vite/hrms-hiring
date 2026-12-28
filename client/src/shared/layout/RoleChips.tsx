@@ -14,7 +14,7 @@ const ROLE_TONES: Record<string, Tone> = {
 };
 
 /** Labels the shared `roleLabel` does not know (it lists only the assignable roles). */
-const EXTRA_LABELS: Record<string, string> = { [TECHNICAL_ADMIN]: "Technical admin" };
+const EXTRA_LABELS: Record<string, string> = { [TECHNICAL_ADMIN]: "Technical admin (full access)" };
 
 /**
  * The signed-in person's roles in the current company, as chips, exactly as `/me` reports them

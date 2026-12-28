@@ -80,7 +80,7 @@ export function DeactivateDialog({
       onKeyDown={onCtrlEnter(() => void submit())}
       slotProps={{ transition: { onEntered: () => reasonRef.current?.focus() } }}
     >
-      <DialogTitle id={titleId}>Deactivate</DialogTitle>
+      <DialogTitle id={titleId}>{`Deactivate ${count} ${noun}?`}</DialogTitle>
       <form
         noValidate
         onSubmit={(e) => {

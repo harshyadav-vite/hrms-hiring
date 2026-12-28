@@ -3,7 +3,8 @@ import { useNavigate } from "react-router";
 import { INTERVIEWS_ENDPOINT, type InterviewRow } from "@/api/hooks/interviews";
 import { useCompany } from "@/shared/auth";
 import { DataTable, type ColumnDef } from "@/shared/components/data-table";
-import { formatDate, formatDateTime, formatTime } from "@/shared/utils/format";
+import { statusOptions } from "@/shared/status";
+import { EMPTY, formatDate, formatDateTime, formatTime } from "@/shared/utils/format";
 import { AttendanceCell, DecisionChip, InterviewOpenLinks } from "./InterviewDayLinks";
 import { InterviewRowActions, ResponseChip, StateChip } from "./InterviewRowActions";
 
@@ -91,6 +92,7 @@ export function InterviewsGrid({
         key: "mode",
         header: "Mode",
         width: 110,
+        hiddenByDefault: true,
         filter: {
           type: "enum",
           options: [
@@ -108,18 +110,10 @@ export function InterviewsGrid({
       },
       {
         key: "state",
-        header: "State",
+        header: "Status",
         sortable: true,
         width: 120,
-        filter: {
-          type: "enum",
-          options: [
-            { value: "scheduled", label: "Scheduled" },
-            { value: "postponed", label: "Postponed" },
-            { value: "cancelled", label: "Cancelled" },
-            { value: "completed", label: "Completed" },
-          ],
-        },
+        filter: { type: "enum", options: statusOptions("interview") },
         render: (r) => <StateChip state={r.state} />,
       },
       {
@@ -129,11 +123,7 @@ export function InterviewsGrid({
         width: 160,
         filter: {
           type: "enum",
-          options: [
-            { value: "awaiting", label: "Awaiting" },
-            { value: "confirmed", label: "Confirmed" },
-            { value: "declined", label: "Declined" },
-          ],
+          options: statusOptions("answer"),
         },
         render: (r) => (
           <span className="flex flex-col gap-0.5">
@@ -156,10 +146,7 @@ export function InterviewsGrid({
         width: 190,
         filter: {
           type: "enum",
-          options: [
-            { value: "present", label: "Present" },
-            { value: "absent", label: "Absent" },
-          ],
+          options: statusOptions("attendance"),
         },
         render: (r) => <AttendanceCell company={company} interview={r} />,
       },
@@ -173,7 +160,7 @@ export function InterviewsGrid({
         key: "invitedAt",
         header: "Invited",
         hiddenByDefault: true,
-        render: (r) => (r.invitedAt ? formatDateTime(r.invitedAt) : "—"),
+        render: (r) => (r.invitedAt ? formatDateTime(r.invitedAt) : EMPTY),
       },
       {
         key: "open",

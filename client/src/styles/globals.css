@@ -38,7 +38,26 @@
   --chip-danger-fg: #a4251b;
   --chip-accent-bg: #fce8dc;
   --chip-accent-fg: #8c3407;
+  --primary-50: #f3f6fb;
+  --primary-100: #e5ebf5;
+  --primary-200: #c9d4e8;
+  --primary-300: #a1b2d3;
+  --primary-400: #6d84b2;
+  --primary-500: #3f5890;
+  --primary-600: #1b2a4a;
+  --primary-700: #17243f;
+  --primary-800: #121d33;
+  --primary-900: #0d1527;
+  --primary-950: #080e1a;
   --radius: 6px;
+  --radius-card: 8px;
+  --h1-size: 20px;
+  --h1-line: 28px;
+  --h2-size: 16px;
+  --h2-line: 24px;
+  --h3-size: 14px;
+  --h3-line: 20px;
+  --heading-weight: 600;
   --row-h-compact: 32px;
   --row-h: 40px;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -66,9 +85,27 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-primary-50: var(--primary-50);
+  --color-primary-100: var(--primary-100);
+  --color-primary-200: var(--primary-200);
+  --color-primary-300: var(--primary-300);
+  --color-primary-400: var(--primary-400);
+  --color-primary-500: var(--primary-500);
+  --color-primary-600: var(--primary-600);
+  --color-primary-700: var(--primary-700);
+  --color-primary-800: var(--primary-800);
+  --color-primary-900: var(--primary-900);
+  --color-primary-950: var(--primary-950);
   --font-sans: var(--font-body);
   --font-heading: var(--font-heading);
   --radius-ui: var(--radius);
+  --radius-card: var(--radius-card);
+  --text-h1: var(--h1-size);
+  --text-h1--line-height: var(--h1-line);
+  --text-h2: var(--h2-size);
+  --text-h2--line-height: var(--h2-line);
+  --text-h3: var(--h3-size);
+  --text-h3--line-height: var(--h3-line);
 }
 
 @layer base {

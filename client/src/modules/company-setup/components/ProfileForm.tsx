@@ -86,6 +86,7 @@ export function ProfileForm({ company, settings }: { company: string; settings: 
           label="Address"
           multiline
           rows={3}
+          hint="The registered office address. Put each line on its own line."
         />
         <TextField<ProfileValues>
           control={form.control}

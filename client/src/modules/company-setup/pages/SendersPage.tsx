@@ -30,6 +30,13 @@ export default function SendersPage() {
   const [dialog, setDialog] = useState<{ sender?: SenderRow } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const SENDER_ERROR: Record<SenderAction, string> = {
+    test: "The test message could not be sent",
+    default: "The sender could not be made the default",
+    deactivate: "The sender could not be deactivated",
+    activate: "The sender could not be reactivated",
+  };
+
   const run = async (
     row: SenderRow,
     action: SenderAction,
@@ -45,7 +52,7 @@ export default function SendersPage() {
       if (error.code === "SMTP_TEST_FAILED") {
         toast.error(`Test failed: ${error.fieldErrors.sender?.join(" ") ?? error.detail}`);
       } else {
-        toastApiError(e, `Could not ${action} the sender`);
+        toastApiError(e, SENDER_ERROR[action]);
       }
     } finally {
       setBusyId(null);
@@ -125,16 +132,16 @@ export default function SendersPage() {
                 onClick={() =>
                   void run(r, "test", (id) => test.mutateAsync({ id }), "Test message sent")
                 }
-                aria-label={`Test ${r.fromEmail}`}
+                aria-label={`Send a test from ${r.fromEmail}`}
               >
-                Test
+                Send test
               </Button>
             ) : null}
             {active && !r.isDefault ? (
               <Button
                 size="small"
                 disabled={busy || r.lastTestOk !== true}
-                title={r.lastTestOk === true ? undefined : "Run a passing Test first"}
+                title={r.lastTestOk === true ? undefined : "Send a test that passes first"}
                 onClick={() =>
                   void run(
                     r,

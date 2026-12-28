@@ -27,7 +27,8 @@ import { useConfirm } from "@/shared/components/confirm";
 import { usePermission } from "@/shared/auth";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useReportBlocking } from "@/shared/hooks/useReportBlocking";
-import { formatDateLong } from "@/shared/utils/format";
+import { FieldGroup } from "@/shared/components/layout-kit";
+import { EMPTY, formatDateLong } from "@/shared/utils/format";
 import { useBuilder, useReportStatus, type PreviewDraft } from "../builder/BuilderContext";
 import { useAutosave } from "../builder/useAutosave";
 import { ChipsField } from "../components/ChipsField";
@@ -329,155 +330,163 @@ export default function DetailsSection({ company, jobId, job, readOnly, onDirtyC
           </Alert>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <TextField<DetailsFormValues>
-            name="title"
-            label="Job title"
-            required
-            maxLength={MAX_TITLE}
-            disabled={ro}
-            className="flex flex-col gap-1 md:col-span-2"
-          />
-          {isDraft || !job.requisition ? (
-            <SelectField<DetailsFormValues>
-              name="requisitionId"
-              label="Requisition"
+        <FieldGroup title="The role">
+            <TextField<DetailsFormValues>
+              name="title"
+              label="Job title"
               required
-              options={requisitionOptions}
-              placeholder="Choose an approved requisition"
-              disabled={ro || !isDraft}
-              hint="Only approved requisitions with free openings are listed."
+              maxLength={MAX_TITLE}
+              disabled={ro}
+              className="flex flex-col gap-1 md:col-span-2"
             />
-          ) : (
+            {isDraft || !job.requisition ? (
+              <SelectField<DetailsFormValues>
+                name="requisitionId"
+                label="Requisition"
+                required
+                options={requisitionOptions}
+                placeholder="Choose an approved requisition"
+                disabled={ro || !isDraft}
+                hint="Only approved requisitions with free openings are listed."
+              />
+            ) : (
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium text-ink-2">Requisition</span>
+                <span className="text-sm text-ink-1">
+                  {job.requisition.number ?? EMPTY} · {job.requisition.roleTitle}
+                </span>
+              </div>
+            )}
             <div className="flex flex-col gap-1">
-              <span className="text-sm font-medium text-ink-2">Requisition</span>
-              <span className="text-sm text-ink-1">
-                {job.requisition.number ?? "—"} · {job.requisition.roleTitle}
-              </span>
+              <span className="text-sm font-medium text-ink-2">Department</span>
+              <span className="text-sm text-ink-1">{job.department.name}</span>
+              <span className="text-xs text-ink-3">Taken from the requisition.</span>
             </div>
-          )}
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-medium text-ink-2">Department</span>
-            <span className="text-sm text-ink-1">{job.department.name}</span>
-            <span className="text-xs text-ink-3">Taken from the requisition.</span>
-          </div>
-          <MultiSelect<DetailsFormValues>
-            name="locationIds"
-            label="Locations"
-            options={locationOptions}
-            loading={locations.isLoading}
-            disabled={ro}
-            placeholder="Add a location"
-          />
-          <SelectField<DetailsFormValues>
-            name="employmentTypeId"
-            label="Employment type"
-            options={typeOptions}
-            placeholder="Not set"
-            disabled={ro}
-          />
-          <ExperienceField<DetailsFormValues> name="expMin" label="Minimum experience" disabled={ro} />
-          <ExperienceField<DetailsFormValues>
-            name="expMax"
-            label="Maximum experience"
-            hint="Leave empty for no upper limit"
-            disabled={ro}
-          />
-          <TextField<DetailsFormValues>
-            name="openings"
-            label="Openings"
-            required
-            inputMode="numeric"
-            maxLength={String(MAX_OPENINGS).length}
-            disabled={ro}
-            hint={
-              job.requisition
-                ? `At most the openings still free on ${job.requisition.number ?? "the requisition"}.`
-                : "Pick a requisition first; its openings cap this number."
-            }
-          />
-          <DateField<DetailsFormValues>
-            name="closingDate"
-            label="Closing date"
-            disabled={ro}
-            hint="DD-MM-YYYY. The post closes at 11:59 PM IST on this date."
-          />
-          <MoneyField<DetailsFormValues> name="salaryMin" label="Salary from (per year)" disabled={ro} />
-          <MoneyField<DetailsFormValues> name="salaryMax" label="Salary up to (per year)" disabled={ro} />
-          <div className="md:col-span-2">
-            <Controller
-              control={form.control}
-              name="showSalary"
-              render={({ field }) => (
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={field.value}
-                      onChange={(e) => field.onChange(e.target.checked)}
-                      disabled={ro}
-                    />
-                  }
-                  label="Show the salary range to candidates"
-                />
-              )}
+            <MultiSelect<DetailsFormValues>
+              name="locationIds"
+              label="Locations"
+              options={locationOptions}
+              loading={locations.isLoading}
+              disabled={ro}
+              placeholder="Add a location"
             />
-            <p className="m-0 text-xs text-ink-3">Off by default. The range stays internal while this is off.</p>
-          </div>
-          <RichTextField<DetailsFormValues>
-            name="description"
-            label="Description"
-            readOnly={ro}
-            className="flex flex-col gap-1 md:col-span-2"
-          />
-          <RichTextField<DetailsFormValues>
-            name="responsibilities"
-            label="Responsibilities"
-            readOnly={ro}
-            className="flex flex-col gap-1 md:col-span-2"
-          />
-          <RichTextField<DetailsFormValues>
-            name="requirements"
-            label="Requirements"
-            readOnly={ro}
-            className="flex flex-col gap-1 md:col-span-2"
-          />
-          <ChipsField<DetailsFormValues>
-            name="skills"
-            label="Skills"
-            hint="Type a skill and press Enter, or pick one from the list. Skills not in the list are kept and shown to HR to add."
-            suggestions={skillSuggestions.data ?? []}
-            onSearch={setSkillSearch}
-            isNew={listedSkills ? (skill) => !listedSkills.has(skillKey(skill)) : undefined}
-            disabled={ro}
-            className="flex flex-col gap-1 md:col-span-2"
-          />
-          <SelectField<DetailsFormValues>
-            name="hiringManagerId"
-            label="Hiring manager"
-            options={personOptions.map((p) => ({ value: p.id, label: p.label }))}
-            placeholder="Not set"
-            disabled={ro}
-          />
-          <MultiSelect<DetailsFormValues>
-            name="recruiterIds"
-            label="Recruiters"
-            options={personOptions}
-            loading={people.isLoading}
-            disabled={ro}
-            placeholder="Add a recruiter"
-          />
-          <TextField<DetailsFormValues>
-            name="slug"
-            label="Link name"
-            disabled={ro || !isDraft}
-            className="flex flex-col gap-1 md:col-span-2"
-            hint={
-              isDraft
-                ? `Shown in the public link: ${job.publicUrl.replace(/[^/]+$/, "")}<link name>. Can be changed only while the post is a draft.`
-                : "The link is fixed once the post leaves draft."
-            }
-          />
-        </div>
+            <SelectField<DetailsFormValues>
+              name="employmentTypeId"
+              label="Employment type"
+              options={typeOptions}
+              placeholder="Not set"
+              disabled={ro}
+            />
+            <ExperienceField<DetailsFormValues> name="expMin" label="Minimum experience" disabled={ro} />
+            <ExperienceField<DetailsFormValues>
+              name="expMax"
+              label="Maximum experience"
+              hint="Leave empty for no upper limit"
+              disabled={ro}
+            />
+            <TextField<DetailsFormValues>
+              name="openings"
+              label="Openings"
+              required
+              inputMode="numeric"
+              maxLength={String(MAX_OPENINGS).length}
+              disabled={ro}
+              hint={
+                job.requisition
+                  ? `At most the openings still free on ${job.requisition.number ?? "the requisition"}.`
+                  : "Pick a requisition first; its openings cap this number."
+              }
+            />
+            <DateField<DetailsFormValues>
+              name="closingDate"
+              label="Closing date"
+              disabled={ro}
+              hint="DD-MM-YYYY. The post closes at 11:59 PM IST on this date."
+            />
+        </FieldGroup>
+        <FieldGroup title="Salary">
+            <MoneyField<DetailsFormValues> name="salaryMin" label="Salary from (₹ per year)" disabled={ro} />
+            <MoneyField<DetailsFormValues> name="salaryMax" label="Salary up to (₹ per year)" disabled={ro} />
+            <div className="md:col-span-2">
+              <Controller
+                control={form.control}
+                name="showSalary"
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={field.value}
+                        onChange={(e) => field.onChange(e.target.checked)}
+                        disabled={ro}
+                      />
+                    }
+                    label="Show the salary range to candidates"
+                  />
+                )}
+              />
+              <p className="m-0 text-xs text-ink-3">Off by default. The range stays internal while this is off.</p>
+            </div>
+        </FieldGroup>
+        <FieldGroup title="What candidates read" columns={1}>
+            <RichTextField<DetailsFormValues>
+              name="description"
+              label="Description"
+              readOnly={ro}
+              className="flex flex-col gap-1 md:col-span-2"
+            />
+            <RichTextField<DetailsFormValues>
+              name="responsibilities"
+              label="Responsibilities"
+              readOnly={ro}
+              className="flex flex-col gap-1 md:col-span-2"
+            />
+            <RichTextField<DetailsFormValues>
+              name="requirements"
+              label="Requirements"
+              readOnly={ro}
+              className="flex flex-col gap-1 md:col-span-2"
+            />
+            <ChipsField<DetailsFormValues>
+              name="skills"
+              label="Skills"
+              hint="Type a skill and press Enter, or pick one from the list. Skills not in the list are kept and shown to HR to add."
+              suggestions={skillSuggestions.data ?? []}
+              onSearch={setSkillSearch}
+              isNew={listedSkills ? (skill) => !listedSkills.has(skillKey(skill)) : undefined}
+              disabled={ro}
+              className="flex flex-col gap-1 md:col-span-2"
+            />
+        </FieldGroup>
+        <FieldGroup title="People">
+            <SelectField<DetailsFormValues>
+              name="hiringManagerId"
+              label="Hiring manager"
+              options={personOptions.map((p) => ({ value: p.id, label: p.label }))}
+              placeholder="Not set"
+              disabled={ro}
+            />
+            <MultiSelect<DetailsFormValues>
+              name="recruiterIds"
+              label="Recruiters"
+              options={personOptions}
+              loading={people.isLoading}
+              disabled={ro}
+              placeholder="Add a recruiter"
+            />
+        </FieldGroup>
+        <FieldGroup title="Public link" columns={1}>
+            <TextField<DetailsFormValues>
+              name="slug"
+              label="Link name"
+              disabled={ro || !isDraft}
+              className="flex flex-col gap-1 md:col-span-2"
+              hint={
+                isDraft
+                  ? `Shown in the public link: ${job.publicUrl.replace(/[^/]+$/, "")}<link name>. Can be changed only while the post is a draft.`
+                  : "The link is fixed once the post leaves draft."
+              }
+            />
+        </FieldGroup>
         {job.closingAt ? (
           <p className="m-0 text-xs text-ink-3">
             Closes on {formatDateLong(job.closingAt)} at 11:59 PM IST.

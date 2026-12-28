@@ -119,7 +119,7 @@ test.describe("VDTC hiring loop", () => {
     await imap.getByLabel(/^Security/).selectOption("ssl");
     await imap.getByLabel(/^Login name/).fill("mailer@vdtc.co.in");
     await replaceSecret(imap).then(() => imap.getByLabel(/^Password/).fill("not-a-real-password-U33"));
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save mail server" }).click();
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByText(/No mail server was contacted|Test passed/).first()).toBeVisible({ timeout: 30_000 });
   });
@@ -127,7 +127,7 @@ test.describe("VDTC hiring loop", () => {
   test("technical admin adds and tests the sender (E01 set-up)", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
     // Sender: one address on the allowed domain, tested, then made the default. The list shows each
-    // sender as a row; the Test button is named "Test <address>".
+    // sender as a row; the test button is named "Send a test from <address>".
     await openPath(page, `/c/${COMPANY}/settings/senders`);
     const row = page.getByRole("row").filter({ hasText: SENDER_EMAIL });
     const listed = await row.first().waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
@@ -140,7 +140,7 @@ test.describe("VDTC hiring loop", () => {
       await expect(sender).toHaveCount(0, { timeout: 20_000 });
     }
     await expect(row).toBeVisible();
-    await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).click();
+    await page.getByRole("button", { name: `Send a test from ${SENDER_EMAIL}` }).click();
     await expect(page.getByText(/Test message sent|Test passed/).first()).toBeVisible({ timeout: 30_000 });
     const isDefault = await row.getByText("Default", { exact: true }).first().waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
     if (!isDefault) {

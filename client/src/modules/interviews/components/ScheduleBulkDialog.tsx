@@ -50,7 +50,7 @@ import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { formatDate, formatTime } from "@/shared/utils/format";
 import { bulkSchema, splitAddresses, type BulkFormValues } from "../schemas";
 import { isoToIst, istToIso, minutesOf } from "../time";
-import { MailFields } from "./MailFields";
+import { MailFields } from "@/shared/components/mail";
 import { PlaceFields } from "./PlaceFields";
 
 interface Props {
@@ -397,10 +397,10 @@ export function ScheduleBulkDialog({ company, selection, rows, onDone, onClose }
                 <TimeField<BulkFormValues> name="firstSlot" label="First slot" required />
                 <TextField<BulkFormValues>
                   name="gapMinutes"
-                  label="Gap (minutes)"
+                  label="Gap between slots (minutes)"
                   required
                   inputMode="numeric"
-                  hint="Each slot is this long."
+                  hint="Each candidate's slot is this long, for example 30."
                 />
                 <TimeField<BulkFormValues>
                   name="breakStart"

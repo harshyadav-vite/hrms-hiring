@@ -7,6 +7,7 @@ import { useSaveWhatsApp, useWhatsAppSettings, type WhatsAppSettings } from "@/a
 import { SecretInput } from "@/modules/company-setup/components/SecretInput";
 import { useCompany } from "@/shared/auth";
 import { FieldShell, TextField } from "@/shared/components/fields";
+import { FieldGroup } from "@/shared/components/layout-kit";
 import { PageHeader } from "@/shared/components/PageHeader/PageHeader";
 
 interface Values {
@@ -119,8 +120,13 @@ export default function WhatsAppPage() {
         </span>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <TextField<Values> name="providerName" label="Provider name" control={form.control} />
+      <FieldGroup title="Provider">
+        <TextField<Values>
+          name="providerName"
+          label="Provider name"
+          hint="The company that runs your WhatsApp Business number."
+          control={form.control}
+        />
         <TextField<Values>
           name="apiBaseUrl"
           label="API base URL"
@@ -133,7 +139,12 @@ export default function WhatsAppPage() {
           hint="With the country code, for example +91 98765 43210."
           control={form.control}
         />
-        <span />
+      </FieldGroup>
+
+      <FieldGroup
+        title="Keys"
+        description="Saved keys are never shown again. Leave a field empty to keep what is saved."
+      >
         <SecretInput<Values>
           name="accessToken"
           label="Access token"
@@ -147,10 +158,10 @@ export default function WhatsAppPage() {
           hint="Used to check the signature of messages the provider sends back."
           control={form.control}
         />
-      </div>
+      </FieldGroup>
 
       <section aria-label="Template map" className="flex flex-col gap-2">
-        <h2 className="m-0 text-base font-semibold">Template map</h2>
+        <h2 className="m-0 text-h3 font-semibold text-ink-1">Template map</h2>
         <p className="m-0 text-sm text-ink-3">
           For each email, the name of the provider&apos;s approved WhatsApp template and the
           parameters it takes, in order (separated by commas). Leave blank for no WhatsApp message.
@@ -158,7 +169,7 @@ export default function WhatsAppPage() {
         <div className="flex flex-col gap-2">
           {data.templates.map((t) => (
             <div key={t.emailType} className="grid items-end gap-2 md:grid-cols-[14rem_1fr_1fr]">
-              <span className="pb-2 text-sm font-semibold">{t.label}</span>
+              <span className="pb-2 text-sm font-semibold text-ink-1">{t.label}</span>
               <FieldShell label={`${t.label}: provider template`}>
                 {(a11y) => (
                   <OutlinedInput
@@ -183,8 +194,12 @@ export default function WhatsAppPage() {
       </section>
 
       <div>
-        <Button type="submit" variant="contained" disabled={save.isPending}>
-          Save
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={save.isPending || !form.formState.isDirty}
+        >
+          {save.isPending ? "Saving…" : "Save WhatsApp settings"}
         </Button>
       </div>
     </form>

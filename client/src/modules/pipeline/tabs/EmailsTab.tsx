@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { ApplicationDetail } from "@/api/hooks/applications";
 import { useSentMessages } from "@/api/hooks/sentHistory";
 import { usePermission } from "@/shared/auth";
+import { StatusBadge } from "@/shared/status";
 import { formatDateTime } from "@/shared/utils/format";
 
 /**
@@ -71,7 +72,9 @@ export function EmailsTab({
             </td>
             <td className="py-1 pr-2 break-all">{m.fromEmail}</td>
             <td className="py-1 pr-2">{m.triggeredBy}</td>
-            <td className="py-1 capitalize">{m.state.replace("_", " ")}</td>
+            <td className="py-1">
+              <StatusBadge kind="message" value={m.state} />
+            </td>
           </tr>
         ))}
       </tbody>

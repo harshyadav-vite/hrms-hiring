@@ -205,7 +205,7 @@ describe("batch sheets", () => {
 });
 
 describe("day buttons and the drawer action", () => {
-  it("links Print batch to the print route and opens the resumes in the viewer", async () => {
+  it("links Print day sheets to the print route and opens the resumes in the viewer", async () => {
     let asked = 0;
     server.use(
       http.get("*/api/v1/c/vdtc/interview-batches/:id/resumes.pdf", () => {
@@ -221,7 +221,7 @@ describe("day buttons and the drawer action", () => {
       me: me(),
     });
     const user = userEvent.setup();
-    const link = screen.getByRole("link", { name: "Print batch" });
+    const link = screen.getByRole("link", { name: "Print day sheets" });
     expect(link).toHaveAttribute("href", "/print/batches/batch-1/sheets?company=vdtc");
     expect(link).toHaveAttribute("target", "_blank");
     await user.click(screen.getByRole("button", { name: "Resumes PDF" }));

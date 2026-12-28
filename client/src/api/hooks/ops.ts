@@ -93,9 +93,10 @@ export const opsKeys = {
 /** Auto-refreshed every minute while the tab is visible (no websockets, A03). */
 export const HEALTH_REFRESH_MS = 60_000;
 
-export function useHealth() {
+export function useHealth(enabled = true) {
   return useQuery({
     queryKey: opsKeys.health,
+    enabled,
     // A background poll must not keep an idle session alive (AS-55).
     queryFn: async ({ signal }) =>
       (

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
 import { useStageCounts, type StageCount } from "@/api/hooks/applications";
 import type { JobDetail } from "@/api/hooks/jobs";
 import { usePermission } from "@/shared/auth";
-import { formatDate, formatDateTime } from "@/shared/utils/format";
+import { DetailList, SectionCard } from "@/shared/components/layout-kit";
+import { sentenceCase } from "@/shared/status";
+import { EMPTY, formatDate, formatDateTime, formatNumber } from "@/shared/utils/format";
 
 const REVIEW_LABEL: Record<string, string> = {
   submitted: "Submitted for review",
@@ -16,31 +17,6 @@ const REVIEW_LABEL: Record<string, string> = {
   archived: "Archived",
 };
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  const id = `ov-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
-  return (
-    <section aria-labelledby={id} className="rounded-lg border border-line bg-surface p-4">
-      <h2 id={id} className="m-0 mb-3 text-base font-semibold text-ink-1">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="m-0 grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 text-sm">
-      {rows.map(([term, value]) => (
-        <div key={term} className="contents">
-          <dt className="text-ink-3">{term}</dt>
-          <dd className="m-0 text-ink-1">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /** Funnel as text rows with a bar: every count is written out, the bar is only a picture of it. */
 function Funnel({ stages, closed }: { stages: StageCount[]; closed: StageCount[] }) {
   const max = Math.max(1, ...stages.map((s) => s.count));
@@ -52,23 +28,23 @@ function Funnel({ stages, closed }: { stages: StageCount[]; closed: StageCount[]
             <span className="text-ink-2">{s.label}</span>
             <span aria-hidden="true" className="h-2 rounded bg-surface-2">
               <span
-                className="block h-2 rounded bg-brand"
+                className="block h-2 rounded bg-primary-600"
                 style={{ width: `${Math.round((s.count / max) * 100)}%` }}
               />
             </span>
-            <span className="text-right font-medium text-ink-1">{s.count}</span>
+            <span className="text-right font-medium text-ink-1">{formatNumber(s.count)}</span>
           </li>
         ))}
       </ul>
       <p className="m-0 mt-3 text-sm text-ink-2">
-        {`Closed: ${closed.map((c) => `${c.label} ${c.count}`).join(", ")}`}
+        {`Closed: ${closed.map((c) => `${c.label} ${formatNumber(c.count)}`).join(", ")}`}
       </p>
     </>
   );
 }
 
 function names(people: { id: string; fullName: string }[]): string {
-  return people.length > 0 ? people.map((p) => p.fullName).join(", ") : "—";
+  return people.length > 0 ? people.map((p) => p.fullName).join(", ") : EMPTY;
 }
 
 /** Funnel, key dates and the people and rounds of the post. */
@@ -79,7 +55,7 @@ export function OverviewTab({ company, job }: { company: string; job: JobDetail 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {canReadApplications ? (
-        <Card title="Applicant funnel">
+        <SectionCard title="Applicant funnel">
           {counts.isPending ? (
             <p className="m-0 text-sm text-ink-3">Loading the counts…</p>
           ) : counts.isError ? (
@@ -88,37 +64,41 @@ export function OverviewTab({ company, job }: { company: string; job: JobDetail 
             </p>
           ) : (
             <>
-              <p className="m-0 mb-3 text-sm text-ink-2">{`${counts.data.open} open of ${counts.data.total} applications`}</p>
+              <p className="m-0 mb-3 text-sm text-ink-2">{`${formatNumber(counts.data.open)} open of ${formatNumber(counts.data.total)} applications`}</p>
               <Funnel stages={counts.data.stages} closed={counts.data.closed} />
             </>
           )}
-        </Card>
+        </SectionCard>
       ) : null}
-      <Card title="Key dates">
-        <Facts
-          rows={[
-            ["Created", formatDate(job.createdAt)],
-            ["Published", job.publishedAt ? formatDate(job.publishedAt) : "Not published yet"],
-            [
-              "Last review decision",
-              review
-                ? `${REVIEW_LABEL[review.action] ?? review.action} by ${review.actorName}, ${formatDateTime(review.at)}`
-                : "—",
-            ],
-            ["Closing date", job.closingDate ? formatDate(job.closingDate) : "—"],
+      <SectionCard title="Key dates">
+        <DetailList
+          items={[
+            { label: "Created", value: formatDate(job.createdAt) },
+            {
+              label: "Published",
+              value: job.publishedAt ? formatDate(job.publishedAt) : "Not published yet",
+            },
+            { label: "Closing date", value: job.closingDate ? formatDate(job.closingDate) : null },
+            {
+              label: "Last review decision",
+              wide: true,
+              value: review
+                ? `${REVIEW_LABEL[review.action] ?? sentenceCase(review.action)} by ${review.actorName}, ${formatDateTime(review.at)}`
+                : null,
+            },
           ]}
         />
-      </Card>
-      <Card title="People">
-        <Facts
-          rows={[
-            ["Hiring manager", job.hiringManager?.fullName ?? "—"],
-            ["Recruiters", names(job.recruiters)],
-            ["Interview panel", names(job.panel)],
+      </SectionCard>
+      <SectionCard title="People">
+        <DetailList
+          items={[
+            { label: "Hiring manager", value: job.hiringManager?.fullName ?? null },
+            { label: "Recruiters", value: names(job.recruiters) },
+            { label: "Interview panel", value: names(job.panel), wide: true },
           ]}
         />
-      </Card>
-      <Card title="Interview rounds">
+      </SectionCard>
+      <SectionCard title="Interview rounds">
         {job.rounds.length > 0 ? (
           <ol className="m-0 list-decimal pl-5 text-sm text-ink-1">
             {job.rounds.map((r) => (
@@ -128,7 +108,7 @@ export function OverviewTab({ company, job }: { company: string; job: JobDetail 
         ) : (
           <p className="m-0 text-sm text-ink-3">No rounds set up.</p>
         )}
-      </Card>
+      </SectionCard>
     </div>
   );
 }

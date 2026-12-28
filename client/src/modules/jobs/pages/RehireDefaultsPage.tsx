@@ -167,7 +167,7 @@ export default function RehireDefaultsPage() {
             </form>
           </FormProvider>
         ) : query.isError ? null : (
-          <p className="m-0 text-sm text-ink-3">Loading…</p>
+          <p className="m-0 text-sm text-ink-3">Loading the rehire defaults…</p>
         )}
       </div>
     </>

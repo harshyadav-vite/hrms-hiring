@@ -306,7 +306,9 @@ describe("skills not in the list", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add all" }));
     expect(await screen.findByText("MS Excel", {}, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.queryByText(/not in the list yet/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing to show.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Every skill used on jobs is already in the list."),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps going to the next batch's failure without losing the earlier batch (L5)", async () => {

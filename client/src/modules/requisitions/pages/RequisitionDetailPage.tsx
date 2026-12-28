@@ -1,5 +1,5 @@
 import { Alert, Button } from "@mui/material";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { toastApiError } from "@/api/errors";
@@ -14,23 +14,16 @@ import { useConfirm } from "@/shared/components/confirm";
 import { Icon, LoadingScreen, MessageScreen, NotFoundPage } from "@/shared/components/feedback";
 import { HistoryTimeline, useHistory } from "@/shared/components/history";
 import { PageHeader } from "@/shared/components/PageHeader";
-import { formatDate, formatDateTime, formatINR } from "@/shared/utils/format";
-import { REASON_LABEL, StateChip } from "../chips";
+import { DetailList, RecordSection, SectionCard } from "@/shared/components/layout-kit";
+import { StatusBadge } from "@/shared/status";
+import { formatDate, formatINR, formatNumber } from "@/shared/utils/format";
+import { reasonLabel } from "../chips";
 import { RequisitionFormDialog } from "../components/RequisitionFormDialog";
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">{label}</dt>
-      <dd className="m-0 text-ink-1">{children}</dd>
-    </div>
-  );
-}
 
 function budget(r: Requisition): string {
   if (r.budgetMin === null && r.budgetMax === null) return "—";
   if (r.budgetMin === null || r.budgetMax === null) return formatINR(r.budgetMax ?? r.budgetMin);
-  return `${formatINR(r.budgetMin)} – ${formatINR(r.budgetMax)} per year`;
+  return `${formatINR(r.budgetMin)} – ${formatINR(r.budgetMax)}`;
 }
 
 function RequisitionBody({ requisition, company }: { requisition: Requisition; company: string }) {
@@ -68,11 +61,11 @@ function RequisitionBody({ requisition, company }: { requisition: Requisition; c
       "submit",
       submit.mutateAsync,
       {
-        title: "Submit for approval?",
-        body: `Submit ${name} (${r.roleTitle}) to the HR admin. You cannot edit it while it waits for a decision.`,
-        confirmLabel: "Submit",
+        title: "Send for approval?",
+        body: `Send ${name} (${r.roleTitle}) to the HR admin. You cannot edit it while it waits for a decision.`,
+        confirmLabel: "Send for approval",
       },
-      "Submitted for approval",
+      "Sent for approval",
     );
   const onApprove = () =>
     run(
@@ -133,7 +126,7 @@ function RequisitionBody({ requisition, company }: { requisition: Requisition; c
       ) : null}
       {a.submit ? (
         <Button variant="contained" disabled={busy} onClick={() => void onSubmit()}>
-          Submit for approval
+          Send for approval
         </Button>
       ) : null}
       {a.return ? (
@@ -166,17 +159,11 @@ function RequisitionBody({ requisition, company }: { requisition: Requisition; c
         actions={actions}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <StateChip value={r.state} />
-        {r.state === "approved" ? (
+        <StatusBadge kind="requisition" value={r.state} />
+        {r.locked ? (
           <span className="inline-flex items-center gap-1 text-sm text-ink-2">
             <Icon name="Lock" size={14} decorative />
-            Approved — locked
-          </span>
-        ) : null}
-        {r.state === "closed" ? (
-          <span className="inline-flex items-center gap-1 text-sm text-ink-2">
-            <Icon name="Lock" size={14} decorative />
-            Closed — locked
+            Locked: it can no longer be edited
           </span>
         ) : null}
       </div>
@@ -186,58 +173,60 @@ function RequisitionBody({ requisition, company }: { requisition: Requisition; c
           {r.decidedAt ? ` on ${formatDate(r.decidedAt)}` : ""}: {r.decisionNote}
         </Alert>
       ) : null}
-      <section
-        aria-labelledby="req-details"
-        className="mb-6 rounded border border-line bg-surface p-4"
-      >
-        <h2 id="req-details" className="mb-3 mt-0 text-base font-semibold">
-          Details
-        </h2>
-        <dl className="m-0 grid gap-x-6 gap-y-3 md:grid-cols-3">
-          <Field label="Role">{r.roleTitle}</Field>
-          <Field label="Department">
-            {r.departmentName} ({r.departmentCode})
-          </Field>
-          <Field label="Reason">{REASON_LABEL[r.reason] ?? r.reason}</Field>
-          {r.reason === "replacement" ? (
-            <Field label="Replacing whom">{r.replacingWhom || "—"}</Field>
-          ) : null}
-          {r.reason === "rehire" ? (
-            <>
-              <Field label="Former employee">{r.formerEmployeeName || "—"}</Field>
-              <Field label="Former employee ID">{r.formerEmployeeId || "—"}</Field>
-            </>
-          ) : null}
-          <Field label="Grade or level">{r.grade || "—"}</Field>
-          <Field label="Openings">{r.openings}</Field>
-          <Field label="Budget">{budget(r)}</Field>
-          <Field label="Target joining">{formatDate(r.targetJoining)}</Field>
-          <Field label="Raised by">{r.raisedByName}</Field>
-          <Field label="Created">{formatDateTime(r.createdAt)}</Field>
-          {r.decidedByName ? (
-            <Field label="Decided by">
-              {r.decidedByName}
-              {r.decidedAt ? ` · ${formatDateTime(r.decidedAt)}` : ""}
-            </Field>
-          ) : null}
+      <div className="flex flex-col gap-3">
+        <SectionCard title="Role">
+          <DetailList
+            items={[
+              { label: "Role", value: r.roleTitle },
+              { label: "Department", value: `${r.departmentName} (${r.departmentCode})` },
+              { label: "Reason", value: reasonLabel(r.reason) },
+              ...(r.reason === "replacement"
+                ? [{ label: "Replacing whom", value: r.replacingWhom }]
+                : []),
+              ...(r.reason === "rehire"
+                ? [
+                    { label: "Former employee", value: r.formerEmployeeName },
+                    { label: "Former employee ID", value: r.formerEmployeeId },
+                  ]
+                : []),
+              { label: "Grade or level", value: r.grade },
+            ]}
+          />
+        </SectionCard>
+        <SectionCard title="Openings, budget and dates">
+          <DetailList
+            items={[
+              { label: "Openings", value: formatNumber(r.openings) },
+              { label: "Budget (₹ per year)", value: budget(r) },
+              { label: "Target joining", value: formatDate(r.targetJoining) },
+            ]}
+          />
+        </SectionCard>
+        <SectionCard title="Justification">
+          <p className="m-0 whitespace-pre-wrap text-ink-1">{r.justification || "—"}</p>
           {r.decisionNote && r.state !== "returned" ? (
-            <Field label="Decision note">{r.decisionNote}</Field>
+            <div className="mt-3">
+              <DetailList columns={1} items={[{ label: "Decision note", value: r.decisionNote }]} />
+            </div>
           ) : null}
-        </dl>
-        <div className="mt-3">
-          <Field label="Justification">
-            <span className="whitespace-pre-wrap">{r.justification || "—"}</span>
-          </Field>
-        </div>
-      </section>
-      <section aria-labelledby="req-history">
-        <h2 id="req-history" className="mb-2 mt-0 text-base font-semibold">
-          History
-        </h2>
-        {history.isLoading ? <p>Loading history…</p> : null}
-        {history.isError ? <Alert severity="error">We could not load the history.</Alert> : null}
-        {history.data ? <HistoryTimeline items={history.data} /> : null}
-      </section>
+        </SectionCard>
+        <SectionCard title="History">
+          {history.isLoading ? <p className="m-0 text-ink-3">Loading history…</p> : null}
+          {history.isError ? (
+            <Alert severity="error">The history could not be loaded. Try again later.</Alert>
+          ) : null}
+          {history.data ? <HistoryTimeline items={history.data} /> : null}
+        </SectionCard>
+        <RecordSection
+          referenceLabel="Requisition no."
+          referenceNo={r.number}
+          createdBy={r.raisedByName}
+          createdAt={r.createdAt}
+          updatedAt={r.updatedAt}
+          decidedBy={r.decidedByName}
+          decidedAt={r.decidedAt}
+        />
+      </div>
       {a.edit ? (
         <RequisitionFormDialog
           company={company}
@@ -260,7 +249,7 @@ export default function RequisitionDetailPage() {
   if (query.isError) {
     if (query.error.status === 404) return <NotFoundPage />;
     return (
-      <MessageScreen title="We could not load this requisition">
+      <MessageScreen title="The requisition could not be loaded">
         {query.error.detail || query.error.title}
       </MessageScreen>
     );

@@ -8,7 +8,8 @@ import { makeMe } from "@/test/fixtures";
 import { problem, sessionHandlers } from "@/test/handlers";
 import { server } from "@/test/msw";
 import { renderApp } from "@/test/render";
-import { formatAge, formatBytes, statusLook } from "./format";
+import { statusLook } from "@/shared/status";
+import { formatAge, formatBytes } from "./format";
 import { parsePayload } from "./jsonDiff";
 
 vi.setConfig({ testTimeout: 15_000, hookTimeout: 60_000 });
@@ -105,8 +106,8 @@ describe("formatters", () => {
     expect(formatAge(130)).toBe("2 min");
     expect(formatAge(7260)).toBe("2 h 1 min");
     expect(formatAge(90_000)).toBe("1 d 1 h");
-    expect(statusLook("unreachable")).toMatchObject({ tone: "danger", label: "Unreachable" });
-    expect(statusLook("brand-new")).toMatchObject({ tone: "neutral", label: "brand-new" });
+    expect(statusLook("health", "unreachable")).toMatchObject({ tone: "danger", label: "Unreachable" });
+    expect(statusLook("health", "brand-new")).toMatchObject({ tone: "neutral", label: "Brand new" });
   });
 
   it("builds a before/after diff and survives bad JSON", () => {
@@ -240,17 +241,17 @@ describe("Job runs screen", () => {
         return HttpResponse.json({ ...failedRow, status: "resolved" });
       }),
     ]);
-    expect(await screen.findByRole("heading", { level: 1, name: "Job runs" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Background jobs" })).toBeVisible();
     expect(await screen.findByText("BackupError: disk full")).toBeVisible();
     const grid = await screen.findByRole("grid", { name: "Failed jobs" });
     expect(await within(grid).findByText("SMTPError: timeout")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Retry core.messaging.deliver_message" }));
+    await user.click(screen.getByRole("button", { name: "Retry Send an email" }));
     await user.click(await screen.findByRole("button", { name: "Retry" }));
     await waitFor(() => expect(retried).toEqual(["f1"]));
 
     await user.click(
-      screen.getByRole("button", { name: "Mark core.messaging.deliver_message resolved" }),
+      screen.getByRole("button", { name: "Mark Send an email resolved" }),
     );
     const reason = await screen.findByLabelText(/What was done/);
     await user.type(reason, "Sent by hand");
@@ -266,11 +267,11 @@ describe("Job runs screen", () => {
       http.get("*/api/v1/admin/job-runs", () => HttpResponse.json(page([]))),
     ]);
     const retry = await screen.findByRole("button", {
-      name: "Retry core.messaging.deliver_message",
+      name: "Retry Send an email",
     });
     expect(retry).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Mark core.messaging.deliver_message resolved" }),
+      screen.getByRole("button", { name: "Mark Send an email resolved" }),
     ).toBeDisabled();
   });
 });
@@ -302,7 +303,7 @@ describe("Event log screen", () => {
     const { container } = mount("/admin/events", [
       http.get("*/api/v1/admin/events", () => HttpResponse.json(page([event]))),
     ]);
-    expect(await screen.findByRole("heading", { level: 1, name: "Event log" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Activity log" })).toBeVisible();
     await user.click(await screen.findByText("Approved requisition REQ-VDTC-2026-0001"));
     const panel = await screen.findByRole("dialog");
     expect(within(panel).getByRole("heading", { name: "Event details" })).toBeVisible();

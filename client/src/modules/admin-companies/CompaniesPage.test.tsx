@@ -42,8 +42,8 @@ describe("Companies page", () => {
     const row = (await screen.findByText("V. D. Tiwari & Co.")).closest("tr")!;
     expect(within(row).getByText("VDTC")).toBeInTheDocument();
     expect(within(row).getByText("Active")).toBeInTheDocument();
-    expect(within(row).getByText(/Mail server:/)).toHaveTextContent("Mail server: done");
-    expect(within(row).getByText(/Sender:/)).toHaveTextContent("Sender: to do");
+    expect(within(row).getByText(/Mail server:/)).toHaveTextContent("Mail server: Done");
+    expect(within(row).getByText(/Sender:/)).toHaveTextContent("Sender: To do");
     expect(within(row).getByText("01-11-2026")).toBeInTheDocument();
     const other = screen.getByText("Vite Knowledge Pvt. Ltd.").closest("tr")!;
     expect(within(other).getByText("Inactive")).toBeInTheDocument();
@@ -57,8 +57,8 @@ describe("Companies page", () => {
       route: "/admin/companies",
     });
     await screen.findByText("V. D. Tiwari & Co.");
-    expect(screen.getByRole("button", { name: /Open Vite Knowledge Pvt\. Ltd\./ })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Open V. D. Tiwari & Co. settings" }));
+    expect(screen.getByRole("button", { name: "Open settings Vite Knowledge Pvt. Ltd." })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Open settings V. D. Tiwari & Co." }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/c/vdtc/settings/company"));
   });
 

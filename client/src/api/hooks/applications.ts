@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { api, cpath } from "@/api/client";
 import { useIdempotentMutation, type ApiError } from "@/api/errors";
 import type { BulkResult } from "@/shared/components/bulk/types";
+import type { PostHireStep } from "./stages";
 
 // Pipeline API (U16). Query keys follow AS-43: ["applications", company, "list" | "detail" | ...];
 // every write invalidates ["applications", company] (which also refreshes the grid and the board).
@@ -106,6 +107,7 @@ export interface BoardPayload {
   job: { id: string; title: string; state: string };
   columns: BoardColumn[];
   closed: { stage: string; label: string; count: number }[];
+  postHireSteps?: PostHireStep[];
 }
 
 export interface TagOption {

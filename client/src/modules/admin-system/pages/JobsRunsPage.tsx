@@ -13,15 +13,26 @@ import { DataTable, type ColumnDef } from "@/shared/components/data-table";
 import { formatDateTime } from "@/shared/utils/format";
 import { StatusChip } from "../components";
 import { formatAge } from "../format";
+import { jobLabel } from "../labels";
+import { sentenceCase } from "@/shared/status";
 
 function countsText(counts: Record<string, unknown>): string {
   const entries = Object.entries(counts);
   if (entries.length === 0) return "—";
-  return entries.map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(", ");
+  return entries
+    .map(([k, v]) => `${sentenceCase(k)}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
+    .join(", ");
 }
 
 const runColumns: ColumnDef<JobRunRow>[] = [
-  { key: "name", header: "Job", sortable: true, searchable: true, filter: { type: "text" } },
+  {
+    key: "name",
+    header: "Job",
+    sortable: true,
+    searchable: true,
+    filter: { type: "text" },
+    render: (r) => <span title={r.name}>{jobLabel(r.name)}</span>,
+  },
   {
     key: "state",
     header: "Result",
@@ -64,13 +75,14 @@ function FailedJobActions({ job }: { job: FailedJobRow }) {
   const retry = useRetryFailedJob();
   const resolve = useResolveFailedJob();
   const confirm = useConfirm();
+  const name = jobLabel(job.taskName);
   const done = job.status === "resolved";
   const pending = job.status === "retry_pending";
 
   const onRetry = async () => {
     const ok = await confirm({
       title: "Retry this job?",
-      body: `${job.taskName} will be run again with the same arguments.`,
+      body: `"${name}" will run again with the same details.`,
       confirmLabel: "Retry",
     });
     if (!ok) return;
@@ -83,7 +95,7 @@ function FailedJobActions({ job }: { job: FailedJobRow }) {
   const onResolve = async () => {
     const result = await confirm({
       title: "Mark as resolved?",
-      body: `${job.taskName} will leave the open list. Say what you did about it.`,
+      body: `"${name}" will leave the open list. Say what you did about it.`,
       confirmLabel: "Mark resolved",
       reason: { label: "What was done", required: true, minLength: 5 },
     });
@@ -103,7 +115,7 @@ function FailedJobActions({ job }: { job: FailedJobRow }) {
         size="small"
         variant="outlined"
         disabled={done || pending || retry.isPending}
-        aria-label={`Retry ${job.taskName}`}
+        aria-label={`Retry ${name}`}
         onClick={() => void onRetry()}
       >
         Retry
@@ -112,18 +124,24 @@ function FailedJobActions({ job }: { job: FailedJobRow }) {
         size="small"
         variant="outlined"
         disabled={done || resolve.isPending}
-        aria-label={`Mark ${job.taskName} resolved`}
+        aria-label={`Mark ${name} resolved`}
         onClick={() => void onResolve()}
       >
-        Resolve
+        Mark resolved
       </Button>
     </span>
   );
 }
 
 const failedColumns: ColumnDef<FailedJobRow>[] = [
-  { key: "task", header: "Task", sortable: true, searchable: true, filter: { type: "text" },
-    render: (r) => r.taskName },
+  {
+    key: "task",
+    header: "Job",
+    sortable: true,
+    searchable: true,
+    filter: { type: "text" },
+    render: (r) => <span title={r.taskName}>{jobLabel(r.taskName)}</span>,
+  },
   {
     key: "status",
     header: "Status",
@@ -151,11 +169,11 @@ export default function JobsRunsPage() {
   return (
     <div>
       <PageHeader
-        title="Job runs"
+        title="Background jobs"
         subtitle="Every background job run, and the jobs that failed after their retries."
       />
       <section aria-labelledby="failed-jobs-title" className="mb-6">
-        <h2 id="failed-jobs-title" className="mb-2 mt-0 text-base font-semibold">
+        <h2 id="failed-jobs-title" className="mb-2 mt-0 text-h3 font-semibold text-ink-1">
           Failed jobs
         </h2>
         <DataTable<FailedJobRow>
@@ -164,7 +182,7 @@ export default function JobsRunsPage() {
           scope="global"
           columns={failedColumns}
           getRowId={(r) => r.id}
-          searchPlaceholder="Search by task or error"
+          searchPlaceholder="Search by job or error"
           defaultSort="-failed"
           label="Failed jobs"
           emptyMessage={{
@@ -174,7 +192,7 @@ export default function JobsRunsPage() {
         />
       </section>
       <section aria-labelledby="job-runs-title">
-        <h2 id="job-runs-title" className="mb-2 mt-0 text-base font-semibold">
+        <h2 id="job-runs-title" className="mb-2 mt-0 text-h3 font-semibold text-ink-1">
           All runs
         </h2>
         <DataTable<JobRunRow>
@@ -185,7 +203,7 @@ export default function JobsRunsPage() {
           getRowId={(r) => r.id}
           searchPlaceholder="Search by job or error"
           defaultSort="-started"
-          label="Job runs"
+          label="Background jobs"
           emptyMessage={{ noData: "No job has run yet", noMatch: "No runs match your filters" }}
         />
       </section>

@@ -9,7 +9,12 @@ export type FilterDef =
   | { type: "enum"; options: { value: string; label: string }[] }
   | { type: "dateRange" }
   | { type: "numberRange" }
-  | { type: "boolean" }
+  | {
+      type: "boolean";
+      /** Words for the two values ("Blocked" / "Removed"); default "Yes" / "No". */
+      trueLabel?: string;
+      falseLabel?: string;
+    }
   | { type: "relation"; endpoint: string; labelKey?: string };
 
 export interface ColumnDef<Row> {
@@ -37,6 +42,11 @@ export interface BulkAction<Row> {
   tone?: "primary" | "danger";
   disabledReason?(rows: Row[]): string | null;
   sendsEmailType?: EmailType;
+  /**
+   * Plain-words result (v1.7): "4 requisitions approved. 1 skipped." with the skipped rows and their
+   * reasons. Without it the result dialog keeps its older "N succeeded, N failed" wording.
+   */
+  resultWording?: { nounSingular: string; nounPlural: string; pastVerb: string };
   /** `opts.idempotencyKey` is stable across a manual retry of the same action; pass it as `idempotencyKey` to the api call. */
   run?(sel: Selection, opts?: { idempotencyKey: string }): Promise<BulkResult>;
   Dialog?: ComponentType<{
@@ -45,6 +55,13 @@ export interface BulkAction<Row> {
     onDone(r: BulkResult): void;
     onClose(): void;
   }>;
+}
+
+/** The next step offered by an empty list. */
+export interface EmptyAction {
+  label: string;
+  onClick?: () => void;
+  to?: string;
 }
 
 export interface DataTableProps<Row> {
@@ -63,7 +80,19 @@ export interface DataTableProps<Row> {
   bulkActions?: BulkAction<Row>[];
   /** Enables the Export menu; used as the screen name in the toast and for `<endpoint>/export`. */
   exportScreen?: string;
-  emptyMessage: { noData: string; noMatch: string };
+  /**
+   * `noData` is the bold line when the list is empty; `hint` and/or `action` say what to do next
+   * ("No interviews yet." + "Schedule one from Applicants."). `noMatch` shows when filters hide every
+   * row, with "Clear all filters".
+   */
+  emptyMessage: {
+    noData: string;
+    noMatch: string;
+    /** A short next step, shown under the bold line. */
+    hint?: string;
+    /** A button (onClick) or link (to) for the next step. */
+    action?: EmptyAction;
+  };
   toolbarExtra?: ReactNode;
   /** Extra buttons in the bulk result dialog (for example "Open day sheet" after scheduling). */
   bulkResultActions?(result: BulkResult): ReactNode;
@@ -71,7 +100,8 @@ export interface DataTableProps<Row> {
   density?: "compact" | "comfortable";
   /** v1.1: accessible checkbox label, e.g. "Select application VDTC-AUD-2026-0042". */
   getRowLabel?(r: Row): string;
-  /** Extra (not in CONTRACTS 9.6): accessible name for the table, default from `id`. */
+  /** Extra (not in CONTRACTS 9.6): accessible name for the table, default from `id`. Also names the
+   * list in the loading and error texts ("Loading applicants…"); without it they say "this list". */
   label?: string;
   /** Extra: company slug when the grid is not inside a /c/:company route. */
   company?: string;

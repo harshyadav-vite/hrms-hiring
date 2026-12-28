@@ -80,7 +80,7 @@ test("removing a company takes effect on the user's next click", async ({ page, 
   const denied = leaverPage.waitForResponse((r) => r.url().includes("/api/v1/c/vdtc/requisitions") && r.status() === 403, {
     timeout: 20_000,
   });
-  await leaverPage.getByRole("searchbox").first().fill("u34");
+  await leaverPage.getByRole("main").getByRole("searchbox").first().fill("u34"); // the table search, not "Find a screen"
   expect((await denied).status()).toBe(403);
   // A fresh load sees the new access: the access refusal (or the no-company page).
   await leaverPage.goto("/c/vdtc/requisitions");

@@ -1,19 +1,13 @@
 import { Button } from "@mui/material";
 import { Link } from "react-router";
 import type { DecisionValue, InterviewRow } from "@/api/hooks/interviews";
-import { ToneChip, type Tone } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
+import { EMPTY } from "@/shared/utils/format";
 import { AttendanceControl } from "../../interview-day/components/AttendanceToggle";
 
-const DECISION: Record<DecisionValue, { tone: Tone; label: string }> = {
-  qualified: { tone: "success", label: "Qualified" },
-  not_qualified: { tone: "danger", label: "Not qualified" },
-  on_hold: { tone: "warning", label: "On hold" },
-};
-
 export function DecisionChip({ decision }: { decision: DecisionValue | null | undefined }) {
-  if (!decision) return <span className="text-ink-3">—</span>;
-  const d = DECISION[decision];
-  return <ToneChip tone={d.tone} label={d.label} />;
+  if (!decision) return <span className="text-ink-3">{EMPTY}</span>;
+  return <StatusBadge kind="decision" value={decision} />;
 }
 
 /**
@@ -82,7 +76,6 @@ export function AttendanceCell({
       />
     );
   }
-  if (attendance === "present") return <ToneChip tone="success" label="Present" />;
-  if (attendance === "absent") return <ToneChip tone="danger" label="Absent" />;
-  return <span className="text-ink-3">—</span>;
+  if (attendance) return <StatusBadge kind="attendance" value={attendance} />;
+  return <span className="text-ink-3">{EMPTY}</span>;
 }

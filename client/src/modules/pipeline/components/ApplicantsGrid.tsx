@@ -14,12 +14,20 @@ import {
 import { useCompany, usePermission } from "@/shared/auth";
 import { ToneChip } from "@/shared/components/chips";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
-import { formatDate } from "@/shared/utils/format";
+import { EMPTY, formatDate } from "@/shared/utils/format";
 import { ApplicantDrawer, DRAWER_ROW_MIN_HEIGHT, useOpenApplicant } from "./ApplicantDrawer";
 import { useAllowedActions } from "./ActionButtons";
 import { KnockoutFlags, StageChip } from "./bits";
 import { useApplicantKeys } from "../hooks/useApplicantKeys";
 import { registeredActions, registeredTabs } from "../registry";
+
+/** "4 applications moved. 1 skipped." in the bulk result, per built-in action. */
+const PAST_VERB: Record<string, string> = {
+  move: "moved",
+  reject: "rejected",
+  restore: "restored",
+  tag: "tagged",
+};
 
 function buildBulkActions(
   company: string,
@@ -30,7 +38,16 @@ function buildBulkActions(
     label: action.label,
     permission: Array.isArray(action.permission) ? action.permission[0] : action.permission,
     ...(action.id === "reject" ? { tone: "danger" as const } : {}),
-    confirm: (n) => `${action.label} ${n} applications?`,
+    confirm: (n) => `${action.label} ${n} ${n === 1 ? "application" : "applications"}?`,
+    ...(PAST_VERB[action.id]
+      ? {
+          resultWording: {
+            nounSingular: "application",
+            nounPlural: "applications",
+            pastVerb: PAST_VERB[action.id] ?? "",
+          },
+        }
+      : {}),
     ...(action.sendsEmailType ? { sendsEmailType: action.sendsEmailType } : {}),
     disabledReason: (rows) => {
       if (rows.length === 0) return null;
@@ -127,7 +144,7 @@ export function ApplicantsGrid({
         hiddenByDefault: true,
         render: (r) => <span className="break-all">{r.email}</span>,
       },
-      { key: "phone", header: "Phone", hiddenByDefault: true, render: (r) => r.phone || "—" },
+      { key: "phone", header: "Phone", hiddenByDefault: true, render: (r) => r.phone || EMPTY },
       {
         key: "job",
         header: "Job",
@@ -175,7 +192,7 @@ export function ApplicantsGrid({
               <ToneChip
                 key={t.id}
                 tone="neutral"
-                label={t.active === false ? `${t.name} (switched off)` : t.name}
+                label={t.active === false ? `${t.name} (inactive)` : t.name}
               />
             ))}
           </span>
@@ -185,7 +202,7 @@ export function ApplicantsGrid({
         key: "rejectionReason",
         header: "Rejection reason",
         hiddenByDefault: true,
-        render: (r) => r.rejectionReason?.label ?? "—",
+        render: (r) => r.rejectionReason?.label ?? EMPTY,
       },
     ],
     [stages.data],
@@ -240,8 +257,9 @@ export function ApplicantsGrid({
             }}
             onRowOpen={(r) => setOpen(r.id, Boolean(openId))}
             emptyMessage={{
-              noData: "No applications yet",
+              noData: "No applications yet.",
               noMatch: "No applications match your filters",
+              hint: "Candidates appear here when they apply to a published job.",
             }}
           />
         </section>

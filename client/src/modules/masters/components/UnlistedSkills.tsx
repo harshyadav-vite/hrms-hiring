@@ -119,7 +119,8 @@ export function UnlistedSkillsTable({ company, data }: { company: string; data: 
     }
   };
 
-  if (data.results.length === 0) return <p className="m-0 text-ink-3">Nothing to show.</p>;
+  if (data.results.length === 0)
+    return <p className="m-0 text-ink-3">Every skill used on jobs is already in the list.</p>;
   return (
     <section aria-label="Skills not in the list">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

@@ -22,7 +22,9 @@ import {
   type BoardColumn,
   type BoardPayload,
 } from "@/api/hooks/applications";
+import type { PostHireStep } from "@/api/hooks/stages";
 import { holdsPermission, useCurrentCompany } from "@/shared/auth";
+import { ToneChip } from "@/shared/components/chips";
 import { Icon } from "@/shared/components/feedback";
 import { formatDate } from "@/shared/utils/format";
 import { KnockoutFlags } from "../components/bits";
@@ -102,6 +104,9 @@ export function Board({ company, jobId, board, actions }: BoardProps) {
             actions={actions}
             onMove={moveCard}
           />
+        ))}
+        {(board.postHireSteps ?? []).map((step) => (
+          <PostHireStepColumn key={step.key} step={step} />
         ))}
       </div>
       <p className="m-0 mt-1 text-xs text-ink-3">
@@ -185,6 +190,33 @@ function ColumnView({
   );
 }
 
+/** A step after Hired that is not built yet ("Workman onboarding", U78): no cards, no drop target. */
+function PostHireStepColumn({ step }: { step: PostHireStep }) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-droppable="false"
+      className="flex w-72 shrink-0 flex-col rounded border border-dashed border-line bg-surface-2"
+    >
+      <h2
+        id={headingId}
+        className="m-0 flex items-center justify-between gap-2 px-2 py-1.5 text-sm font-semibold"
+      >
+        <span>{step.label}</span>
+        <ToneChip tone="warning" label="Under development" />
+      </h2>
+      <div className="flex flex-1 flex-col items-center justify-center gap-1 p-4 text-center">
+        <Icon name="Clock" size={20} decorative />
+        <p className="m-0 text-sm font-medium text-ink-2">Under development</p>
+        <p className="m-0 text-xs text-ink-3">
+          This step comes after Hired and is not available yet. Hired applicants stay in Hired.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function KanbanCard({
   company,
   board,
@@ -248,18 +280,24 @@ function KanbanCard({
           ) : null}
           <IconButton
             size="small"
-            aria-label={`Actions for ${card.number}`}
+            aria-label={`More actions for ${card.number}`}
             aria-haspopup="menu"
             onClick={(e) => setAnchor(e.currentTarget)}
           >
-            <Icon name="SlidersHorizontal" size={14} decorative />
+            <Icon name="EllipsisVertical" size={14} decorative />
           </IconButton>
         </div>
       </div>
       <p className="m-0 mt-1 text-xs text-ink-3">Applied {formatDate(card.appliedAt)}</p>
       <KnockoutFlags flags={card.knockoutFlags} />
       {card.tags.length > 0 ? (
-        <p className="m-0 mt-1 text-xs text-ink-2">{card.tags.map((t) => t.name).join(", ")}</p>
+        <ul aria-label="Tags" className="m-0 mt-1 flex list-none flex-wrap gap-1 p-0">
+          {card.tags.map((t) => (
+            <li key={t.id}>
+              <ToneChip tone="neutral" label={t.name} />
+            </li>
+          ))}
+        </ul>
       ) : null}
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
         {targets.map((t) => (

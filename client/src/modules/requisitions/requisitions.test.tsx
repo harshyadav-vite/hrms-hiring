@@ -139,7 +139,7 @@ describe("Requisitions grid", () => {
     expect(await screen.findByText("REQ-VDTC-2026-0007")).toBeInTheDocument();
     expect(screen.getByText("01-02-2027")).toBeInTheDocument();
     expect(screen.getByText("₹ 4,00,000 – ₹ 6,00,000")).toBeInTheDocument();
-    expect(screen.getByText("Submitted")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for approval")).toBeInTheDocument();
     expect(screen.getByText("Audit Associate")).toBeInTheDocument();
   });
 
@@ -420,7 +420,7 @@ describe("Requisition detail", () => {
     await user.click(await screen.findByRole("button", { name: "Approve" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Approve REQ-VDTC-2026-0007?" });
     await user.click(within(dialog).getByRole("button", { name: "Approve" }));
-    expect(await screen.findByText("Approved — locked")).toBeInTheDocument();
+    expect(await screen.findByText("Locked: it can no longer be edited")).toBeInTheDocument();
     expect(key).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close requisition" })).toBeInTheDocument();
@@ -477,7 +477,7 @@ describe("Requisition detail", () => {
       }),
     );
     setupDetail(["requisitions.view", "requisitions.create"]);
-    expect(await screen.findByRole("button", { name: "Submit for approval" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Send for approval" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(await screen.findByText(/Submitted requisition REQ-VDTC-2026-0007/)).toBeInTheDocument();
   });

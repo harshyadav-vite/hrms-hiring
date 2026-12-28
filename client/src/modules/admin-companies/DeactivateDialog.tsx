@@ -132,7 +132,7 @@ function DeactivateForm({ company, onClose }: { company: AdminCompany; onClose()
             required
             id={reasonId}
             error={reasonError}
-            hint="Kept in the event log."
+            hint="Kept in the activity log."
             className="flex flex-col gap-1"
           >
             {(a11y) => (

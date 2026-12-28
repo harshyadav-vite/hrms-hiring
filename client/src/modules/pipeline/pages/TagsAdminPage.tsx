@@ -18,7 +18,7 @@ import {
 
 const StatusChip = createChoiceChip("status", {
   active: { label: "Active", tone: "success" },
-  inactive: { label: "Switched off", tone: "neutral" },
+  inactive: { label: "Inactive", tone: "neutral" },
 });
 
 /** The Applicants grid keeps filter chip names in session storage (`dt:<table id>:labels`); seed it
@@ -27,7 +27,7 @@ function rememberFilterLabel(tag: TagAdminRow) {
   try {
     const key = "dt:applicants:labels";
     const known = JSON.parse(window.sessionStorage.getItem(key) ?? "{}") as Record<string, string>;
-    const label = tag.status === "inactive" ? `${tag.name} (switched off)` : tag.name;
+    const label = tag.status === "inactive" ? `${tag.name} (inactive)` : tag.name;
     window.sessionStorage.setItem(key, JSON.stringify({ ...known, [`tags:${tag.id}`]: label }));
   } catch {
     /* the chip then falls back to its generic text */
@@ -84,7 +84,7 @@ function TagsGrid({ company }: { company: string }) {
           type: "enum",
           options: [
             { value: "active", label: "Active" },
-            { value: "inactive", label: "Switched off" },
+            { value: "inactive", label: "Inactive" },
           ],
         },
         render: (r) => <StatusChip value={r.status} />,
@@ -133,28 +133,28 @@ function TagsGrid({ company }: { company: string }) {
                 size="small"
                 variant="text"
                 color="error"
-                aria-label={`Switch off tag ${r.name}`}
+                aria-label={`Deactivate tag ${r.name}`}
                 onClick={() => setDialog({ kind: "deactivate", tag: r })}
               >
-                Switch off
+                Deactivate
               </Button>
             ) : r.mergedInto === null ? (
               <Button
                 size="small"
                 variant="text"
-                aria-label={`Switch on tag ${r.name}`}
+                aria-label={`Reactivate tag ${r.name}`}
                 disabled={activate.isPending}
                 onClick={() =>
                   activate.mutate(
                     { id: r.id },
                     {
-                      onSuccess: () => toast.success(`Switched on "${r.name}"`),
-                      onError: (e) => toastApiError(e, "The tag could not be switched on."),
+                      onSuccess: () => toast.success(`Reactivated "${r.name}"`),
+                      onError: (e) => toastApiError(e, "The tag could not be reactivated."),
                     },
                   )
                 }
               >
-                Switch on
+                Reactivate
               </Button>
             ) : null}
           </span>
@@ -169,7 +169,7 @@ function TagsGrid({ company }: { company: string }) {
     <>
       <PageHeader
         title="Applicant tags"
-        subtitle="Tags are shared by everyone in this company. Rename, merge or switch off the ones you no longer want."
+        subtitle="Tags are shared by everyone in this company. Rename, merge or deactivate the ones you no longer want."
       />
       <DataTable<TagAdminRow>
         id="applicant-tags"
@@ -181,7 +181,8 @@ function TagsGrid({ company }: { company: string }) {
         defaultSort="name"
         density="compact"
         emptyMessage={{
-          noData: "No tags yet. Tags appear here once someone adds one to an applicant.",
+          noData: "No tags yet.",
+          hint: "Tags appear here once someone adds one to an applicant.",
           noMatch: "No tags match your filters",
         }}
       />

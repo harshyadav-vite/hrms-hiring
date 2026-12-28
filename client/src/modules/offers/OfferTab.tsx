@@ -8,11 +8,11 @@ import {
   hiringRecordPath,
   useOfferLetters,
   useWithdrawLetter,
-  type LetterState,
   type OfferLetterRow,
 } from "@/api/hooks/offers";
 import { usePermission } from "@/shared/auth";
-import { ToneChip, type Tone } from "@/shared/components/chips";
+import { ToneChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { useConfirm } from "@/shared/components/confirm";
 import { LoadingScreen } from "@/shared/components/feedback";
 import { SentHistoryIcon } from "@/shared/components/sent-history";
@@ -20,14 +20,6 @@ import { DocumentViewer, companyDocumentSource, publicSource } from "@/shared/co
 import { formatDate, formatDateTime } from "@/shared/utils/format";
 import { useReasonLabels } from "@/shared/hooks/useReasonLabels";
 import { ReleaseDialog } from "./ReleaseDialog";
-
-export const LETTER_CHIP: Record<LetterState, { label: string; tone: Tone }> = {
-  released: { label: "Released, awaiting answer", tone: "info" },
-  accepted: { label: "Accepted", tone: "success" },
-  declined: { label: "Declined", tone: "danger" },
-  withdrawn: { label: "Withdrawn", tone: "warning" },
-  superseded: { label: "Replaced by a revision", tone: "neutral" },
-};
 
 interface Props {
   company: string;
@@ -119,7 +111,7 @@ export function OfferTab({ company, application }: Props) {
           />
           {data.template?.isDraftSeed ? (
             <span className="text-sm text-ink-2">
-              The job uses the DRAFT placeholder letter: choose the company&apos;s own template
+              The job uses the draft placeholder letter: choose the company&apos;s own template
               first.
             </span>
           ) : null}
@@ -144,7 +136,6 @@ export function OfferTab({ company, application }: Props) {
         <div className="grid gap-4 lg:grid-cols-2">
           <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Offer letters">
             {data.letters.map((letter) => {
-              const chip = LETTER_CHIP[letter.state];
               return (
                 <li
                   key={letter.id}
@@ -152,7 +143,7 @@ export function OfferTab({ company, application }: Props) {
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <strong>{letter.referenceNo}</strong>
-                    <ToneChip tone={chip.tone} label={chip.label} />
+                    <StatusBadge kind="offerLetter" value={letter.state} />
                     {letter.overdue ? <ToneChip tone="danger" label="Overdue" /> : null}
                   </div>
                   <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">

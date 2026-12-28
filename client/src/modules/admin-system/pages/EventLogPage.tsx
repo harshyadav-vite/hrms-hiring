@@ -8,6 +8,20 @@ import { ScrollRegion } from "@/shared/components/data-table/ScrollRegion";
 import { Icon } from "@/shared/components/feedback";
 import { formatDateTime } from "@/shared/utils/format";
 import { parsePayload } from "../jsonDiff";
+import { SOURCE_LABELS, sourceLabel } from "../labels";
+
+function Facts({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-ink-3">{label}</dt>
+          <dd className="m-0 break-all text-ink-1">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function EventPanel({ event, onClose }: { event: EventRow; onClose: () => void }) {
   const payload = useMemo(() => parsePayload(event.payloadJson), [event.payloadJson]);
@@ -22,26 +36,15 @@ function EventPanel({ event, onClose }: { event: EventRow; onClose: () => void }
         </IconButton>
       </div>
       <p className="m-0 text-sm text-ink-1">{event.summary}</p>
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        {(
-          [
-            ["When (IST)", formatDateTime(event.occurredAt)],
-            ["Who", event.actorLabel || "—"],
-            ["Company", event.companyCode ?? "All"],
-            ["Event", event.eventType],
-            ["Subject", event.subjectType ? `${event.subjectType} ${event.subjectId ?? ""}` : "—"],
-            ["Source", event.source],
-            ["Technical admin", event.isPrivileged ? "Yes" : "No"],
-            ["IP", event.ip ?? "—"],
-            ["Request id", event.requestId || "—"],
-          ] as [string, string][]
-        ).map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-ink-3">{label}</dt>
-            <dd className="m-0 break-all text-ink-1">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Facts
+        rows={[
+          ["When (IST)", formatDateTime(event.occurredAt)],
+          ["Who", event.actorLabel || "—"],
+          ["Company", event.companyCode ?? "All"],
+          ["Done from", sourceLabel(event.source)],
+          ["Technical admin", event.isPrivileged ? "Yes" : "No"],
+        ]}
+      />
 
       {payload.diff.length ? (
         <section aria-labelledby="event-diff-title">
@@ -81,17 +84,31 @@ function EventPanel({ event, onClose }: { event: EventRow; onClose: () => void }
         </section>
       ) : null}
 
-      <section aria-labelledby="event-json-title">
-        <h3 id="event-json-title" className="m-0 mb-1 text-sm font-semibold">
-          Recorded details (secrets are removed)
+      <section aria-labelledby="event-tech-title" className="border-t border-line pt-3">
+        <h3 id="event-tech-title" className="m-0 mb-2 text-sm font-semibold">
+          Technical details
         </h3>
-        {/* Rendered as text only: payload strings are never interpreted as HTML. */}
-        <ScrollRegion
-          label="Event payload as JSON, scrollable"
-          className="max-h-96 overflow-auto rounded border border-line bg-surface-2 p-2"
-        >
-          <pre className="m-0 whitespace-pre-wrap break-all font-mono text-xs">{payload.pretty}</pre>
-        </ScrollRegion>
+        <Facts
+          rows={[
+            ["Event", event.eventType],
+            ["Subject", event.subjectType ? `${event.subjectType} ${event.subjectId ?? ""}` : "—"],
+            ["Source", event.source],
+            ["IP", event.ip ?? "—"],
+            ["Request id", event.requestId || "—"],
+          ]}
+        />
+        <section aria-labelledby="event-json-title">
+          <h4 id="event-json-title" className="m-0 mb-1 mt-3 text-sm font-semibold text-ink-2">
+            Recorded details (secrets are removed)
+          </h4>
+          {/* Rendered as text only: payload strings are never interpreted as HTML. */}
+          <ScrollRegion
+            label="Event payload as JSON, scrollable"
+            className="max-h-96 overflow-auto rounded border border-line bg-surface-2 p-2"
+          >
+            <pre className="m-0 whitespace-pre-wrap break-all font-mono text-xs">{payload.pretty}</pre>
+          </ScrollRegion>
+        </section>
       </section>
     </div>
   );
@@ -120,30 +137,37 @@ export default function EventLogPage() {
         },
         render: (r) => r.companyCode ?? "All",
       },
-      {
-        key: "eventType",
-        header: "Event",
-        sortable: true,
-        searchable: true,
-        filter: { type: "text" },
-        render: (r) => r.eventType,
-      },
       { key: "summary", header: "What happened", render: (r) => r.summary },
-      { key: "subjectType", header: "Subject", filter: { type: "text" }, render: (r) => r.subjectType || "—" },
       {
         key: "source",
-        header: "Source",
+        header: "Done from",
         filter: {
           type: "enum",
-          options: ["api", "system", "public", "import"].map((v) => ({ value: v, label: v })),
+          options: Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label })),
         },
-        render: (r) => r.source,
+        render: (r) => sourceLabel(r.source),
       },
       {
         key: "privileged",
         header: "Technical admin",
-        filter: { type: "boolean" },
+        filter: { type: "boolean", trueLabel: "Yes", falseLabel: "No" },
         render: (r) => (r.isPrivileged ? "Yes" : "No"),
+      },
+      {
+        key: "eventType",
+        header: "Event code",
+        sortable: true,
+        searchable: true,
+        hiddenByDefault: true,
+        filter: { type: "text" },
+        render: (r) => r.eventType,
+      },
+      {
+        key: "subjectType",
+        header: "Subject type",
+        hiddenByDefault: true,
+        filter: { type: "text" },
+        render: (r) => r.subjectType || "—",
       },
     ],
     [me.companies],
@@ -152,7 +176,7 @@ export default function EventLogPage() {
   return (
     <div>
       <PageHeader
-        title="Event log"
+        title="Activity log"
         subtitle="Every change and access, read-only. Secrets are removed before anything is shown or exported."
       />
       <DataTable<EventRow>
@@ -161,10 +185,10 @@ export default function EventLogPage() {
         scope="global"
         columns={columns}
         getRowId={(r) => r.id}
-        searchPlaceholder="Search by person, event or subject"
+        searchPlaceholder="Search by person or event"
         defaultSort="-occurred"
-        label="Event log"
-        exportScreen="Event log"
+        label="Activity log"
+        exportScreen="Activity log"
         onRowOpen={(r) => setOpen(r)}
         emptyMessage={{ noData: "No events recorded yet", noMatch: "No events match your filters" }}
       />

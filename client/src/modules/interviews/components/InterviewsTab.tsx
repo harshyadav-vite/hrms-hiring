@@ -14,20 +14,20 @@ export function InterviewsTab({
   applicationId: string;
 }) {
   const q = useApplicationInterviews(company, applicationId);
-  if (q.isLoading) return <p className="m-0 p-3 text-sm text-ink-3">Loading interviews…</p>;
+  if (q.isLoading) return <p className="m-0 text-sm text-ink-3">Loading interviews…</p>;
   if (q.isError) {
     return (
-      <p role="alert" className="m-0 p-3 text-sm text-danger">
+      <p role="alert" className="m-0 text-sm text-danger">
         The interviews could not be loaded. Try again in a moment.
       </p>
     );
   }
   const rows = q.data ?? [];
   if (rows.length === 0) {
-    return <p className="m-0 p-3 text-sm text-ink-3">No interview has been scheduled yet.</p>;
+    return <p className="m-0 text-sm text-ink-3">No interview has been scheduled yet.</p>;
   }
   return (
-    <ul className="m-0 flex list-none flex-col gap-3 p-3">
+    <ul className="m-0 flex list-none flex-col gap-3 p-0">
       {rows.map((r) => (
         <li key={r.id} className="rounded border border-line p-3">
           <div className="flex flex-wrap items-center gap-2">

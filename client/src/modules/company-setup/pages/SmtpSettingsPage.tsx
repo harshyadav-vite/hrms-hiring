@@ -167,14 +167,15 @@ export default function SmtpSettingsPage() {
             {formError}
           </Alert>
         ) : null}
-        <fieldset className="m-0 flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-          <legend className="px-1 text-base font-semibold">Sending (SMTP)</legend>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-ui border border-line bg-surface p-4">
+          <legend className="px-1 text-h3 font-semibold text-ink-1">Sending (SMTP)</legend>
           <TextField<SmtpValues>
             control={form.control}
             name="smtpHost"
             label="Server"
             required
             autoComplete="off"
+            hint="For example smtp.gmail.com or mail.vdtc.co.in."
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField<SmtpValues>
@@ -197,6 +198,7 @@ export default function SmtpSettingsPage() {
             name="smtpUsername"
             label="Login name"
             autoComplete="off"
+            hint="Usually the full email address of the mailbox."
           />
           <SecretInput<SmtpValues>
             control={form.control}
@@ -205,14 +207,15 @@ export default function SmtpSettingsPage() {
             isSet={view?.smtp?.passwordSet ?? false}
           />
         </fieldset>
-        <fieldset className="m-0 flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-          <legend className="px-1 text-base font-semibold">Sent copy (IMAP)</legend>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-ui border border-line bg-surface p-4">
+          <legend className="px-1 text-h3 font-semibold text-ink-1">Sent copy (IMAP)</legend>
           <TextField<SmtpValues>
             control={form.control}
             name="imapHost"
             label="Server"
             required
             autoComplete="off"
+            hint="For example imap.gmail.com or mail.vdtc.co.in."
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField<SmtpValues>
@@ -254,7 +257,7 @@ export default function SmtpSettingsPage() {
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" variant="contained" disabled={save.isPending || !dirty}>
-            {save.isPending ? "Saving…" : "Save"}
+            {save.isPending ? "Saving…" : "Save mail server"}
           </Button>
           <Button
             variant="outlined"

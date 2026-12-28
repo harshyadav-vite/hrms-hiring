@@ -100,7 +100,7 @@ describe("mail server screen", () => {
     const host = await screen.findByDisplayValue("smtp.example.com");
     await user.clear(host);
     await user.type(host, "smtp2.example.com");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save mail server" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     const first = bodies[0] as { smtp: Record<string, unknown>; imap: Record<string, unknown> };
     expect(first.smtp.host).toBe("smtp2.example.com");
@@ -109,7 +109,7 @@ describe("mail server screen", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Replace" })[0]!);
     await user.type(document.querySelector<HTMLInputElement>('input[type="password"]')!, SECRET);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save mail server" }));
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect((bodies[1] as { smtp: Record<string, unknown> }).smtp.password).toBe(SECRET);
   });
@@ -243,7 +243,7 @@ async function renderSenders(rows: SenderRow[]) {
 }
 
 describe("senders screen", () => {
-  it("lists senders with text status and gates Make default on a passing Test", async () => {
+  it("lists senders with text status and gates Make default on a passing test", async () => {
     await renderSenders([
       sender(),
       sender({
@@ -297,7 +297,7 @@ describe("senders screen", () => {
     expect(within(dialog).getByRole("button", { name: "Replace" })).toBeInTheDocument();
   });
 
-  it("posts the Test and refreshes the list", async () => {
+  it("posts the test and refreshes the list", async () => {
     const user = userEvent.setup();
     let called = 0;
     server.use(
@@ -313,7 +313,9 @@ describe("senders screen", () => {
       }),
     );
     await renderSenders([sender()]);
-    await user.click(await screen.findByRole("button", { name: "Test careers@vdtc.co.in" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Send a test from careers@vdtc.co.in" }),
+    );
     await waitFor(() => expect(called).toBe(1));
   });
 
@@ -470,12 +472,12 @@ describe("set-up banner", () => {
 });
 
 describe("routes and permissions", () => {
-  it("registers the three setup screens and nav items under Setup", () => {
+  it("registers the three setup screens and nav items under Company and messages", () => {
     const paths = registry.routes.filter((r) => r.path.startsWith("settings/")).map((r) => r.path);
     expect(paths).toEqual(
       expect.arrayContaining(["settings/company", "settings/smtp", "settings/senders"]),
     );
-    const items = registry.nav.filter((n) => n.section === "Setup").map((n) => n.to);
+    const items = registry.nav.filter((n) => n.section === "Company and messages").map((n) => n.to);
     expect(items).toEqual(
       expect.arrayContaining(["settings/company", "settings/smtp", "settings/senders"]),
     );

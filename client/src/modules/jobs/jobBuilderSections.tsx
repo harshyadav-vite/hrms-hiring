@@ -21,7 +21,7 @@ export const jobBuilderSections: JobBuilderSection[] = [
     id: "panel",
     tab: "panel",
     order: 10,
-    title: "Panel, score scale and rounds",
+    title: "Panel and scoring",
     Component: (p) => <PanelSection {...p} job={asJob(p)} />,
   },
   {

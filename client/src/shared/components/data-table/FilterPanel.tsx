@@ -219,8 +219,8 @@ function FilterField(p: FieldProps): ReactNode {
           onChange={(v) => p.setParam(key, v || null)}
         >
           <option value="">Any</option>
-          <option value="true">Yes</option>
-          <option value="false">No</option>
+          <option value="true">{def.trueLabel ?? "Yes"}</option>
+          <option value="false">{def.falseLabel ?? "No"}</option>
         </LabeledSelect>
       );
     case "numberRange": {

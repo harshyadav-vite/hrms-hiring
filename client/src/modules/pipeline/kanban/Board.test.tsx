@@ -131,6 +131,28 @@ describe("Board", () => {
     expect(screen.getByText(/Rejected: 4/)).toBeInTheDocument();
   });
 
+  it("shows a Workman onboarding step after Hired as under development, with no drop target (U78)", async () => {
+    setup({
+      ...makeBoard(),
+      postHireSteps: [
+        { key: "workman_onboarding", label: "Workman onboarding", status: "under_development" },
+      ],
+    });
+    const regions = await screen.findAllByRole("region");
+    const step = regions[regions.length - 1] as HTMLElement;
+    expect(step).toHaveAccessibleName(/Workman onboarding/);
+    expect(step).toHaveAttribute("data-droppable", "false");
+    expect(within(step).getAllByText("Under development").length).toBeGreaterThan(0);
+    expect(within(step).queryByRole("listitem")).not.toBeInTheDocument();
+    expect(regions[regions.length - 2]).toHaveAccessibleName(/Hired/);
+  });
+
+  it("shows no step after Hired for a standard pipeline", async () => {
+    setup();
+    await screen.findByRole("region", { name: /Hired/ });
+    expect(screen.queryByText("Under development")).not.toBeInTheDocument();
+  });
+
   it("keyboard move through the card menu calls the API once and updates the board", async () => {
     const log = setup();
     let current = makeBoard();
@@ -148,7 +170,7 @@ describe("Board", () => {
     const user = userEvent.setup();
     const applied = await screen.findByRole("region", { name: /Applied/ });
     await user.click(
-      within(applied).getByRole("button", { name: "Actions for VDTC-AUD-2026-0001" }),
+      within(applied).getByRole("button", { name: "More actions for VDTC-AUD-2026-0001" }),
     );
     await user.click(await screen.findByRole("menuitem", { name: "Move to Shortlisted" }));
     await waitFor(() => expect(log.posts).toHaveLength(1));
@@ -182,7 +204,7 @@ describe("Board", () => {
     const user = userEvent.setup();
     const applied = await screen.findByRole("region", { name: /Applied/ });
     await user.click(
-      within(applied).getByRole("button", { name: "Actions for VDTC-AUD-2026-0001" }),
+      within(applied).getByRole("button", { name: "More actions for VDTC-AUD-2026-0001" }),
     );
     await user.click(await screen.findByRole("menuitem", { name: "Move to Screening" }));
     await waitFor(() => expect(order).toContain("write"));
@@ -204,7 +226,7 @@ describe("Board", () => {
     const user = userEvent.setup();
     const applied = await screen.findByRole("region", { name: /Applied/ });
     await user.click(
-      within(applied).getByRole("button", { name: "Actions for VDTC-AUD-2026-0001" }),
+      within(applied).getByRole("button", { name: "More actions for VDTC-AUD-2026-0001" }),
     );
     await user.click(await screen.findByRole("menuitem", { name: "Move to Screening" }));
     await waitFor(() =>
@@ -225,7 +247,7 @@ describe("Board", () => {
     const user = userEvent.setup();
     const interview = await screen.findByRole("region", { name: /Interview/ });
     await user.click(
-      within(interview).getByRole("button", { name: "Actions for VDTC-AUD-2026-0003" }),
+      within(interview).getByRole("button", { name: "More actions for VDTC-AUD-2026-0003" }),
     );
     expect(screen.queryByRole("menuitem", { name: /Move to/ })).not.toBeInTheDocument();
   });

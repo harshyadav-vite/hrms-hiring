@@ -23,6 +23,7 @@ import { Icon } from "@/shared/components/feedback/Icon";
 import { LoadingScreen } from "@/shared/components/feedback";
 import { useConfirm } from "@/shared/components/confirm";
 import { usePermission } from "@/shared/auth";
+import { statusLabel } from "@/shared/status";
 import { AnswerListsProvider } from "./AnswerListsProvider";
 import { FormPreview } from "./FormPreview";
 import { liveKey, useLiveSchemas } from "./liveSchema";
@@ -285,7 +286,6 @@ function FormEditor({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col">
-          <h2 className="m-0 text-lg font-semibold text-ink-1">Application form</h2>
           <p className="m-0 text-ink-3" data-testid="form-version-line">
             {latest
               ? `Published version ${latest.versionNo}${latest.used ? " (candidates have applied with it)" : ""}.`
@@ -322,8 +322,8 @@ function FormEditor({
       </div>
       {meta.requiresReReview && !readOnly ? (
         <Alert severity="info">
-          This job post is {meta.jobState.replace("_", " ")}. Publishing a new form version sends it
-          back to review.
+          This job post is {statusLabel("job", meta.jobState).toLowerCase()}. Publishing a new form
+          version sends it back to review.
         </Alert>
       ) : null}
       <SaveIndicator

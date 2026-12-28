@@ -2,19 +2,13 @@ import { Button } from "@mui/material";
 import { useState } from "react";
 import type { OfferTemplateRow } from "@/api/hooks/offers";
 import { usePermission, useCurrentCompany } from "@/shared/auth";
-import { createChoiceChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { DataTable, type ColumnDef } from "@/shared/components/data-table";
 import { Icon, NotFoundPage } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDateTime } from "@/shared/utils/format";
 import { TemplateDetailDialog } from "../components/TemplateDetailDialog";
 import { UploadDialog } from "../components/UploadDialog";
-
-const StateChip = createChoiceChip("state", {
-  ok: { label: "Passed the checks", tone: "success" },
-  draft: { label: "Draft placeholder", tone: "warning" },
-  failed: { label: "Did not pass", tone: "danger" },
-});
 
 const stateOf = (r: OfferTemplateRow) =>
   !r.salaryCheckPassed ? "failed" : r.isDraftSeed ? "draft" : "ok";
@@ -32,7 +26,7 @@ const columns: ColumnDef<OfferTemplateRow>[] = [
     key: "state",
     header: "Status",
     width: 190,
-    render: (r) => <StateChip value={stateOf(r)} />,
+    render: (r) => <StatusBadge kind="offerTemplate" value={stateOf(r)} />,
   },
   {
     key: "isDraftSeed",

@@ -1,11 +1,10 @@
 import { Drawer, useMediaQuery } from "@mui/material";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet } from "react-router";
 import { useMeSync } from "@/api/hooks/me";
-import { useCurrentCompany, useMe } from "@/shared/auth/permissions";
+import { useMe } from "@/shared/auth/permissions";
 import { LoadingScreen } from "@/shared/components/feedback/Screens";
 import { useUiStore } from "@/shared/store/ui";
-import { applyBranding } from "@/theme/branding";
 import { CommandPalette } from "./CommandPalette";
 import { RouteAnnouncer, SkipLink } from "./RouteAnnouncer";
 import { SidebarNav } from "./Sidebar";
@@ -13,11 +12,11 @@ import { TopBar } from "./TopBar";
 
 /**
  * Staff shell (M01): top bar, collapsible left menu, one <main>. The menu collapses to icons on
- * tablets and becomes a drawer on phones. Company branding is applied while a company is open.
+ * tablets and becomes a drawer on phones. Staff screens always use the HRMS colours and fonts (v1.7):
+ * company branding is applied only on the candidate pages (careers, apply, status).
  */
 export function AppLayout() {
   const me = useMe();
-  const company = useCurrentCompany();
   const isPhone = useMediaQuery("(max-width:639px)");
   const isTablet = useMediaQuery("(max-width:1023px)");
   const preferCollapsed = useUiStore((s) => s.sidebarCollapsed);
@@ -25,20 +24,6 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const collapsed = !isPhone && (preferCollapsed || isTablet);
   useMeSync(me.pollSeconds);
-
-  const primary = company?.branding.primary;
-  const accent = company?.branding.accent;
-  const headingFont = company?.branding.headingFont;
-  const bodyFont = company?.branding.bodyFont;
-  useEffect(() => {
-    applyBranding({
-      ...(primary ? { primary } : {}),
-      ...(accent ? { accent } : {}),
-      ...(headingFont ? { headingFont } : {}),
-      ...(bodyFont ? { bodyFont } : {}),
-    });
-    return () => applyBranding(null);
-  }, [primary, accent, headingFont, bodyFont]);
 
   return (
     <div className="flex h-dvh flex-col">

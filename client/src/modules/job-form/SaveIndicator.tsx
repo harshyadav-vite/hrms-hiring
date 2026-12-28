@@ -6,9 +6,9 @@ const TEXT: Record<SaveStatus, string> = {
   idle: "",
   dirty: "Unsaved changes",
   saving: "Saving…",
-  saved: "All changes saved",
-  stale: "Out of date",
-  error: "Not saved",
+  saved: "Saved",
+  stale: "Changed by someone else",
+  error: "Could not save",
 };
 
 /** The small "saved" line of a builder tab, announced politely; stale and failed saves get an alert. */

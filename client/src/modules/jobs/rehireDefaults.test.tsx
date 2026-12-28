@@ -38,13 +38,13 @@ function setup(initial = defaults()) {
 }
 
 describe("rehire defaults page", () => {
-  it("is gated by jobs.defaults.manage in the route and the Setup nav", () => {
+  it("is gated by jobs.defaults.manage in the route and the Hiring setup nav", () => {
     expect(routes.find((r) => r.path === "settings/rehire-defaults")?.permission).toBe(
       "jobs.defaults.manage",
     );
     const item = navItems.find((n) => n.id === "rehire-defaults");
     expect(item?.permission).toBe("jobs.defaults.manage");
-    expect(item?.section).toBe("Setup");
+    expect(item?.section).toBe("Hiring setup");
   });
 
   it("shows the three choices, the no-test-set note and passes axe", async () => {

@@ -13,14 +13,14 @@ export const routes: ModuleRoute[] = [
     path: "jobs-runs",
     area: "admin",
     permission: "system.health.view",
-    title: "Job runs",
+    title: "Background jobs",
     load: () => import("./pages/JobsRunsPage"),
   },
   {
     path: "events",
     area: "admin",
     permission: "events.view",
-    title: "Event log",
+    title: "Activity log",
     load: () => import("./pages/EventLogPage"),
   },
 ];

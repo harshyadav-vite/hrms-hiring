@@ -14,7 +14,7 @@ import { applyFieldErrors, normalizeError } from "@/api/errors";
 import { useRecordScore, type ScoreTab } from "@/api/hooks/assessments";
 import { SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
-import { formatScore } from "@/shared/utils/format";
+import { EMPTY, formatScore } from "@/shared/utils/format";
 import { marksToNumber, scoreSchema, type ScoreFormValues } from "../schemas";
 
 export interface ScoreFormProps {
@@ -136,11 +136,13 @@ export function ScoreForm({
             <>
               <TextField<ScoreFormValues>
                 name="marks"
-                label={`Marks (out of ${tab.maxMarks ?? "—"})`}
+                label={`Marks (out of ${tab.maxMarks !== null ? formatScore(tab.maxMarks) : EMPTY})`}
                 required
                 inputMode="decimal"
                 maxLength={7}
-                hint={tab.passMarks !== null ? `Pass mark ${tab.passMarks}` : undefined}
+                hint={
+                  tab.passMarks !== null ? `Pass mark ${formatScore(tab.passMarks)}` : undefined
+                }
               />
               {tab.setLabels.length > 0 ? (
                 <SelectField<ScoreFormValues>

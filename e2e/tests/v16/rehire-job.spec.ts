@@ -27,7 +27,7 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, "/c/vdtc/requisitions");
     if (!v16.readState().rehireReqId) {
-      await page.getByRole("button", { name: "New requisition" }).click();
+      await page.getByRole("button", { name: "New requisition" }).first().click(); // the empty list offers a second one
       const dialog = page.getByRole("dialog", { name: "New requisition" });
       await dialog.getByLabel(/^Role title/).fill(ROLE);
       await dialog.getByLabel(/^Department/).selectOption({ label: "Audit (AUD)" });
@@ -48,7 +48,7 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
     v16.saveState({ rehireReqId: id });
 
     await expect(
-      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Approved — locked|Submitted/)).first(),
+      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Locked: it can no longer be edited|Waiting for approval/)).first(),
     ).toBeVisible({ timeout: 20_000 });
     if ((await page.getByRole("button", { name: "Edit", exact: true }).count()) === 0) return;
 
@@ -60,10 +60,10 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
     await edit.getByRole("button", { name: "Save", exact: true }).click();
     await expect(edit).toHaveCount(0, { timeout: 20_000 });
 
-    await page.getByRole("button", { name: "Submit for approval", exact: true }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Submit for approval?" });
-    await confirm.getByRole("button", { name: "Submit", exact: true }).click();
-    await expect(page.getByText(/submitted|Submitted/).first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Send for approval", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Send for approval?" });
+    await confirm.getByRole("button", { name: "Send for approval", exact: true }).click();
+    await expect(page.getByText(/Waiting for approval|Sent for approval/).first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
 

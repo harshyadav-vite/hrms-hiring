@@ -308,7 +308,7 @@ export function ReleaseDialog({ company, application, revising, onDone, onClose 
                   <>
                     {draft ? (
                       <Alert severity="warning">
-                        This job still uses the DRAFT placeholder letter. Upload the company&apos;s
+                        This job still uses the draft placeholder letter. Upload the company&apos;s
                         own template and choose it in the job&apos;s Offer tab before releasing.
                       </Alert>
                     ) : null}

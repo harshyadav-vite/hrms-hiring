@@ -35,9 +35,9 @@ export function PacketAnswers({
 
   const unmask = async () => {
     const result = await confirm({
-      title: "Unmask salary answers",
-      body: `Salary answers for ${number} are confidential. Your reason is recorded in the audit log.`,
-      confirmLabel: "Unmask",
+      title: "Show salary answers?",
+      body: `Salary answers for ${number} are confidential. Your reason is recorded in the activity log.`,
+      confirmLabel: "Show salary",
       reason: { label: "Reason", required: true, minLength: UNMASK_MIN },
     });
     if (result === false || !result.reason) return;
@@ -45,7 +45,7 @@ export function PacketAnswers({
       setRevealed(await unmaskCompensation(company, applicationId, result.reason));
       toast.success("Salary answers shown. They are hidden again when you leave this screen.");
     } catch (e) {
-      toastApiError(e, "The salary answers could not be unmasked.");
+      toastApiError(e, "The salary answers could not be shown.");
     }
   };
 
@@ -62,14 +62,14 @@ export function PacketAnswers({
           </span>
           {revealed ? (
             <Button size="small" variant="text" onClick={() => setRevealed(null)}>
-              Hide again
+              Hide salary
             </Button>
           ) : answers.canUnmask ? (
             <Button size="small" variant="outlined" onClick={() => void unmask()}>
-              Unmask salary answers
+              Show salary answers
             </Button>
           ) : (
-            <span className="text-ink-3">Your role cannot unmask them.</span>
+            <span className="text-ink-3">Your role cannot see them.</span>
           )}
         </div>
       ) : null}

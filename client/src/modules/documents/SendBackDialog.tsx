@@ -1,14 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { normalizeError } from "@/api/errors";
-import { senderLabel, useSenders } from "@/api/hooks/companies";
 import { useReturnRequest, type RequestItem } from "@/api/hooks/documents";
 import { usePermission } from "@/shared/auth";
-import { SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
-import { SentHistoryIcon, useRepeatSendCheck } from "@/shared/components/sent-history";
+import { focusFirstInvalid } from "@/shared/components/fields";
+import { MailFields } from "@/shared/components/mail";
+import { SentHistoryIcon } from "@/shared/components/sent-history";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { splitAddresses } from "@/modules/pipeline/schemas";
 import { sendSchema, type SendFormValues } from "./schemas";
@@ -37,18 +37,12 @@ export function SendBackDialog({
 }: Props) {
   const titleId = useId();
   const canHistory = usePermission("messages.history.view");
-  const senders = useSenders(company);
   const send = useReturnRequest(company);
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<SendFormValues>({
     resolver: zodResolver(sendSchema),
     defaultValues: { senderId: "", cc: "", bcc: "" },
   });
-  const defaultSender = senders.data?.find((s) => s.isDefault)?.id ?? senders.data?.[0]?.id ?? "";
-  useEffect(() => {
-    if (defaultSender && !form.getValues("senderId")) form.setValue("senderId", defaultSender);
-  }, [defaultSender, form]);
-  const repeat = useRepeatSendCheck(company, [applicationId], "documents_reupload");
 
   const submit = form.handleSubmit(
     async (values) => {
@@ -104,29 +98,11 @@ export function SendBackDialog({
                 canView={canHistory}
               />
             </div>
-            {repeat.recentIds.length > 0 ? (
-              <Alert severity="warning">
-                A send-back email was already sent to this candidate in the last 24 hours. You can
-                still send it.
-              </Alert>
-            ) : null}
-            <SelectField<SendFormValues>
-              name="senderId"
-              label="Send from"
-              options={(senders.data ?? []).map((s) => ({ value: s.id, label: senderLabel(s) }))}
-              placeholder="Company default"
-            />
-            <TextField<SendFormValues>
-              name="cc"
-              label="CC"
-              hint="Company email addresses only, separated by commas."
-              autoComplete="off"
-            />
-            <TextField<SendFormValues>
-              name="bcc"
-              label="BCC"
-              hint="Company email addresses only."
-              autoComplete="off"
+            <MailFields
+              company={company}
+              applicationIds={[applicationId]}
+              emailType="documents_reupload"
+              what="a send-back email"
             />
           </DialogContent>
           <DialogActions>

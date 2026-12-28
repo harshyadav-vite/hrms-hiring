@@ -73,7 +73,7 @@ test("DataTable keyboard model: / focuses search, arrows move, Enter opens", asy
   await expect(grid.getByRole("row").nth(1)).toBeVisible({ timeout: 20_000 });
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("/");
-  await expect(page.getByRole("searchbox").first()).toBeFocused();
+  await expect(page.getByRole("main").getByRole("searchbox").first()).toBeFocused(); // not the menu's "Find a screen" (v1.7)
   await page.keyboard.press("Escape");
   await grid.getByRole("row").nth(1).focus();
   await page.keyboard.press("ArrowDown");

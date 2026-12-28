@@ -190,7 +190,6 @@ function ChecklistEditor({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col">
-          <h2 className="m-0 text-lg font-semibold text-ink-1">Documents</h2>
           <p className="m-0 text-ink-3">
             What a candidate uploads at the Documents stage. Only your team sees this tab.
             {meta.versionNo ? ` Checklist version ${meta.versionNo}.` : ""}

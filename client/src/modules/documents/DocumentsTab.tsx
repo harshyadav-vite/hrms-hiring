@@ -11,12 +11,12 @@ import {
   useSendBackItem,
   useVerifyItem,
   type DocumentRequestView,
-  type ItemState,
   type RequestItem,
   type RequestState,
 } from "@/api/hooks/documents";
 import { usePermission } from "@/shared/auth";
-import { ToneChip, type Tone } from "@/shared/components/chips";
+import { ToneChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { useConfirm } from "@/shared/components/confirm";
 import { LoadingScreen } from "@/shared/components/feedback";
 import { SentHistoryIcon } from "@/shared/components/sent-history";
@@ -25,21 +25,6 @@ import { formatDate, formatDateTime } from "@/shared/utils/format";
 import { useReasonLabels } from "@/shared/hooks/useReasonLabels";
 import { REASON_MAX } from "./schemas";
 import { SendBackDialog } from "./SendBackDialog";
-
-const ITEM_CHIP: Record<ItemState, { label: string; tone: Tone }> = {
-  waiting: { label: "Waiting", tone: "neutral" },
-  uploaded: { label: "Uploaded", tone: "info" },
-  verified: { label: "Verified", tone: "success" },
-  needs_reupload: { label: "Needs re-upload", tone: "danger" },
-};
-
-const REQUEST_CHIP: Record<RequestState, { label: string; tone: Tone }> = {
-  sent: { label: "Waiting for the candidate", tone: "info" },
-  submitted: { label: "Submitted, to check", tone: "warning" },
-  sent_back: { label: "Sent back", tone: "danger" },
-  verified: { label: "Verified", tone: "success" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
 
 const OPEN: RequestState[] = ["sent", "submitted", "sent_back"];
 
@@ -64,7 +49,7 @@ interface Props {
 
 /**
  * Tab 5, Documents: what was requested, what the candidate uploaded, and the review. The viewer sits
- * beside the list (right half on a wide screen). Verify / Needs re-upload are per item; Send back
+ * below the list. Verify / Ask for re-upload are per item; Send back
  * emails one message for every item that needs a re-upload (one email, plan "Verifying documents").
  * Only the server decides who may act: buttons follow the permission keys, and every file opens through
  * the audited endpoints.
@@ -82,7 +67,7 @@ export function DocumentsTab({ company, application }: Props) {
           </Button>
         }
       >
-        {request.error.detail || "We could not load the documents."}
+        {request.error.detail || "The documents could not be loaded."}
       </Alert>
     );
   }
@@ -131,14 +116,13 @@ function RequestView({ company, application, request }: Props & { request: Docum
   const current = files.find((f) => f.documentId === selected) ?? files[0] ?? null;
   const reviewing = request.state === "submitted" && canVerify;
   const flagged = request.items.filter((i) => i.state === "needs_reupload");
-  const chip = REQUEST_CHIP[request.state];
 
   const onVerify = async (item: RequestItem) => {
     try {
       await verify.mutateAsync({ submissionId: item.submissionId });
       toast.success(`${item.label} verified`);
     } catch (e) {
-      toastApiError(e, "We could not verify that item.");
+      toastApiError(e, "That item could not be verified.");
     }
   };
 
@@ -146,7 +130,7 @@ function RequestView({ company, application, request }: Props & { request: Docum
     const answer = await confirm({
       title: `Ask for a new ${item.label}`,
       body: "The candidate sees this reason beside the item. Nothing is emailed until you press Send back.",
-      confirmLabel: "Needs re-upload",
+      confirmLabel: "Ask for re-upload",
       reason: {
         label: "What should the candidate fix?",
         required: true,
@@ -159,7 +143,7 @@ function RequestView({ company, application, request }: Props & { request: Docum
     try {
       await sendBackItem.mutateAsync({ submissionId: item.submissionId, reason });
     } catch (e) {
-      toastApiError(e, "We could not mark that item.");
+      toastApiError(e, "That item could not be marked.");
     }
   };
 
@@ -179,7 +163,7 @@ function RequestView({ company, application, request }: Props & { request: Docum
       });
       toast.success("Document request cancelled");
     } catch (e) {
-      toastApiError(e, normalizeError(e).detail || "We could not cancel the request.");
+      toastApiError(e, normalizeError(e).detail || "The request could not be cancelled.");
     }
   };
 
@@ -189,7 +173,7 @@ function RequestView({ company, application, request }: Props & { request: Docum
         <Alert severity="success">Documents verified. The set is locked for the candidate.</Alert>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <ToneChip tone={chip.tone} label={chip.label} />
+        <StatusBadge kind="documentRequest" value={request.state} />
         <span>Due {formatDate(request.dueDate)}</span>
         {request.overdue ? <ToneChip tone="danger" label="Overdue" /> : null}
         <span className="text-ink-3">
@@ -232,15 +216,14 @@ function RequestView({ company, application, request }: Props & { request: Docum
       </div>
       {reviewing && flagged.length === 0 ? (
         <p className="m-0 text-xs text-ink-3">
-          Verify each item, or mark it Needs re-upload with a reason. Send back is available once
-          one item needs a re-upload.
+          Verify each item, or ask for a re-upload with a reason. Send back is available once one
+          item needs a re-upload.
         </p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="flex flex-col gap-4">
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Requested documents">
           {request.items.map((item) => {
-            const itemChip = ITEM_CHIP[item.state];
             const canReview = reviewing && item.state === "uploaded";
             return (
               <li key={item.itemId} className="rounded border border-line p-3">
@@ -250,7 +233,7 @@ function RequestView({ company, application, request }: Props & { request: Docum
                     {item.required ? "Required" : "Optional"}
                   </span>
                   <span className="ml-auto">
-                    <ToneChip tone={itemChip.tone} label={itemChip.label} />
+                    <StatusBadge kind="documentItem" value={item.state} />
                   </span>
                 </div>
                 {item.reason ? (
@@ -304,9 +287,9 @@ function RequestView({ company, application, request }: Props & { request: Docum
                       variant="outlined"
                       disabled={sendBackItem.isPending}
                       onClick={() => void onNeedsReupload(item)}
-                      aria-label={`Needs re-upload for ${item.label}`}
+                      aria-label={`Ask for re-upload of ${item.label}`}
                     >
-                      Needs re-upload
+                      Ask for re-upload
                     </Button>
                   </div>
                 ) : null}

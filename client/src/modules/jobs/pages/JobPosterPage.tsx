@@ -6,6 +6,7 @@ import { fetchJobQr, useJob, type JobDetail } from "@/api/hooks/jobs";
 import { useMe } from "@/shared/auth";
 import { ForbiddenPage, Icon, LoadingScreen, NotFoundPage } from "@/shared/components/feedback";
 import { PrintLayout } from "@/shared/components/print";
+import { statusLabel } from "@/shared/status";
 import { formatExperience } from "@/shared/utils/format";
 
 function useQrUrl(company: string, jobId: string): string | null {
@@ -64,7 +65,7 @@ function Poster({ job, company, qrUrl }: { job: JobDetail; company: string; qrUr
         <p className="m-0 break-all text-lg text-ink-2">{job.publicUrl}</p>
         {job.state === "published" ? null : (
           <p className="m-0 text-sm text-ink-3 print:hidden">
-            This post is {job.state.replace("_", " ")}. The link works only once it is published.
+            This post is {statusLabel("job", job.state).toLowerCase()}. The link works only once it is published.
           </p>
         )}
       </div>

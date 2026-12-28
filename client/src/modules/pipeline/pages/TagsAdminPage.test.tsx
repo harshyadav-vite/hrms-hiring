@@ -85,15 +85,15 @@ describe("TagsAdminPage", () => {
     setup();
     expect(await screen.findByText("Strong fit")).toBeInTheDocument();
     expect(screen.getByText("merged into Keen")).toBeInTheDocument();
-    expect(screen.getAllByText("Switched off").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Inactive").length).toBeGreaterThan(0);
     // Merge is offered for every tag that is not already merged (the API allows a switched-off
-    // source too); a switched-off tag also offers "Switch on", a merged one neither.
+    // source too); an inactive tag also offers "Reactivate", a merged one neither.
     expect(screen.getByRole("button", { name: "Merge tag Strong fit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Merge tag Seasonal" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Merge tag Old keen" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Switch on tag Seasonal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reactivate tag Seasonal" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Switch on tag Old keen" }),
+      screen.queryByRole("button", { name: "Reactivate tag Old keen" }),
     ).not.toBeInTheDocument();
   });
 
@@ -137,7 +137,7 @@ describe("TagsAdminPage", () => {
     const field = within(dialog).getByLabelText(/^Tag name/);
     await user.clear(field);
     await user.type(field, "  Very   strong ");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Rename tag" }));
     await waitFor(() => expect(body).toEqual({ name: "Very strong" }), { timeout: 8000 });
     expect(key).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
@@ -161,7 +161,7 @@ describe("TagsAdminPage", () => {
     const field = within(dialog).getByLabelText(/^Tag name/);
     await user.clear(field);
     await user.type(field, "KEEN");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Rename tag" }));
     expect(
       await within(dialog).findByText("A tag with this name already exists."),
     ).toBeInTheDocument();
@@ -204,13 +204,13 @@ describe("TagsAdminPage", () => {
     );
     setup();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Switch off tag Keen" }));
-    const dialog = await settledDialog(`Switch off "Keen"`);
-    await user.click(within(dialog).getByRole("button", { name: "Switch off" }));
+    await user.click(await screen.findByRole("button", { name: "Deactivate tag Keen" }));
+    const dialog = await settledDialog(`Deactivate "Keen"`);
+    await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
     expect(await within(dialog).findByText(/at least 3 characters/)).toBeInTheDocument();
     expect(body).toEqual({});
     await user.type(within(dialog).getByLabelText(/^Reason/), "Not needed");
-    await user.click(within(dialog).getByRole("button", { name: "Switch off" }));
+    await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
     await waitFor(() => expect(body).toEqual({ reason: "Not needed" }), { timeout: 8000 });
   });
 
@@ -225,7 +225,7 @@ describe("TagsAdminPage", () => {
     );
     setup();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Switch on tag Seasonal" }));
+    await user.click(await screen.findByRole("button", { name: "Reactivate tag Seasonal" }));
     await waitFor(() => expect(called).toBe(1), { timeout: 8000 });
   });
 
@@ -235,8 +235,8 @@ describe("TagsAdminPage", () => {
     const user = userEvent.setup();
     await screen.findByText("Strong fit");
     expect(await axeViolations(container)).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "Switch off tag Keen" }));
-    const dialog = await settledDialog(`Switch off "Keen"`);
+    await user.click(screen.getByRole("button", { name: "Deactivate tag Keen" }));
+    const dialog = await settledDialog(`Deactivate "Keen"`);
     expect(await axeViolations(dialog)).toEqual([]);
   });
 });

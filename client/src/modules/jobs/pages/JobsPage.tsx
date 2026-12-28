@@ -10,7 +10,7 @@ import { useConfirm } from "@/shared/components/confirm";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
 import { Icon, IconAction } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
-import { formatDate } from "@/shared/utils/format";
+import { EMPTY, formatDate, formatNumber } from "@/shared/utils/format";
 import { NewJobDialog } from "../components/NewJobDialog";
 import { copyJobLink } from "../components/copyJobLink";
 import { JobStateChip, STATE_OPTIONS } from "../components/StateChip";
@@ -53,7 +53,7 @@ export default function JobsPage() {
       { key: "title", header: "Title", sortable: true, searchable: true, render: (r) => r.title },
       {
         key: "state",
-        header: "State",
+        header: "Status",
         sortable: true,
         width: 120,
         filter: { type: "enum", options: STATE_OPTIONS },
@@ -71,7 +71,7 @@ export default function JobsPage() {
         key: "location",
         header: "Locations",
         filter: { type: "relation", endpoint: "/masters/locations" },
-        render: (r) => (r.locations.length > 0 ? r.locations.join(", ") : "—"),
+        render: (r) => (r.locations.length > 0 ? r.locations.join(", ") : EMPTY),
       },
       {
         key: "openings",
@@ -80,7 +80,7 @@ export default function JobsPage() {
         align: "right",
         width: 100,
         filter: { type: "numberRange" },
-        render: (r) => r.openings,
+        render: (r) => formatNumber(r.openings),
       },
       {
         key: "hiredCount",
@@ -88,12 +88,12 @@ export default function JobsPage() {
         sortable: true,
         align: "right",
         width: 80,
-        render: (r) => r.hiredCount,
+        render: (r) => formatNumber(r.hiredCount),
       },
       {
         key: "hiringManager",
         header: "Hiring manager",
-        render: (r) => r.hiringManagerName ?? "—",
+        render: (r) => r.hiringManagerName ?? EMPTY,
       },
       {
         key: "closing",
@@ -101,7 +101,7 @@ export default function JobsPage() {
         sortable: true,
         width: 130,
         filter: { type: "dateRange" },
-        render: (r) => (r.closingDate ? formatDate(r.closingDate) : "—"),
+        render: (r) => (r.closingDate ? formatDate(r.closingDate) : EMPTY),
       },
       {
         key: "applicationsCount",
@@ -109,7 +109,7 @@ export default function JobsPage() {
         sortable: true,
         align: "right",
         width: 120,
-        render: (r) => r.applicationsCount,
+        render: (r) => formatNumber(r.applicationsCount),
       },
       {
         key: "updatedAt",
@@ -199,10 +199,14 @@ export default function JobsPage() {
         searchPlaceholder="Search by title or department"
         defaultSort="-updatedAt"
         emptyMessage={{
-          noData: canCreate
-            ? "No job posts yet. Create one from an approved requisition."
-            : "No job posts yet",
+          noData: "No job posts yet.",
           noMatch: "No job posts match your filters",
+          ...(canCreate
+            ? {
+                hint: "Create one from an approved requisition.",
+                action: { label: "New job", onClick: () => setCreating(true) },
+              }
+            : { hint: "Job posts in this company will appear here." }),
         }}
         onRowOpen={(r) => navigate(jobHomePath(slug, r))}
         exportScreen="Jobs"

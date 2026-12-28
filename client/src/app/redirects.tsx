@@ -1,8 +1,10 @@
 import { Button } from "@mui/material";
+import { Suspense } from "react";
 import { Navigate } from "react-router";
 import { endSession } from "@/api/hooks/auth";
 import { useRegistry } from "@/app/RegistryContext";
 import type { Registry } from "@/app/registry";
+import { lazyWithRetry } from "@/app/lazyWithRetry";
 import { useAuthStore } from "@/shared/auth/authStore";
 import { CHANGE_PASSWORD_PATH } from "@/shared/auth/guards";
 import { useCompany } from "@/shared/auth/permissions";
@@ -44,7 +46,10 @@ export function RootRedirect() {
   return <NoCompanyAccessPage />;
 }
 
-/** Where `/c/:company/` lands (AS-26): the first menu item the user may open, no dashboard screen. */
+/** Home (v1.7) is the company root itself; other first items are redirected to (AS-26). */
+const HomePage = lazyWithRetry(() => import("@/modules/home/HomePage"));
+
+/** Where `/c/:company/` lands (AS-26): the first menu item the user may open (Home when permitted). */
 export function landingPath(
   reg: Pick<Registry, "nav">,
   viewer: Viewer,
@@ -63,11 +68,16 @@ export function CompanyIndexRedirect() {
   const viewer = useViewer();
   const registry = useRegistry();
   const to = landingPath(registry, viewer, "company");
+  if (to === `/c/${company.slug}/`)
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <HomePage />
+      </Suspense>
+    );
   if (to) return <Navigate to={to} replace />;
   return (
     <EmptyLanding title={`Welcome to ${company.name}`}>
-      There are no screens available to your role in this company yet. Ask your administrator for
-      access.
+      There is nothing here for your role yet. Ask your HR admin for access.
     </EmptyLanding>
   );
 }

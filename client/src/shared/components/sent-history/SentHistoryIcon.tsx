@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useSentMessages, useSentSummary } from "@/api/hooks/sentHistory";
 import { Icon } from "@/shared/components/feedback";
+import { sentenceCase } from "@/shared/status";
 import { formatDate, formatDateTime } from "@/shared/utils/format";
 import "./sent-history.css";
 import type { EmailType, SentMessage, SentSummary } from "./types";
@@ -187,7 +188,7 @@ function SingleBody({
 
 export function summarySentence(s: SentSummary, emailType: EmailType | undefined): string {
   const label = emailType
-    ? (s.byType.find((b) => b.emailType === emailType)?.label ?? emailType.replace(/_/g, " "))
+    ? (s.byType.find((b) => b.emailType === emailType)?.label ?? sentenceCase(emailType))
     : "";
   if (emailType) return `${s.alreadySent.length} of ${s.total} already have ${withArticle(label)}`;
   const sent = s.byType.reduce((n, b) => n + b.count, 0);
