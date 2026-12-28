@@ -21,7 +21,7 @@ SECRET_KEY = env_required("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DEBUG", False)
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 PUBLIC_URL = env_optional("PUBLIC_URL", "http://localhost:5173")
-APP_VERSION = env_optional("APP_VERSION", "0.1.0")
+APP_VERSION = env_optional("APP_VERSION", "1.7.0")
 
 # The domain apps, in dependency-friendly order (CONTRACTS section 2). Nobody edits this list.
 HRMS_APPS = [

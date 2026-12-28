@@ -87,3 +87,11 @@ Result: no true positives from ZAP. No BUG ids raised by the ZAP run.
 - **npm audit:** client prod 0, client full 1 low (minimatch, dev-only, accepted as in v1.5), e2e prod 0. Tiptap 3.35.2 exact pin, MIT (SEC-V16-07 test).
 - **gitleaks:** 0 over the full history, with and without the allowlist.
 - **ZAP:** not re-run (v1.5 decision): run before the first production deploy (FOLLOWUPS).
+
+## v1.7.0 release (28-12-2026)
+
+- **Scans not re-run; the v1.6.0 reports above stand.** No dependency changed between v1.6.0 and v1.7.0 (`server/requirements*.txt`, `client/package.json`, `e2e/package.json` identical apart from the version field), so pip-audit and npm audit would repeat the v1.6.0 results.
+- The code change is the client UI redesign (U66–U77, no API or model change) and one small server feature (U78: `StageTemplate.workman_onboarding`, set only by a management command, ignored by the API; `postHireSteps` on three read endpoints).
+- **OWASP Top 10 and API Top 10:** the `server/tests/security` tests passed in the v1.7.0 server run (8410 passed). E2E guards 34/34 (access control, candidate refusals, axe WCAG 2.1 AA).
+- **Open privacy item (FOLLOWUPS):** document checklist items marked `sensitive_pii` are not access-restricted; `documents.view` (recruiter, panel seat) opens them. Decision pending with the user.
+- **ZAP:** still to run before the first production deploy (FOLLOWUPS).

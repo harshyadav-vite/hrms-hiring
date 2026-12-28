@@ -9,7 +9,7 @@ REST_FRAMEWORK = {
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "HRMS Hiring API",
-    "VERSION": "0.1.0",
+    "VERSION": APP_VERSION,  # noqa: F405 (from base)
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
 }

@@ -1,11 +1,16 @@
-# HRMS: Hiring Module (v1.6.0)
+# HRMS: Hiring Module (v1.7.0)
 
 Hiring for V. D. Tiwari & Co. (`vdtc`) and Vite Knowledge (`vite`), in one system with the two companies kept apart.
 It covers the whole path from a requisition to a signed-off hire: requisition and approval, job builder and publishing,
 hosted careers pages, a phone-friendly apply and status page, screening pipeline, interview scheduling and day-of
 screens, test scores, document collection, offer letters and the hiring record. Phases 1 to 3 of the plan are built.
-See [CHANGELOG.md](CHANGELOG.md) for what is in 1.6.0 (masters lists, job page, rich-text job texts, rehire
-requisitions and defaults, applicant tags, add a company) and in 1.5.0 (the first release).
+See [CHANGELOG.md](CHANGELOG.md) for what is in 1.7.0 (a simpler, consistent staff UI with a Home page and grouped
+menu; Standard and Workman onboarding pipeline templates, the Workman step still under development), 1.6.0 (masters
+lists, job page, rich-text job texts, rehire requisitions and defaults, applicant tags, add a company) and 1.5.0 (the
+first release). For staff: the [quick manual](docs/QUICK-MANUAL.md) (roles, who can do what, hiring flowcharts).
+
+**Upgrading from 1.6:** run `manage.py migrate` (one new column, `stages 0002`), then optionally
+`manage.py seed_pipeline_templates` (see "Pipeline templates" below).
 
 Spec: `../HRMS-Hiring-Module-Plan_v1.5_2026-11-30.md`; decisions: `../hrms-docs/DECISIONS.md`; contracts:
 `../hrms-docs/build/CONTRACTS.md`; house standards: `../system-designs-master/`.
@@ -65,6 +70,17 @@ The command creates demo users for every role (`demo.<role>@<company domain>`), 
 applications across every stage, interviews, documents and offers, all through the app's own services. The logins are
 written to `var/demo-logins.txt` (git-ignored). Running it twice creates nothing new. It is refused in production.
 
+### Pipeline templates (Standard and Workman onboarding)
+
+```powershell
+.\.venv\Scripts\python.exe manage.py seed_pipeline_templates                 # every active company
+.\.venv\Scripts\python.exe manage.py seed_pipeline_templates --company vdtc  # one company
+```
+
+Creates "Standard pipeline" (ends at Hired) and "Workman onboarding pipeline" (adds a "Workman onboarding" step after
+Hired, shown as under development) in each company. Safe to run again; it never changes the company's default
+template. Jobs pick one on the Pipeline stages tab. Steps after Hired can only be added this way, never from the screen.
+
 ## First login
 
 The first technical admin is `tech@vite.co.in` ("Technical Admin", C08). Set `TECHNICAL_ADMIN_INITIAL_PASSWORD`
@@ -75,7 +91,7 @@ deploy, blank the value in `.env` and redeploy. There is no MFA (decided; ADR-U0
 
 ## Company set-up order
 
-The technical admin does this once per company (Setup menu). Publishing a job and sending email are refused until the
+The technical admin does this once per company (menu groups "Company and messages" and "Hiring setup"). Publishing a job and sending email are refused until the
 set-up checklist is complete.
 
 1. Company details and branding (name, logo, colours).
@@ -110,7 +126,7 @@ It includes the `libreoffice` tests (real Word to PDF conversion; slow on a busy
 ```powershell
 cd e2e; npm ci
 npx playwright test tests/flows --workers=1     # full hiring flows (needs the dev stack: see e2e\tests\flows\README.md)
-npx playwright test tests/guards                # access, candidate refusals, keyboard, zoom, axe (WCAG 2.1 AA)
+npx playwright test tests/guards                # access, candidate refusals, keyboard, zoom, axe (needs seed_demo --size small)
 powershell -ExecutionPolicy Bypass -File security\run-all.ps1            # scans + ZAP + summary (-SkipZap: static only)
 ```
 
@@ -181,7 +197,9 @@ adding a new key at the front of the list and keeping the old ones.
 
 Out of scope for this build (DECISIONS): Phase 4 (live WhatsApp, reports, resume parsing, job boards, separate
 websites); the DPDP flows (no data export, correction or erasure requests, consent versions, retention or anonymising
-job: all data is kept); MFA for any role; impersonation; a user manual and ViteDocs; static UI mock-ups.
+job: all data is kept); MFA for any role; impersonation; a full user manual (only the quick manual in
+`docs/QUICK-MANUAL.md`) and ViteDocs; static UI mock-ups. The Workman onboarding step is a placeholder (under
+development).
 Also: WhatsApp is built but switched off; files are stored in PostgreSQL (no object store); one Redis broker only;
 English only; the Docker images are untested on the build PC.
 `django-celery-beat` 2.9.0 (`server/requirements-beat.txt`) is installed with `pip install --no-deps` after
@@ -207,8 +225,8 @@ Two product questions are waiting for the owner. The system works as described u
   Windows; ADR-U01-04 Redis as broker only; ADR-U04-01 no MFA; ADR-U10-01 backups via Celery; ADR-U14-01 LibreOffice
   conversion; ADR-U35-01 release v1.5.0; ADR-U47-01 HTML sanitiser on nh3; ADR-U57-01 rehire defaults; ADR-U60-01
 release v1.6.0.
-- Assumptions: [ASSUMPTIONS.md](../hrms-docs/ASSUMPTIONS.md), AS-01 to AS-286 (every unit's choices, each reversible;
-  AS-249 to AS-286 are the v1.6 units' and are listed with their unit in that file),
+- Assumptions: [ASSUMPTIONS.md](../hrms-docs/ASSUMPTIONS.md), AS-01 to AS-292 (every unit's choices, each reversible;
+  AS-249 to AS-292 are the v1.6 and v1.7 units' and are listed with their unit in that file),
   by author for AS-01 to AS-248:
 
   | Author | Assumptions |
