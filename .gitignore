@@ -34,3 +34,6 @@ Thumbs.db
 .mail/
 .worktrees/
 server/.venv/
+
+# Personal Claude Code settings
+.claude/settings.local.json
