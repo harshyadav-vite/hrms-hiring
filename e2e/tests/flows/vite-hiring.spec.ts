@@ -222,7 +222,7 @@ test.describe("Vite job post from requisition to publication", () => {
     await signInAs(page, "vite.hiringManager");
     await openPath(page, `/c/${COMPANY}/requisitions`);
     if (!readState().requisitionId) {
-      await page.getByRole("button", { name: "New requisition" }).click();
+      await page.getByRole("button", { name: "New requisition" }).first().click(); // the empty list offers a second one
       const dialog = page.getByRole("dialog", { name: "New requisition" });
       await dialog.getByLabel(/^Role title/).fill(ROLE);
       await dialog.getByLabel(/^Department/).selectOption({ label: "Engineering (ENG)" });
@@ -266,7 +266,7 @@ test.describe("Vite job post from requisition to publication", () => {
     await page.getByRole("button", { name: "Send for approval", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Send for approval?" });
     await expect(confirm).toBeVisible();
-    await confirm.getByRole("button", { name: "Submit", exact: true }).click();
+    await confirm.getByRole("button", { name: "Send for approval", exact: true }).click();
     await expect(page.getByText(/Waiting for approval|Sent for approval/).first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
@@ -973,7 +973,9 @@ test.describe("Vite and VDTC: one person in two companies", () => {
     await expect(primary.getByRole("link", { name: "Requisitions" })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: /^Company:/ }).click();
     await page.getByRole("menuitem", { name: /^VDTC/ }).click();
-    await expect(page).toHaveURL(/\/c\/vdtc\/interviews/, { timeout: 20_000 });
+    // Interviews needs a company key the panel-only member lacks, so the switch lands on the company
+    // root, which is Home since v1.7 (it used to redirect to the first menu item, Interviews).
+    await expect(page).toHaveURL(/\/c\/vdtc\/(interviews)?$/, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: /^Company:\s*VDTC/ })).toBeVisible();
     await expect(primary.getByRole("link", { name: "Interviews" })).toBeVisible();
     await expect(primary.getByRole("link", { name: "Requisitions" })).toHaveCount(0);

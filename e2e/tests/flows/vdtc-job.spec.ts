@@ -30,7 +30,7 @@ test.describe("VDTC job post from requisition to publication", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, `/c/${COMPANY}/requisitions`);
     if (!readState().requisitionId) {
-      await page.getByRole("button", { name: "New requisition" }).click();
+      await page.getByRole("button", { name: "New requisition" }).first().click(); // the empty list offers a second one
       const dialog = page.getByRole("dialog", { name: "New requisition" });
       await dialog.getByLabel(/^Role title/).fill(ROLE);
       await dialog.getByLabel(/^Department/).selectOption({ label: "Audit (AUD)" });
@@ -74,7 +74,7 @@ test.describe("VDTC job post from requisition to publication", () => {
     await page.getByRole("button", { name: "Send for approval", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Send for approval?" });
     await expect(confirm).toBeVisible();
-    await confirm.getByRole("button", { name: "Submit", exact: true }).click();
+    await confirm.getByRole("button", { name: "Send for approval", exact: true }).click();
     await expect(page.getByText(/Waiting for approval|Sent for approval/).first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
