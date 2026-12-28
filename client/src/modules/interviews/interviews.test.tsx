@@ -516,7 +516,7 @@ describe("InterviewsPage", () => {
     await within(table).findByText("Candidate 1");
     expect(within(table).getByText("Confirmed")).toBeInTheDocument();
     expect(within(table).getByText("Declined")).toBeInTheDocument();
-    expect(within(table).getByText("Awaiting")).toBeInTheDocument();
+    expect(within(table).getByText("Awaiting answer")).toBeInTheDocument();
     expect(within(table).getByText("Family event")).toBeInTheDocument();
     expect(within(table).getAllByText("20-12-2026 10:00 AM")).toHaveLength(3);
     const flagged = within(table).getByText("Candidate 2").closest("tr");

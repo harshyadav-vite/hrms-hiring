@@ -8,6 +8,50 @@ This file is compiled from the per-unit fragments in `changelog.d/` (kept as the
 
 Nothing yet.
 
+## 1.7.0 — 28-12-2026
+
+UI redesign of the staff app: simpler, consistent and easier to read, built on 1.6.0, plus the Workman onboarding
+pipeline as a stub. **Upgrading needs `manage.py migrate`** (one new column, `stages 0002`), then optionally
+`manage.py seed_pipeline_templates` to create the two pipeline templates in every company.
+
+### Look and layout
+
+- One HRMS colour for every company, a navy primary scale and cool grey neutrals; shared status badges for every
+  status (requisitions, jobs, applications, interviews, documents, offers, messages, health); a layout kit of section
+  cards, detail lists, field groups, row actions and a save indicator used on every screen.
+- Form inputs are 40 px tall everywhere; long forms (requisition, job details, mail server, WhatsApp) are split into
+  titled groups with hints, and money labels carry "₹ per year".
+- Row actions are text buttons with a "More" menu, not icon-only buttons (interviews, users, companies).
+
+### Navigation and Home
+
+- The menu is grouped into Main, Hiring, Interviews, Hiring setup, Company and messages, and Administration, with plain
+  names: Company settings, Sent messages, Background jobs, Activity log.
+- A Home page with four counts and the items that need attention.
+
+### Wording
+
+- No raw status codes, task names or error codes on screen: System health, Background jobs and the Activity log use
+  plain labels, and raw values sit under "Technical details".
+- Buttons name their result ("Send for approval", "Save mail server", "Send a test from …", "Cancel interview",
+  "Correct marks", "Ask for re-upload"); "Deactivate / Reactivate" everywhere; "Show salary / Hide salary".
+- Empty lists say what to do next.
+
+### Pipeline templates: Standard and Workman onboarding (U78)
+
+- Two pipeline templates a job can choose between: **Standard pipeline** (ends at Hired) and **Workman onboarding
+  pipeline** (the same, plus a "Workman onboarding" step after Hired). Created from the backend only with
+  `manage.py seed_pipeline_templates` (every active company, or `--company <slug>`; safe to run again); neither replaces
+  the company's default. Both use the core stages; HR can add custom stages from the screen.
+- The step after Hired is under development: the board shows an empty "Workman onboarding" column marked
+  "Under development" that nothing can be moved into; the template list and the job's Pipeline stages tab show it too.
+- API: `postHireSteps` on stage-template rows, `GET jobs/<id>/pipeline-columns` and `GET applications/board/<jobId>`;
+  model `StageTemplate.workman_onboarding` (set only by the command; the template API ignores it).
+
+### Fixed
+
+- A click in a row's "More" menu no longer also opens the row.
+
 ## 1.6.0 — 22-12-2026
 
 Second release: the masters grow into full lists, jobs get a job page, rich text and rehire defaults, and a technical

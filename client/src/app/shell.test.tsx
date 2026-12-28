@@ -7,7 +7,7 @@ import { buildRegistry, type Registry } from "@/app/registry";
 import type { ModuleRoute, NavItem } from "@/app/registry-types";
 import { resetBootstrapForTests } from "@/shared/auth/bootstrap";
 import { useAuthStore } from "@/shared/auth/authStore";
-import { resolveTo, switchCompanyPath } from "@/shared/layout/navModel";
+import { isUnderItem, matchesQuery, resolveTo, switchCompanyPath } from "@/shared/layout/navModel";
 import { makeCompany, makeMe, resetAuthStore } from "@/test/fixtures";
 import { problem, sessionHandlers } from "@/test/handlers";
 import { server } from "@/test/msw";
@@ -88,7 +88,7 @@ const fakeB = {
       label: "SMTP settings",
       to: "settings/smtp",
       area: "company",
-      section: "Setup",
+      section: "Hiring setup",
       order: 10,
       icon: "Settings",
       permission: "companies.manage",
@@ -98,7 +98,7 @@ const fakeB = {
       label: "Users",
       to: "users",
       area: "admin",
-      section: "Admin",
+      section: "Administration",
       order: 10,
       icon: "Users",
       permission: "users.manage",
@@ -327,7 +327,7 @@ describe("shell: routing and redirects", () => {
     const chips = within(await screen.findByRole("list", { name: "Your roles" }))
       .getAllByRole("listitem")
       .map((li) => li.textContent);
-    expect(chips).toEqual(["Technical admin"]);
+    expect(chips).toEqual(["Technical admin (full access)"]);
   });
   it("announces the page title, sets document.title and moves focus into the page", async () => {
     const { router } = renderApp(fakeRegistry(), { route: "/c/vdtc/jobs", me: true });
@@ -357,9 +357,35 @@ describe("shell: menu", () => {
     renderApp(fakeRegistry(), { route: "/c/vite/jobs", me: twoCompanies() });
     const nav = await screen.findByRole("navigation", { name: "Primary" });
     expect(within(nav).getByRole("link", { name: "Jobs" })).toBeInTheDocument();
+    // The setup group starts folded; opening it shows the permitted item.
+    await userEvent.setup().click(within(nav).getByRole("button", { name: "Hiring setup" }));
     expect(within(nav).getByRole("link", { name: "SMTP settings" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Requisitions" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument(); // admin item, not technical admin
+  });
+
+  it("folds the setup group, remembers the choice and opens it for the current page", async () => {
+    window.localStorage.removeItem("nav:open:Hiring setup");
+    const user = userEvent.setup();
+    const first = renderApp(fakeRegistry(), { route: "/c/vite/jobs", me: twoCompanies() });
+    let nav = await screen.findByRole("navigation", { name: "Primary" });
+    const toggle = within(nav).getByRole("button", { name: "Hiring setup" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav).queryByRole("link", { name: "SMTP settings" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(window.localStorage.getItem("nav:open:Hiring setup")).toBe("1");
+    await user.click(toggle);
+    expect(window.localStorage.getItem("nav:open:Hiring setup")).toBe("0");
+    first.unmount();
+
+    // On a screen inside the group, the group is open even though it was folded.
+    renderApp(fakeRegistry(), { route: "/c/vite/settings/smtp", me: twoCompanies() });
+    nav = await screen.findByRole("navigation", { name: "Primary" });
+    expect(within(nav).getByRole("link", { name: "SMTP settings" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("marks the current page", async () => {
@@ -587,5 +613,34 @@ describe("App", () => {
     const { render } = await import("@testing-library/react");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe("menu helpers (v1.7)", () => {
+  it("knows which menu item holds a page", () => {
+    expect(isUnderItem("/c/vdtc/jobs/12/build", "/c/vdtc/jobs")).toBe(true);
+    expect(
+      isUnderItem("/c/vdtc/settings/masters/skills", "/c/vdtc/settings/masters/departments"),
+    ).toBe(true);
+    expect(isUnderItem("/c/vdtc/settings/smtp", "/c/vdtc/settings/senders")).toBe(false);
+    expect(isUnderItem("/c/vite/jobs", "/c/vdtc/jobs")).toBe(false);
+    expect(isUnderItem("/admin/users", "/admin/users")).toBe(true);
+    expect(isUnderItem("/admin/events", "/admin/users")).toBe(false);
+  });
+
+  it("finds screens by every word of the query, in the label or the group", () => {
+    const item: NavItem = {
+      id: "x",
+      label: "Sent messages",
+      to: "settings/send-log",
+      area: "company",
+      section: "Company and messages",
+      order: 1,
+      icon: "ScrollText",
+    };
+    expect(matchesQuery(item, "sent")).toBe(true);
+    expect(matchesQuery(item, "SENT mess")).toBe(true);
+    expect(matchesQuery(item, "company sent")).toBe(true);
+    expect(matchesQuery(item, "jobs")).toBe(false);
   });
 });

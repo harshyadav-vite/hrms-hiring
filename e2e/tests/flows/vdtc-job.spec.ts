@@ -50,7 +50,7 @@ test.describe("VDTC job post from requisition to publication", () => {
 
     // Wait for the detail page to render its actions (count() does not wait, so it cannot be trusted alone).
     await expect(
-      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Approved — locked|Submitted/)).first(),
+      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Locked: it can no longer be edited|Waiting for approval/)).first(),
     ).toBeVisible({ timeout: 20_000 });
     // A rerun on the same database finds the requisition already decided: nothing left to submit.
     if ((await page.getByRole("button", { name: "Edit", exact: true }).count()) === 0) return;
@@ -71,11 +71,11 @@ test.describe("VDTC job post from requisition to publication", () => {
     await edit.getByRole("button", { name: "Save", exact: true }).click();
     await expect(edit).toHaveCount(0, { timeout: 20_000 });
 
-    await page.getByRole("button", { name: "Submit for approval", exact: true }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Submit for approval?" });
+    await page.getByRole("button", { name: "Send for approval", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Send for approval?" });
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Submit", exact: true }).click();
-    await expect(page.getByText(/submitted|Submitted/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Waiting for approval|Sent for approval/).first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
 
@@ -83,11 +83,11 @@ test.describe("VDTC job post from requisition to publication", () => {
     await signInAs(page, "vdtc.hrAdmin");
     await openPath(page, `/c/${COMPANY}/requisitions/${requireState("requisitionId")}`);
     await expect(
-      page.getByRole("button", { name: "Approve", exact: true }).or(page.getByText("Approved — locked")).first(),
+      page.getByRole("button", { name: "Approve", exact: true }).or(page.getByText("Locked: it can no longer be edited")).first(),
     ).toBeVisible({ timeout: 20_000 });
     // A rerun finds the requisition approved already.
     if ((await page.getByRole("button", { name: "Approve", exact: true }).count()) === 0) {
-      await expect(page.getByText("Approved — locked").first()).toBeVisible();
+      await expect(page.getByText("Locked: it can no longer be edited").first()).toBeVisible();
       return;
     }
     await page.getByRole("button", { name: "Approve", exact: true }).click();

@@ -1,4 +1,4 @@
-import { IconButton, Tab, Tabs, Tooltip } from "@mui/material";
+import { Alert, Button, IconButton, Tab, Tabs, Tooltip } from "@mui/material";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { ApplicantAction, ApplicantTab } from "@/app/registry-types";
@@ -78,15 +78,19 @@ export function ApplicantPanel({
   }
   if (query.isError || !query.data) {
     return (
-      <div className="flex flex-col gap-2 p-4" role="alert">
-        <p className="m-0">
+      <div className="p-4">
+        <Alert
+          severity="warning"
+          action={
+            onClose ? (
+              <Button color="inherit" size="small" onClick={onClose}>
+                Close
+              </Button>
+            ) : undefined
+          }
+        >
           This application is not available. It may have been removed or is outside your access.
-        </p>
-        {onClose ? (
-          <button type="button" className="self-start text-brand-text underline" onClick={onClose}>
-            Close
-          </button>
-        ) : null}
+        </Alert>
       </div>
     );
   }

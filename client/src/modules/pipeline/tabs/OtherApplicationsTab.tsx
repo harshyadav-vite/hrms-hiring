@@ -1,7 +1,7 @@
 import { useOtherApplications, type ApplicationDetail } from "@/api/hooks/applications";
 import { formatDate } from "@/shared/utils/format";
 
-const HEADINGS = ["Company", "Job", "Number", "Stage", "Applied on"];
+const HEADINGS = ["Company", "Job", "Application no.", "Stage", "Applied on"];
 
 /**
  * The candidate's applications in every company (G02, AS-04): company, job, number, stage and

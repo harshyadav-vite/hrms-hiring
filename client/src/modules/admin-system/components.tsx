@@ -1,19 +1,11 @@
 import type { ReactNode } from "react";
-import { Icon } from "@/shared/components/feedback";
-import { statusLook } from "./format";
+import { StatusBadge } from "@/shared/status";
 
-/** Status as an icon plus a word on a toned pill: never colour alone. */
+/** A health or job status as the shared status chip (a word and a colour, never colour alone). */
 export function StatusChip({ status, label }: { status: string; label?: string }) {
-  const look = statusLook(status);
   return (
-    <span
-      data-tone={look.tone}
-      data-status={status}
-      className="inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-semibold"
-      style={{ background: `var(--chip-${look.tone}-bg)`, color: `var(--chip-${look.tone}-fg)` }}
-    >
-      <Icon name={look.icon} size={12} decorative />
-      {label ?? look.label}
+    <span data-status={status} className="inline-flex">
+      <StatusBadge kind="health" value={status} {...(label ? { label } : {})} />
     </span>
   );
 }
@@ -37,7 +29,7 @@ export function HealthCard({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className={`rounded-lg border border-line bg-surface p-3 ${wide ? "md:col-span-2 xl:col-span-3" : ""}`}
+      className={`rounded-ui border border-line bg-surface p-3 ${wide ? "md:col-span-2 xl:col-span-3" : ""}`}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 id={`${id}-title`} className="m-0 text-sm font-semibold text-ink-1">

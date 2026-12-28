@@ -127,7 +127,7 @@ export function RenameTagDialog({ company, tag, onClose }: DialogProps) {
     <Shell
       title="Rename tag"
       error={error}
-      submitLabel={rename.isPending ? "Saving…" : "Save"}
+      submitLabel={rename.isPending ? "Renaming…" : "Rename tag"}
       busy={rename.isPending}
       onSubmit={() => void submit()}
       onClose={onClose}
@@ -148,7 +148,7 @@ export function RenameTagDialog({ company, tag, onClose }: DialogProps) {
   );
 }
 
-/** Merge into another active tag: the uses move over, this tag is switched off and points at it. */
+/** Merge into another active tag: the uses move over, this tag is deactivated and points at it. */
 export function MergeTagDialog({ company, tag, onClose }: DialogProps) {
   const merge = useMergeTag(company);
   const ref = useRef<HTMLInputElement>(null);
@@ -207,13 +207,13 @@ export function MergeTagDialog({ company, tag, onClose }: DialogProps) {
       />
       <p className="m-0 text-sm text-ink-2">
         The {tag.uses} {tag.uses === 1 ? "use" : "uses"} of "{tag.name}" move to the chosen tag. "
-        {tag.name}" is then switched off; typing it later adds the chosen tag. Nothing is deleted.
+        {tag.name}" is then deactivated; typing it later adds the chosen tag. Nothing is deleted.
       </p>
     </Shell>
   );
 }
 
-/** Switch off: typed reason (3 to 500 characters). Existing uses stay and can be removed. */
+/** Deactivate: typed reason (3 to 500 characters). Existing uses stay and can be removed. */
 export function DeactivateTagDialog({ company, tag, onClose }: DialogProps) {
   const deactivate = useDeactivateTag(company);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -231,17 +231,17 @@ export function DeactivateTagDialog({ company, tag, onClose }: DialogProps) {
     setError(null);
     try {
       await deactivate.mutateAsync({ id: tag.id, reason: trimmed });
-      toast.success(`Switched off "${tag.name}"`);
+      toast.success(`Deactivated "${tag.name}"`);
       onClose();
     } catch (e) {
-      setError(message(e, "The tag could not be switched off.").text);
+      setError(message(e, "The tag could not be deactivated.").text);
     }
   };
   return (
     <Shell
-      title={`Switch off "${tag.name}"`}
+      title={`Deactivate "${tag.name}"`}
       error={error}
-      submitLabel={deactivate.isPending ? "Switching off…" : "Switch off"}
+      submitLabel={deactivate.isPending ? "Deactivating…" : "Deactivate"}
       submitColor="error"
       busy={deactivate.isPending}
       onSubmit={() => void submit()}
@@ -250,7 +250,7 @@ export function DeactivateTagDialog({ company, tag, onClose }: DialogProps) {
     >
       <p className="m-0 text-sm text-ink-2">
         The tag can no longer be added to applications and is not suggested. Applications that
-        already have it keep it (shown as switched off) and it can be removed from them.
+        already have it keep it (shown as inactive) and it can be removed from them.
       </p>
       <TextField
         label="Reason"

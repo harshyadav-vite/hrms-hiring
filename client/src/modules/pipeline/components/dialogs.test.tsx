@@ -73,7 +73,9 @@ describe("RejectDialog", () => {
     await waitFor(() => expect(send).toBeChecked());
     // The CC field only exists once the box is ticked; wait for it before typing.
     const cc = await within(dialog).findByLabelText("CC");
-    await user.type(cc, "not-an-email");
+    // Paste rather than type: typing letter by letter timed out on a loaded machine.
+    await user.click(cc);
+    await user.paste("not-an-email");
     await waitFor(() => expect(cc).toHaveValue("not-an-email"));
     await user.click(within(dialog).getByRole("button", { name: "Reject" }));
     const error = await within(dialog).findByText(/not-an-email is not a valid email/);
@@ -169,15 +171,15 @@ describe("AnswersTab compensation", () => {
     );
     const user = userEvent.setup();
     expect(await screen.findByText("Hidden")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Unmask salary answers" }));
+    await user.click(screen.getByRole("button", { name: "Show salary answers" }));
     const dialog = await screen.findByRole("alertdialog");
     await user.type(within(dialog).getByRole("textbox"), "hm");
-    await user.click(within(dialog).getByRole("button", { name: "Unmask" }));
+    await user.click(within(dialog).getByRole("button", { name: "Show salary" }));
     expect(sent).toHaveLength(0);
     await user.type(within(dialog).getByRole("textbox"), " budget check");
-    await user.click(within(dialog).getByRole("button", { name: "Unmask" }));
+    await user.click(within(dialog).getByRole("button", { name: "Show salary" }));
     await waitFor(() => expect(sent).toEqual([{ reason: "hm budget check" }]));
-    await user.click(await screen.findByRole("button", { name: "Hide again" }));
+    await user.click(await screen.findByRole("button", { name: "Hide salary" }));
     expect(await screen.findByText("Hidden")).toBeInTheDocument();
   });
 
@@ -192,7 +194,7 @@ describe("AnswersTab compensation", () => {
       ...opts,
       me: me(),
     });
-    expect(await screen.findByText("Your role cannot unmask them.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Unmask salary answers" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Your role cannot see them.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show salary answers" })).not.toBeInTheDocument();
   });
 });

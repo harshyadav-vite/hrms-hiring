@@ -9,7 +9,8 @@ import {
   type StageRow,
   type TemplateRow,
 } from "@/api/hooks/stages";
-import { createChoiceChip } from "@/shared/components/chips";
+import { ToneChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { useConfirm } from "@/shared/components/confirm";
 import { DataTable, type ColumnDef } from "@/shared/components/data-table";
 import { Icon } from "@/shared/components/feedback";
@@ -19,11 +20,6 @@ import { formatDateTime } from "@/shared/utils/format";
 import { StageDialog } from "../components/StageDialog";
 import { TemplateEditorDialog } from "../components/TemplateEditorDialog";
 import { entryLabel } from "../templateModel";
-
-const ActiveChip = createChoiceChip("active", {
-  true: { label: "Active", tone: "success" },
-  false: { label: "Switched off", tone: "neutral" },
-});
 
 /** /c/:company/settings/stages: custom sub-stages and the stage templates jobs pick from (H01). */
 export default function StagesPage() {
@@ -49,16 +45,16 @@ export default function StagesPage() {
   const toggle = async (stage: StageRow) => {
     if (stage.active) {
       const ok = await confirm({
-        title: `Switch off "${stage.name}"?`,
-        body: "It disappears from kanban boards and pickers. Candidates already in it are not moved: if any are in it now, the server will refuse until you move them.",
-        confirmLabel: "Switch off",
+        title: `Deactivate "${stage.name}"?`,
+        body: "It disappears from the board and the stage pickers. A stage that still has candidates in it cannot be deactivated: move them first.",
+        confirmLabel: "Deactivate",
         tone: "danger",
       });
       if (!ok) return;
     }
     try {
       await setActive.mutateAsync({ id: stage.id, active: !stage.active });
-      toast.success(stage.active ? "Stage switched off" : "Stage switched on");
+      toast.success(stage.active ? "Stage deactivated" : "Stage reactivated");
     } catch (e) {
       toastApiError(e);
     }
@@ -83,10 +79,10 @@ export default function StagesPage() {
         type: "enum",
         options: [
           { value: "true", label: "Active" },
-          { value: "false", label: "Switched off" },
+          { value: "false", label: "Inactive" },
         ],
       },
-      render: (r) => <ActiveChip value={String(r.active)} />,
+      render: (r) => <StatusBadge kind="active" value={r.active ? "active" : "inactive"} />,
     },
     {
       key: "openApplications",
@@ -105,7 +101,7 @@ export default function StagesPage() {
             Edit<span className="sr-only"> {r.name}</span>
           </Button>
           <Button size="small" variant="text" onClick={() => void toggle(r)}>
-            {r.active ? "Switch off" : "Switch on"}
+            {r.active ? "Deactivate" : "Reactivate"}
             <span className="sr-only"> {r.name}</span>
           </Button>
         </span>
@@ -123,8 +119,8 @@ export default function StagesPage() {
         <span>
           {r.name}
           {r.isDefault ? (
-            <span className="ml-2 rounded-ui bg-surface-3 px-1.5 text-xs font-semibold text-ink-2">
-              Default
+            <span className="ml-2">
+              <ToneChip tone="neutral" label="Default" />
             </span>
           ) : null}
         </span>
@@ -133,7 +129,17 @@ export default function StagesPage() {
     {
       key: "entries",
       header: "Stages",
-      render: (r) => r.entries.map((k) => entryLabel(k, names)).join(" → "),
+      render: (r) => (
+        <span>
+          {r.entries.map((k) => entryLabel(k, names)).join(" → ")}
+          {(r.postHireSteps ?? []).map((step) => (
+            <span key={step.key} className="ml-2 inline-flex items-center gap-1">
+              <span className="text-ink-3">· after Hired: {step.label}</span>
+              <ToneChip tone="warning" label="Under development" />
+            </span>
+          ))}
+        </span>
+      ),
     },
     { key: "jobsUsing", header: "Jobs using it", width: 130, render: (r) => r.jobsUsing },
     {
@@ -186,7 +192,8 @@ export default function StagesPage() {
         {needsTemplate ? (
           <p role="note" className="mb-2 mt-0 flex items-center gap-1 text-sm text-ink-2">
             <Icon name="Info" size={14} decorative />
-            Add this stage to a template so jobs can use it.
+            No template is the default yet, so new stages reach no job. Mark a template below as the
+            default.
           </p>
         ) : null}
         <DataTable<StageRow>

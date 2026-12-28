@@ -74,7 +74,7 @@ describe("accessibility (axe, WCAG 2.1 A/AA)", () => {
         label: "SMTP",
         to: "settings/smtp",
         area: "company",
-        section: "Setup",
+        section: "Hiring setup",
         order: 1,
         icon: "Settings",
         permission: "jobs.view",

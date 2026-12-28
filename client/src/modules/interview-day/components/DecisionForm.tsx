@@ -300,6 +300,7 @@ function DecisionFormInner({
             <SelectField<DecisionFormValues>
               name="salaryBasis"
               label="Counted as"
+              hint="What the amount stands for: monthly pay, yearly pay or yearly cost to company."
               options={[...SALARY_BASIS_OPTIONS]}
               placeholder="Choose"
               required={values.salaryAmount != null}

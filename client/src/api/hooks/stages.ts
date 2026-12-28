@@ -28,9 +28,18 @@ export interface TemplateRow {
   isDefault: boolean;
   /** `applied`, `custom:<id>`, `screening`, `shortlisted` in order. */
   entries: string[];
+  postHireSteps?: PostHireStep[];
   jobsUsing: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A step after Hired (U78). Only "Workman onboarding" exists, and it is a stub: no application can
+ * be in it, and every screen shows it as under development. Set from the backend only. */
+export interface PostHireStep {
+  key: string;
+  label: string;
+  status: "under_development";
 }
 
 export interface PipelineColumn {
@@ -49,6 +58,7 @@ export interface PipelineColumns {
   usesDefault: boolean;
   columns: PipelineColumn[];
   closed: Array<{ stage: string; label: string; count: number }>;
+  postHireSteps?: PostHireStep[];
 }
 
 /** Every custom stage of the company (a short list: used by pickers and the template editor). */

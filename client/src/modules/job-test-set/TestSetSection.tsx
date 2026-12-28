@@ -49,7 +49,7 @@ interface FileRowProps {
 
 function FileRow({ file, canRemove, onView, onRemove }: FileRowProps) {
   return (
-    <li className="flex items-center gap-3 rounded border border-[var(--color-border,#d8dce3)] px-3 py-2">
+    <li className="flex items-center gap-3 rounded-ui border border-line bg-surface px-3 py-2">
       <Icon name="FileText" size={18} decorative />
       <div className="min-w-0 flex-1">
         <div className="font-medium">{file.label}</div>
@@ -118,15 +118,11 @@ function Uploader({ kind, hasKey, disabled, busy, error, fieldErrors, onUpload }
               aria-invalid={labelError ? true : undefined}
               aria-describedby={labelError ? `paper-label-error-${kind}` : undefined}
               placeholder="Set A"
-              className="rounded border border-[var(--color-border,#b8bec9)] px-3 py-2 font-normal"
+              className="h-10 rounded-ui border border-line-strong bg-surface px-3 font-normal text-ink-1"
             />
           </label>
           {labelError ? (
-            <span
-              id={`paper-label-error-${kind}`}
-              role="alert"
-              className="text-sm text-[var(--color-danger,#b02020)]"
-            >
+            <span id={`paper-label-error-${kind}`} role="alert" className="text-sm text-danger">
               {labelError}
             </span>
           ) : null}
@@ -148,11 +144,7 @@ function Uploader({ kind, hasKey, disabled, busy, error, fieldErrors, onUpload }
           />
         </label>
         {fieldErrors.file ? (
-          <span
-            id={`paper-file-error-${kind}`}
-            role="alert"
-            className="text-sm text-[var(--color-danger,#b02020)]"
-          >
+          <span id={`paper-file-error-${kind}`} role="alert" className="text-sm text-danger">
             {fieldErrors.file}
           </span>
         ) : null}

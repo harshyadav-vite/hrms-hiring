@@ -6,7 +6,6 @@ import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { normalizeError, toastApiError, useIdempotentMutation } from "@/api/errors";
 import type { ApplicationRow } from "@/api/hooks/applications";
-import { senderLabel, useSenders } from "@/api/hooks/companies";
 import { checklistKey, fetchJobChecklist } from "@/api/hooks/checklists";
 import {
   bulkRequestDocuments,
@@ -18,8 +17,9 @@ import { FormBuilder } from "@/form-engine/builder";
 import type { FormSchema } from "@/form-engine/schema";
 import { usePermission } from "@/shared/auth";
 import { selectionBody, type BulkResult, type Selection } from "@/shared/components/bulk";
-import { DateField, SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
-import { SentHistoryIcon, useRepeatSendCheck } from "@/shared/components/sent-history";
+import { DateField, focusFirstInvalid } from "@/shared/components/fields";
+import { MailFields } from "@/shared/components/mail";
+import { SentHistoryIcon } from "@/shared/components/sent-history";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { splitAddresses } from "@/modules/pipeline/schemas";
 import { defaultDueDate, requestSchema, type RequestFormValues } from "./schemas";
@@ -64,7 +64,6 @@ export function RequestDialog({ company, rows, selection, onDone, onClose }: Pro
   const first = rows[0];
   const ids = useMemo(() => rows.map((r) => r.id), [rows]);
   const canHistory = usePermission("messages.history.view");
-  const senders = useSenders(company);
   const eligibility = useDocumentEligibility(company, first?.id ?? "", !bulk && Boolean(first));
   const checklist = useQuery({
     queryKey: checklistKey(company, first?.jobId ?? ""),
@@ -90,11 +89,6 @@ export function RequestDialog({ company, rows, selection, onDone, onClose }: Pro
     resolver: zodResolver(requestSchema),
     defaultValues: { dueDate: defaultDueDate(), senderId: "", cc: "", bcc: "" },
   });
-  const defaultSender = senders.data?.find((s) => s.isDefault)?.id ?? senders.data?.[0]?.id ?? "";
-  useEffect(() => {
-    if (defaultSender && !form.getValues("senderId")) form.setValue("senderId", defaultSender);
-  }, [defaultSender, form]);
-  const repeat = useRepeatSendCheck(company, ids, "documents_requested");
 
   const loaded = checklist.data?.schema;
   useEffect(() => {
@@ -206,31 +200,11 @@ export function RequestDialog({ company, rows, selection, onDone, onClose }: Pro
                 canView={canHistory}
               />
             </div>
-            {repeat.recentIds.length > 0 ? (
-              <Alert severity="warning">
-                {repeat.recentIds.length === 1
-                  ? "A documents request email was already sent to this candidate in the last 24 hours."
-                  : `${repeat.recentIds.length} of these candidates were already sent a documents request in the last 24 hours.`}{" "}
-                You can still send it.
-              </Alert>
-            ) : null}
-            <SelectField<RequestFormValues>
-              name="senderId"
-              label="Send from"
-              options={(senders.data ?? []).map((s) => ({ value: s.id, label: senderLabel(s) }))}
-              placeholder="Company default"
-            />
-            <TextField<RequestFormValues>
-              name="cc"
-              label="CC"
-              hint="Company email addresses only, separated by commas."
-              autoComplete="off"
-            />
-            <TextField<RequestFormValues>
-              name="bcc"
-              label="BCC"
-              hint="Company email addresses only."
-              autoComplete="off"
+            <MailFields
+              company={company}
+              applicationIds={ids}
+              emailType="documents_requested"
+              what="a documents request email"
             />
           </DialogContent>
           <DialogActions>

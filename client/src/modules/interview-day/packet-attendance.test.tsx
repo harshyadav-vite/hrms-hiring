@@ -237,7 +237,7 @@ describe("interview day: marks after Present (U64)", () => {
     expect(within(items[1]!).getByText("Absent", { selector: "span" })).toBeVisible();
     expect(within(items[2]!).getByText("Did not take the test")).toBeVisible();
     expect(
-      within(items[2]!).getByRole("button", { name: /Edit test score of Kavya Nair/ }),
+      within(items[2]!).getByRole("button", { name: /Correct marks for Kavya Nair/ }),
     ).toBeVisible();
     expect(within(items[3]!).queryByRole("button", { name: /marks|score/i })).toBeNull();
     await userEvent

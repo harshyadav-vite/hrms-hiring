@@ -3,6 +3,7 @@ import { Outlet } from "react-router";
 import { apiUrl } from "@/api/apiBase";
 import { LoadingScreen } from "@/shared/components/feedback/Screens";
 import { usePublicChrome } from "@/shared/store/publicChrome";
+import { HrmsMark } from "./HrmsMark";
 import { RouteAnnouncer, SkipLink } from "./RouteAnnouncer";
 
 /**
@@ -47,7 +48,7 @@ export function AuthLayout() {
     <div className="flex min-h-dvh flex-col bg-surface-2">
       <SkipLink />
       <header className="px-6 py-4">
-        <p className="m-0 text-base font-semibold text-brand-text">HRMS · Hiring</p>
+        <HrmsMark size="lg" />
       </header>
       <main
         id="main"

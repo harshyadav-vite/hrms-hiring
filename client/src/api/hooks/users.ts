@@ -55,7 +55,10 @@ export const ROLE_OPTIONS = [
 ] as const;
 
 export function roleLabel(role: string): string {
-  return ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role.replace(/_/g, " ");
+  const known = ROLE_OPTIONS.find((o) => o.value === role)?.label;
+  if (known) return known;
+  const text = role.replace(/_/g, " ").trim().toLowerCase();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
 export const usersKeys = {

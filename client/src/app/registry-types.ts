@@ -28,7 +28,12 @@ export interface ModuleRoute {
   load: () => Promise<{ default: ComponentType }>;
 }
 
-export type NavSection = "Hiring" | "Interviews" | "Setup" | "Admin";
+/**
+ * Menu groups, by task (v1.7). "Main" holds Home and has no heading. The setup groups fold away
+ * (see SECTION_META in registry.ts).
+ */
+export type NavSection =
+  "Main" | "Hiring" | "Interviews" | "Hiring setup" | "Company and messages" | "Administration";
 
 export interface NavItem {
   id: string;

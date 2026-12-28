@@ -1,7 +1,7 @@
 import type { ApplicationRow as RegistryRow } from "@/app/registry-types";
 import type { ApplicationDetail, ApplicationRow } from "@/api/hooks/applications";
-import { ToneChip, type Tone } from "@/shared/components/chips";
 import { Icon } from "@/shared/components/feedback";
+import { StatusBadge } from "@/shared/status";
 import { formatDate } from "@/shared/utils/format";
 
 /** The registry's placeholder row type -> the real one (CONTRACT-REQUEST: registry-types should re-export ours). */
@@ -12,22 +12,10 @@ export function asDetail(row: RegistryRow | ApplicationDetail): ApplicationDetai
   return row as unknown as ApplicationDetail;
 }
 
-const STAGE_TONES: Record<string, Tone> = {
-  applied: "neutral",
-  screening: "info",
-  shortlisted: "info",
-  interview: "accent",
-  documents: "warning",
-  offer: "accent",
-  hired: "success",
-  rejected: "danger",
-  withdrawn: "neutral",
-  offer_declined: "warning",
-};
-
-/** A stage chip always carries its text; colour is never the only signal. */
+/** A stage chip always carries its text; colour is never the only signal. Tones come from the
+ * shared status map (moving = info, hired = success, closed negative = danger). */
 export function StageChip({ stage, label }: { stage: string; label: string }) {
-  return <ToneChip tone={STAGE_TONES[stage] ?? "info"} label={label} />;
+  return <StatusBadge kind="application" value={stage} label={label} />;
 }
 
 /** Knockout (F11) is a flag only: an icon plus the words, never colour alone. */

@@ -59,7 +59,7 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await expect(page).toHaveURL(/\/interviews\/[^/]+\/packet$/);
     await page.getByRole("link", { name: "Interview day" }).click();
     await expect(page).toHaveURL(/\/interviews\/day\/[^/]+$/);
-    // The print actions (Print batch, Resumes PDF) sit on the day's Test scores screen.
+    // The print actions (Print day sheets, Resumes PDF) sit on the day sheet and on its Test scores screen.
     await page.getByRole("link", { name: "Test scores", exact: true }).click();
     await expect(page).toHaveURL(/\/interviews\/day\/[^/]+\/scores$/);
     await page.getByRole("button", { name: "Resumes PDF", exact: true }).click();
@@ -106,7 +106,7 @@ test.describe("VDTC documents, interview-day print and offer", () => {
     await signInAs(page, "vdtc.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Documents/ }).click();
-    await expect(page.getByText(/Submitted, to check|Documents verified/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Submitted to check|Documents verified/).first()).toBeVisible({ timeout: 20_000 });
     for (const item of ITEMS) {
       // A rerun on the same database finds the item verified already (no Verify button).
       const verify = page.getByRole("button", { name: `Verify ${item}`, exact: true });

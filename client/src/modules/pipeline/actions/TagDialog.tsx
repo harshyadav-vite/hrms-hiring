@@ -71,7 +71,7 @@ export function TagDialog({ company, rows, selection, onDone, onClose }: Props) 
       onKeyDown={onCtrlEnter(() => void submit())}
     >
       <DialogTitle id={titleId}>
-        {selection ? `Tag ${count} applications` : "Add a tag"}
+        {selection ? `Tag ${count} ${count === 1 ? "application" : "applications"}` : "Add a tag"}
       </DialogTitle>
       <DialogContent className="flex flex-col gap-2">
         {error ? <Alert severity="error">{error}</Alert> : null}

@@ -230,7 +230,7 @@ describe("email templates screen", () => {
     const body = (await screen.findByLabelText(/^Message/)) as HTMLTextAreaElement;
     body.focus();
     body.setSelectionRange(3, 3);
-    await user.click(screen.getByRole("button", { name: "job_title" }));
+    await user.click(screen.getByRole("button", { name: "Job title" }));
     await waitFor(() =>
       expect(body.value).toBe("<p>{{ job_title }}Dear {{ candidate_name }},</p>"),
     );
@@ -402,7 +402,9 @@ async function renderLog(route: string, detailBody: MessageDetail = messageDetai
 describe("send log screen", () => {
   it("lists company messages with state chips", async () => {
     await renderLog("/c/vdtc/settings/send-log");
-    expect(await screen.findByRole("heading", { level: 1, name: "Send log" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Sent messages" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("Second")).toBeInTheDocument();
     expect(screen.getAllByText("Sent").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Failed").length).toBeGreaterThan(0);
@@ -540,7 +542,7 @@ describe("WhatsApp screen", () => {
     const params = await screen.findByLabelText("Rejection: parameters");
     await user.clear(params);
     await user.type(params, "candidate_name, job_title");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save WhatsApp settings" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     const first = saves[0] as { templates: Array<Record<string, unknown>> } & Record<
       string,
@@ -559,7 +561,7 @@ describe("WhatsApp screen", () => {
       document.querySelector<HTMLInputElement>('input[type="password"]')!,
       "new-token",
     );
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save WhatsApp settings" }));
     await waitFor(() => expect(saves).toHaveLength(2));
     expect(saves[1]?.accessToken).toBe("new-token");
   });

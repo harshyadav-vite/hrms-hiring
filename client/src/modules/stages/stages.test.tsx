@@ -202,7 +202,9 @@ describe("StagesPage", () => {
       path: "/c/:company/settings/stages",
     });
     expect(
-      await screen.findByText("Add this stage to a template so jobs can use it."),
+      await screen.findByText(
+        "No template is the default yet, so new stages reach no job. Mark a template below as the default.",
+      ),
     ).toBeInTheDocument();
   });
 

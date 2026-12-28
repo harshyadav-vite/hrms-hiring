@@ -73,7 +73,7 @@ export default function CompanySettingsPage() {
 
       <LineListCard
         title="Allowed browser origins"
-        description="Websites that may call the public careers endpoints from a browser (CORS). Changes apply within seconds."
+        description="The websites allowed to show this company's job openings and apply form. Changes apply within seconds."
         label="Origins (one per line)"
         hint="For example https://vdtc.co.in and https://www.vdtc.co.in. https only (http://localhost works in development)."
         fieldName="origins"

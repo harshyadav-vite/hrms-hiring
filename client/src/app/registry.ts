@@ -15,7 +15,27 @@ export interface RegistryInput {
   commands: Loaded<"commands", ModuleCommand>;
 }
 
-export const SECTION_ORDER: readonly NavSection[] = ["Hiring", "Interviews", "Setup", "Admin"];
+/** Daily work first; the groups people open now and then come last and fold away. */
+export const SECTION_ORDER: readonly NavSection[] = [
+  "Main",
+  "Hiring",
+  "Interviews",
+  "Hiring setup",
+  "Company and messages",
+  "Administration",
+];
+
+/** How each menu group is shown: a visible heading, and whether it folds away. */
+export const SECTION_META: Readonly<
+  Record<NavSection, { heading: boolean; collapsible: boolean }>
+> = {
+  Main: { heading: false, collapsible: false },
+  Hiring: { heading: true, collapsible: false },
+  Interviews: { heading: true, collapsible: false },
+  "Hiring setup": { heading: true, collapsible: true },
+  "Company and messages": { heading: true, collapsible: true },
+  Administration: { heading: true, collapsible: true },
+};
 
 function sectionRank(s: NavSection): number {
   const i = SECTION_ORDER.indexOf(s);

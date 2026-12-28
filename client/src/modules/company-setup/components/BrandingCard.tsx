@@ -157,9 +157,13 @@ export function BrandingCard({
 
   return (
     <section aria-labelledby="brand-title" className="rounded-lg border border-line bg-surface p-4">
-      <h2 id="brand-title" className="m-0 mb-3 text-base font-semibold">
+      <h2 id="brand-title" className="m-0 text-base font-semibold">
         Branding and logo
       </h2>
+      <p className="m-0 mb-3 mt-0.5 text-ink-3">
+        The colours and fonts are used on the careers, application and status pages that candidates
+        see. Staff screens always use the HRMS colours; the logo also shows in the top bar.
+      </p>
       <div className="grid gap-4 md:grid-cols-2">
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-3">
           <ColourField<BrandingValues>

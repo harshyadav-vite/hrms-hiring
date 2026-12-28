@@ -1,25 +1,15 @@
 import { Button } from "@mui/material";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { useBatchDay, type BatchSlot, type DecisionValue } from "@/api/hooks/interviews";
+import { useBatchDay, type BatchSlot } from "@/api/hooks/interviews";
 import { useCompany } from "@/shared/auth";
-import { ToneChip, type Tone } from "@/shared/components/chips";
 import { LoadingScreen, MessageScreen } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
+import { StatusBadge, statusLabel } from "@/shared/status";
 import { formatDate, formatTime } from "@/shared/utils/format";
+import { DayPrintActions } from "../../printing/components/DayPrintActions";
 import { ScoreDialogFor } from "../../test-scores/components/ScoreDialog";
 import { AttendanceToggle } from "../components/AttendanceToggle";
-
-const RESPONSE: Record<BatchSlot["response"], { tone: Tone; label: string }> = {
-  awaiting: { tone: "warning", label: "Awaiting" },
-  confirmed: { tone: "success", label: "Confirmed" },
-  declined: { tone: "danger", label: "Declined" },
-};
-const DECISION: Record<DecisionValue, { tone: Tone; label: string }> = {
-  qualified: { tone: "success", label: "Qualified" },
-  not_qualified: { tone: "danger", label: "Not qualified" },
-  on_hold: { tone: "warning", label: "On hold" },
-};
 
 /**
  * The interview day list (M04: phone-first). Candidates are in slot order; the desk marks each one
@@ -52,15 +42,18 @@ export default function InterviewDayPage() {
           { label: "Interview day" },
         ]}
         actions={
-          data.can.scores ? (
-            <Button
-              component={Link}
-              to={`/c/${company}/interviews/day/${data.id}/scores`}
-              variant="outlined"
-            >
-              Test scores
-            </Button>
-          ) : undefined
+          <>
+            <DayPrintActions company={company} batchId={data.id} />
+            {data.can.scores ? (
+              <Button
+                component={Link}
+                to={`/c/${company}/interviews/day/${data.id}/scores`}
+                variant="outlined"
+              >
+                Test scores
+              </Button>
+            ) : null}
+          </>
         }
       />
       <p className="m-0 mb-3 text-sm text-ink-2" aria-live="polite">
@@ -86,24 +79,19 @@ export default function InterviewDayPage() {
                 <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
                   <span className="font-mono">{slot.number}</span>
                   {slot.state === "postponed" ? (
-                    <ToneChip tone="warning" label="Postponed" />
+                    <StatusBadge kind="interview" value="postponed" />
                   ) : (
-                    <ToneChip
-                      tone={RESPONSE[slot.response].tone}
-                      label={`Candidate: ${RESPONSE[slot.response].label}`}
+                    <StatusBadge
+                      kind="answer"
+                      value={slot.response}
+                      label={`Candidate: ${statusLabel("answer", slot.response)}`}
                     />
                   )}
-                  {slot.attendance === "absent" ? <ToneChip tone="danger" label="Absent" /> : null}
-                  {slot.test === "marks" ? <ToneChip tone="info" label="Marks entered" /> : null}
-                  {slot.test === "did_not_take" ? (
-                    <ToneChip tone="neutral" label="Did not take the test" />
+                  {slot.attendance === "absent" ? (
+                    <StatusBadge kind="attendance" value="absent" />
                   ) : null}
-                  {slot.decision ? (
-                    <ToneChip
-                      tone={DECISION[slot.decision].tone}
-                      label={DECISION[slot.decision].label}
-                    />
-                  ) : null}
+                  {slot.test ? <StatusBadge kind="scoreRow" value={slot.test} /> : null}
+                  {slot.decision ? <StatusBadge kind="decision" value={slot.decision} /> : null}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -112,10 +100,10 @@ export default function InterviewDayPage() {
                   <Button
                     variant="outlined"
                     sx={{ minHeight: 48 }}
-                    aria-label={`${slot.test ? "Edit test score of" : "Enter marks for"} ${slot.candidateName}`}
+                    aria-label={`${slot.test ? "Correct marks for" : "Enter marks for"} ${slot.candidateName}`}
                     onClick={() => setScoring(slot)}
                   >
-                    {slot.test ? "Edit score" : "Enter marks"}
+                    {slot.test ? "Correct marks" : "Enter marks"}
                   </Button>
                 ) : null}
                 {data.can.packet ? (

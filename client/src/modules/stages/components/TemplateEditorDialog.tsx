@@ -94,7 +94,7 @@ function Row({ id, index, last, label, custom, active, onMove, onRemove }: RowPr
       </span>
       <span className="flex-1 font-medium">{label}</span>
       <span className="rounded-ui bg-surface-3 px-1.5 text-xs font-semibold text-ink-2">
-        {custom ? (active ? "Custom" : "Custom, switched off") : "Core"}
+        {custom ? (active ? "Custom" : "Custom, inactive") : "Core"}
       </span>
       <IconAction
         icon="ArrowUp"

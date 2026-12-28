@@ -9,7 +9,7 @@ import {
   DialogTitle,
   FormControlLabel,
 } from "@mui/material";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { normalizeError, toastApiError, useIdempotentMutation } from "@/api/errors";
@@ -19,11 +19,11 @@ import {
   type ApplicationRow,
   type RejectInput,
 } from "@/api/hooks/applications";
-import { senderLabel, useSenders } from "@/api/hooks/companies";
 import { useMasterOptions } from "@/api/hooks/masters";
 import { selectionBody, type BulkResult, type Selection } from "@/shared/components/bulk";
 import { SelectField, TextField, focusFirstInvalid } from "@/shared/components/fields";
-import { SentHistoryIcon, useRepeatSendCheck } from "@/shared/components/sent-history";
+import { MailFields } from "@/shared/components/mail";
+import { SentHistoryIcon } from "@/shared/components/sent-history";
 import { usePermission } from "@/shared/auth";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import { rejectSchema, splitAddresses, type RejectFormValues } from "../schemas";
@@ -62,7 +62,6 @@ export function RejectDialog({ company, rows, selection, onDone, onClose }: Prop
   const bulk = Boolean(selection);
   const canHistory = usePermission("messages.history.view");
   const reasons = useMasterOptions(company, "rejection-reasons");
-  const senders = useSenders(company);
   const [formError, setFormError] = useState<string | null>(null);
   const single = useRejectApplication(company);
   const many = useIdempotentMutation<RejectInput, BulkResult>({
@@ -83,11 +82,6 @@ export function RejectDialog({ company, rows, selection, onDone, onClose }: Prop
   });
   const sendEmail = form.watch("sendEmail");
   const ids = useMemo(() => rows.map((r) => r.id), [rows]);
-  const repeat = useRepeatSendCheck(company, sendEmail ? ids : [], "rejection");
-  const defaultSender = senders.data?.find((s) => s.isDefault)?.id ?? senders.data?.[0]?.id ?? "";
-  useEffect(() => {
-    if (defaultSender && !form.getValues("senderId")) form.setValue("senderId", defaultSender);
-  }, [defaultSender, form]);
 
   const count = selection ? (selection.mode === "ids" ? selection.ids.length : selection.count) : 1;
   const first = rows[0];
@@ -125,7 +119,9 @@ export function RejectDialog({ company, rows, selection, onDone, onClose }: Prop
       slotProps={{ transition: { onEntered: () => form.setFocus("rejectionReasonId") } }}
     >
       <DialogTitle id={titleId}>
-        {bulk ? `Reject ${count} applications` : `Reject ${first?.number ?? ""}`}
+        {bulk
+          ? `Reject ${count} ${count === 1 ? "application" : "applications"}`
+          : `Reject ${first?.number ?? ""}`}
       </DialogTitle>
       <FormProvider {...form}>
         <form onSubmit={(e) => void submit(e)} noValidate>
@@ -175,37 +171,12 @@ export function RejectDialog({ company, rows, selection, onDone, onClose }: Prop
               />
             </div>
             {sendEmail ? (
-              <div className="flex flex-col gap-3 rounded border border-line p-3">
-                {repeat.recentIds.length > 0 ? (
-                  <Alert severity="warning">
-                    {repeat.recentIds.length === 1
-                      ? "A rejection email was already sent to this candidate in the last 24 hours."
-                      : `${repeat.recentIds.length} of these candidates were already sent a rejection email in the last 24 hours.`}{" "}
-                    You can still send it.
-                  </Alert>
-                ) : null}
-                <SelectField<RejectFormValues>
-                  name="senderId"
-                  label="Send from"
-                  options={(senders.data ?? []).map((s) => ({
-                    value: s.id,
-                    label: senderLabel(s),
-                  }))}
-                  placeholder="Company default"
-                />
-                <TextField<RejectFormValues>
-                  name="cc"
-                  label="CC"
-                  hint="Company email addresses only, separated by commas."
-                  autoComplete="off"
-                />
-                <TextField<RejectFormValues>
-                  name="bcc"
-                  label="BCC"
-                  hint="Company email addresses only."
-                  autoComplete="off"
-                />
-              </div>
+              <MailFields
+                company={company}
+                applicationIds={ids}
+                emailType="rejection"
+                what="a rejection email"
+              />
             ) : null}
           </DialogContent>
           <DialogActions>

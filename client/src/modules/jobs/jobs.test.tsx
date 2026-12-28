@@ -251,7 +251,7 @@ describe("job builder shell", () => {
   it("shows the autosave indicator as Saved with the time of the last save", async () => {
     mockJob(makeJob({ updatedAt: "2026-11-30T09:00:00Z" }));
     renderBuilder([]);
-    expect(await screen.findByText("Saved 02:30 PM")).toBeInTheDocument();
+    expect(await screen.findByText("Saved at 02:30 PM")).toBeInTheDocument();
   });
 
   it("passes readOnly to sections and explains why when the post cannot be edited", async () => {
@@ -789,7 +789,7 @@ describe("jobs grid", () => {
     expect(await screen.findByText("Senior Auditor")).toBeInTheDocument();
     for (const header of [
       "Title",
-      "State",
+      "Status",
       "Department",
       "Locations",
       "Openings",

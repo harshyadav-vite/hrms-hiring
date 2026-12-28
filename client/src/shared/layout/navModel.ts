@@ -49,6 +49,36 @@ export function groupBySection(items: readonly NavItem[]): NavGroup[] {
   })).filter((g) => g.items.length > 0);
 }
 
+/**
+ * Is `pathname` inside the screen a menu item opens? Compares the first path segment after the area
+ * root, or the first two for `settings/...` screens, so `settings/masters/skills` counts as inside
+ * the Masters item (`settings/masters/departments`) and `jobs/12/build` as inside Jobs.
+ */
+export function isUnderItem(pathname: string, itemPath: string): boolean {
+  const root = (p: string) => {
+    const m = /^\/(c\/[^/]+|admin)\/?(.*)$/.exec(p);
+    if (!m) return null;
+    const rest = (m[2] ?? "").split("/").filter(Boolean);
+    const keep = rest[0] === "settings" ? 2 : 1;
+    return `${m[1]}/${rest.slice(0, keep).join("/")}`;
+  };
+  const a = root(pathname);
+  const b = root(itemPath);
+  return (
+    a !== null && b !== null && a === b && b.split("/").length > (b.startsWith("admin") ? 1 : 2)
+  );
+}
+
+/** "Find a screen": every word of the query must appear in the item's label or group name. */
+export function matchesQuery(item: NavItem, query: string): boolean {
+  const hay = `${item.label} ${item.section}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => hay.includes(w));
+}
+
 /** AS-26: the landing page is the first menu item the user may open. */
 export function firstPermitted(
   nav: readonly NavItem[],

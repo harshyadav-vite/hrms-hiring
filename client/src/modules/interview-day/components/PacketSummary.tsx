@@ -1,5 +1,5 @@
 import type { PacketPayload } from "@/api/hooks/interviews";
-import { ToneChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { AttendanceControl } from "./AttendanceToggle";
 import { formatDate, formatExperience, formatTime } from "@/shared/utils/format";
 
@@ -16,9 +16,10 @@ export function PacketSummary({ packet, company }: { packet: PacketPayload; comp
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="m-0 text-lg font-semibold">{summary.candidateName}</h2>
         <span className="font-mono text-xs text-ink-3">{summary.number}</span>
-        <ToneChip tone="info" label={summary.stageLabel} />
-        {interview?.attendance === "present" ? <ToneChip tone="success" label="Present" /> : null}
-        {interview?.attendance === "absent" ? <ToneChip tone="danger" label="Absent" /> : null}
+        <StatusBadge kind="application" value={summary.stage} label={summary.stageLabel} />
+        {interview?.attendance ? (
+          <StatusBadge kind="attendance" value={interview.attendance} />
+        ) : null}
       </div>
       {interview && packet.canAttend ? (
         <div className="mt-3">

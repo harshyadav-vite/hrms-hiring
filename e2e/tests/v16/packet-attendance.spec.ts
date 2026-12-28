@@ -85,7 +85,7 @@ test.describe("U64: packet attendance, marks and My panels", () => {
     await dialog.getByLabel(/^Date/).fill(INTERVIEW_DATE);
     await dialog.getByLabel(/^Venue/).fill("VDTC office, conference room 2");
     await dialog.getByLabel(/^First slot/).fill("11:00 AM");
-    await dialog.getByLabel(/^Gap \(minutes\)/).fill("30");
+    await dialog.getByLabel(/^Gap between slots \(minutes\)/).fill("30");
     await dialog.getByRole("button", { name: /^Send 2 invitation/ }).click({ timeout: 30_000 });
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     const result = page.getByRole("dialog", { name: /^Schedule interview: 2 succeeded, 0 failed/ });

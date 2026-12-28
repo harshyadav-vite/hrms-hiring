@@ -9,6 +9,7 @@ import {
   type ApplicationDetail,
 } from "@/api/hooks/applications";
 import { Icon } from "@/shared/components/feedback";
+import { DetailList } from "@/shared/components/layout-kit";
 import { formatDate, formatDateTime } from "@/shared/utils/format";
 import { KnockoutFlags, StageChip } from "../components/bits";
 import { TagInput } from "../components/TagInput";
@@ -51,13 +52,24 @@ function SummaryBlocks({ summary }: { summary: Record<string, unknown> }) {
     <section aria-label="Summary" className="grid grid-cols-2 gap-3 rounded border border-line p-3">
       {blocks.flatMap((b) =>
         b.lines.map((l) => (
-          <Item key={`${b.name}.${l.k}`} label={humanize(`${b.name} ${l.k}`)}>
+          <Item key={`${b.name}.${l.k}`} label={summaryLabel(b.name, l.k)}>
             {l.v}
           </Item>
         )),
       )}
     </section>
   );
+}
+
+/** Plain names for the summary lines other units send; anything new falls back to its key. */
+const SUMMARY_LABEL: Record<string, string> = {
+  "assessment.maxMarks": "Test out of",
+  "assessment.passMarks": "Test pass mark",
+  "assessment.result": "Test result",
+};
+
+function summaryLabel(block: string, key: string): string {
+  return SUMMARY_LABEL[`${block}.${key}`] ?? humanize(`${block} ${key}`);
 }
 
 function humanize(key: string): string {
@@ -82,20 +94,18 @@ export function OverviewTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <dl className="m-0 grid grid-cols-2 gap-3">
-        <Item label="Candidate">{live.candidateName}</Item>
-        <Item label="Stage">
-          <StageChip stage={live.stage} label={live.stageLabel} />
-        </Item>
-        <Item label="Email">
-          <span className="break-all">{live.email}</span>
-        </Item>
-        <Item label="Phone">{live.phone || "—"}</Item>
-        <Item label="Job">{live.jobTitle}</Item>
-        <Item label="Department">{live.departmentName}</Item>
-        <Item label="Applied on">{formatDate(live.appliedAt)}</Item>
-        <Item label="Candidate sees">{live.candidateStatus}</Item>
-      </dl>
+      <DetailList
+        items={[
+          { label: "Candidate", value: live.candidateName },
+          { label: "Stage", value: <StageChip stage={live.stage} label={live.stageLabel} /> },
+          { label: "Email", value: <span className="break-all">{live.email}</span> },
+          { label: "Phone", value: live.phone || null },
+          { label: "Job", value: live.jobTitle },
+          { label: "Department", value: live.departmentName },
+          { label: "Applied on", value: formatDate(live.appliedAt) },
+          { label: "Candidate sees", value: live.candidateStatus },
+        ]}
+      />
       {live.contactMasked ? (
         <p className="m-0 flex items-center gap-1 text-xs text-ink-3">
           <Icon name="EyeOff" size={13} decorative />
@@ -129,7 +139,7 @@ export function OverviewTab({
             <Chip
               key={t.id}
               size="small"
-              label={t.active === false ? `${t.name} (switched off)` : t.name}
+              label={t.active === false ? `${t.name} (inactive)` : t.name}
               {...(t.active === false ? { variant: "outlined" as const } : {})}
               {...(live.can.tags
                 ? {

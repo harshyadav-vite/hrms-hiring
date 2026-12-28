@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { getQueryClient } from "@/app/queryClient";
 import { currentUrl, renderWithProviders } from "@/shared/hooks/testing";
 import { axeViolations } from "@/test/axe";
+import { RowActions } from "@/shared/components/layout-kit";
 import { DataTable } from "./DataTable";
 import { columns, makeRows, mockList, type Applicant } from "./fixtures";
 import type { DataTableProps } from "./types";
@@ -146,9 +147,83 @@ describe("DataTable core", () => {
 
   it("shows a skeleton while loading", () => {
     mockList("applications", () => ({ results: makeRows(1) }));
-    setup();
+    setup({ label: "Applicants" });
     expect(screen.getByRole("region", { name: /scrollable/ })).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("status")).toHaveTextContent("Loading applicants");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading applicants…");
+  });
+
+  it("names the list by its label, or 'this list', never by the grid id", async () => {
+    mockList("applications", () => 500);
+    setup({ id: "failedjobs", label: "Failed jobs" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load failed jobs");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("failedjobs");
+  });
+
+  it("falls back to 'this list' without a label", async () => {
+    mockList("applications", () => 500);
+    setup({ id: "failedjobs" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load this list");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("failedjobs");
+  });
+
+  it("shows the next step under the empty line, and not when filters hide the rows", async () => {
+    mockList("applications", () => ({ results: [], count: 0 }));
+    const onClick = vi.fn();
+    setup({
+      emptyMessage: {
+        noData: "No interviews yet.",
+        noMatch: "No interviews match your filters",
+        hint: "Schedule one from Applicants.",
+        action: { label: "Open Applicants", onClick },
+      },
+    });
+    expect(await screen.findByText("No interviews yet.")).toBeInTheDocument();
+    expect(screen.getByText("Schedule one from Applicants.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open Applicants" }));
+    expect(onClick).toHaveBeenCalled();
+  });
+
+  it("renders the empty-state action as a link when it has a destination", async () => {
+    mockList("applications", () => ({ results: [], count: 0 }));
+    setup({
+      emptyMessage: {
+        noData: "No jobs yet.",
+        noMatch: "No jobs match your filters",
+        action: { label: "Create a job", to: "/c/vdtc/jobs" },
+      },
+    });
+    expect(await screen.findByRole("link", { name: "Create a job" })).toHaveAttribute(
+      "href",
+      "/c/vdtc/jobs",
+    );
+  });
+
+  it("does not open a row for a click inside a row's menu (a portal outside the row)", async () => {
+    mockList("applications", () => ({ results: makeRows(2) }));
+    const opened: string[] = [];
+    setup({
+      onRowOpen: (r) => opened.push(r.id),
+      columns: [
+        ...columns,
+        {
+          key: "actions",
+          header: "Actions",
+          exportable: false,
+          render: (r) => (
+            <RowActions
+              name={r.id}
+              maxVisible={0}
+              actions={[{ label: "Archive", onClick: () => undefined }]}
+            />
+          ),
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    await screen.findByText("Candidate 1");
+    await user.click(screen.getByRole("button", { name: "More actions for id-1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    expect(opened).toEqual([]);
   });
 
   it("opens a row by click, Enter, and keyboard navigation; action buttons do not open it", async () => {

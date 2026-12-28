@@ -70,7 +70,7 @@ beforeEach(() => {
 
 describe("publish after a save that did not succeed (review H1)", () => {
   async function editAndWaitUntilPending(user: ReturnType<typeof userEvent.setup>) {
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     await user.click(screen.getByRole("button", { name: /^add section$/i }));
     await screen.findByText("Unsaved changes"); // the builder emitted and autosave holds it
   }
@@ -189,7 +189,7 @@ describe("autosave after a publish (review M2)", () => {
     await user.click(screen.getByRole("button", { name: /^add section$/i }));
     await waitFor(() => expect(puts).toHaveLength(1), { timeout: 8000 });
     expect(puts[0]?.expectedUpdatedAt).toBe(T1);
-    expect(screen.queryByText("Out of date")).not.toBeInTheDocument();
+    expect(screen.queryByText("Changed by someone else")).not.toBeInTheDocument();
   });
 });
 
@@ -220,7 +220,7 @@ describe("edits made while a save is in flight (review M1)", () => {
     );
     mountTab();
     const user = userEvent.setup({ delay: null });
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     const add = screen.getByRole("button", { name: /^add section$/i });
     await user.click(add);
     await first; // save 1 is in flight

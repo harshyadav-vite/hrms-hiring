@@ -46,7 +46,7 @@ import {
   type ResponseFormValues,
 } from "../schemas";
 import { isoToIst, istToIso } from "../time";
-import { MailFields } from "./MailFields";
+import { MailFields } from "@/shared/components/mail";
 import { PlaceFields } from "./PlaceFields";
 
 interface Props {

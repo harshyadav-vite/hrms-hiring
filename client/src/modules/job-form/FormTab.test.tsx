@@ -95,7 +95,7 @@ describe("FormTab autosave", () => {
     const puts = serve();
     mountTab();
     const user = userEvent.setup({ delay: null });
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     const add = screen.getByRole("button", { name: /^add section$/i });
     await user.click(add);
     await user.click(add);
@@ -105,17 +105,17 @@ describe("FormTab autosave", () => {
     expect(puts).toHaveLength(1);
     expect(puts[0]?.expectedUpdatedAt).toBe("2026-12-01T10:00:00.000Z");
     expect(puts[0]?.schema.sections).toHaveLength(4); // the locked block and three new sections
-    expect(await screen.findByText("All changes saved")).toBeInTheDocument();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
   it("uses the version of the last save for the next one", async () => {
     const puts = serve();
     mountTab();
     const user = userEvent.setup({ delay: null });
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     await user.click(screen.getByRole("button", { name: /^add section$/i }));
     await waitFor(() => expect(puts).toHaveLength(1), { timeout: 8000 });
-    await screen.findByText("All changes saved");
+    await screen.findByText("Saved");
     await user.click(screen.getByRole("button", { name: /^add section$/i }));
     await waitFor(() => expect(puts).toHaveLength(2), { timeout: 8000 });
     expect(puts[1]?.expectedUpdatedAt).toBe("2026-12-01T10:00:01.000Z");
@@ -132,13 +132,13 @@ describe("FormTab autosave", () => {
     );
     mountTab();
     const h = harness();
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     await addSectionWithTitle(h, "Mine");
     expect(
       await screen.findByText(/changed by someone else while you were editing/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
-    expect(screen.getByText("Out of date")).toBeInTheDocument();
+    expect(screen.getByText("Changed by someone else")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 1500));
     expect(calls).toBe(1);
   });
@@ -148,7 +148,7 @@ describe("FormTab autosave", () => {
     const onDirtyChange = vi.fn();
     mountTab(<FormTab {...props({ onDirtyChange })} />);
     const h = harness();
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     await addSectionWithTitle(h, "Dirty");
     await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true), { timeout: 8000 });
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false), { timeout: 8000 });
@@ -268,7 +268,7 @@ describe("FormTab publish", () => {
   it("hides editing and publishing for a read-only viewer", async () => {
     serve();
     mountTab(<FormTab {...props({ readOnly: true })} />);
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     expect(screen.queryByRole("button", { name: /publish version/i })).not.toBeInTheDocument();
     expect(screen.getByText("Read only")).toBeInTheDocument();
   });
@@ -283,7 +283,7 @@ describe("FormTab Fill from a list", () => {
       path: "/c/:company/jobs/:id",
     });
     const h = harness();
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     await addSectionWithTitle(h, "Extra");
     await addQuestion(h, "Extra", "dropdown", "Notice period");
     await screen.findByRole("textbox", { name: "Option 1" }); // the options editor is on screen
@@ -318,7 +318,7 @@ describe("FormTabPreview", () => {
     expect(within(preview).getByText("Resume")).toBeInTheDocument();
     expect(within(preview).queryByText("Notice period")).not.toBeInTheDocument();
     const h = harness();
-    await screen.findByRole("heading", { name: "Application form" });
+    await screen.findByTestId("form-version-line");
     await addSectionWithTitle(h, "Extra");
     await addQuestion(h, "Extra", "short_text", "Notice period");
     await waitFor(() => expect(within(preview).getByText("Notice period")).toBeInTheDocument(), {

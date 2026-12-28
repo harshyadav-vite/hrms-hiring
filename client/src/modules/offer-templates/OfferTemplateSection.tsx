@@ -64,7 +64,7 @@ export default function OfferTemplateSection({ company, jobId, readOnly }: JobBu
               disabled={set.isPending}
               onChange={(e) => void pick(e.target.value)}
               aria-describedby="job-offer-template-hint"
-              className="max-w-md rounded border border-[var(--color-border,#b8bec9)] px-3 py-2 font-normal"
+              className="max-w-md h-10 rounded-ui border border-line-strong bg-surface px-3 font-normal text-ink-1"
             >
               <option value="">No template chosen</option>
               {!known && template ? <option value={template.id}>{template.name}</option> : null}
@@ -82,7 +82,7 @@ export default function OfferTemplateSection({ company, jobId, readOnly }: JobBu
             <p className="text-sm">{template ? template.name : "No template chosen."}</p>
           </>
         )}
-        <span id="job-offer-template-hint" className="text-sm opacity-70">
+        <span id="job-offer-template-hint" className="text-sm text-ink-3">
           A job cannot be sent for review without one. Letters use the newest version of the
           template at the time they are made.
         </span>
@@ -101,7 +101,8 @@ export default function OfferTemplateSection({ company, jobId, readOnly }: JobBu
       ) : null}
       {effective?.isDraftSeed ? (
         <Alert severity="warning">
-          This is the DRAFT placeholder. Replace it with your real letter before offers are sent.
+          This is the draft placeholder letter. Replace it with your real letter before offers are
+          sent.
         </Alert>
       ) : null}
 

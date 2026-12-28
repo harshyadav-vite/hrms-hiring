@@ -12,21 +12,18 @@ import {
   type UserRow,
 } from "@/api/hooks/users";
 import { useGlobalPermission, useMe } from "@/shared/auth/permissions";
-import { createChoiceChip } from "@/shared/components/chips";
+import { ToneChip } from "@/shared/components/chips";
 import { useConfirm } from "@/shared/components/confirm";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
-import { Icon, IconAction } from "@/shared/components/feedback";
+import { Icon } from "@/shared/components/feedback";
 import { ImportButton } from "@/shared/components/import";
+import { RowActions } from "@/shared/components/layout-kit";
 import { PageHeader } from "@/shared/components/PageHeader/PageHeader";
+import { StatusBadge, statusOptions } from "@/shared/status";
 import { formatDateTime } from "@/shared/utils/format";
 import { BulkDeactivateDialog } from "../BulkDeactivateDialog";
 import { ResetPasswordDialog } from "../ResetPasswordDialog";
 import { UserDialog } from "../UserDialog";
-
-const StatusChip = createChoiceChip("user status", {
-  active: { label: "Active", tone: "success" },
-  inactive: { label: "Inactive", tone: "neutral" },
-});
 
 function CompanyChips({ user }: { user: UserRow }) {
   if (user.companies.length === 0 && !user.isTechnicalAdmin) {
@@ -34,11 +31,7 @@ function CompanyChips({ user }: { user: UserRow }) {
   }
   return (
     <span className="flex flex-wrap gap-1">
-      {user.isTechnicalAdmin ? (
-        <span className="rounded-ui bg-surface-3 px-1.5 text-xs font-semibold text-ink-2">
-          Technical admin
-        </span>
-      ) : null}
+      {user.isTechnicalAdmin ? <ToneChip tone="warning" label="Technical admin" /> : null}
       {user.companies.map((c) => (
         <span
           key={c.slug}
@@ -127,7 +120,7 @@ export default function UsersPage() {
     },
     {
       key: "roles",
-      header: "Role",
+      header: "Roles",
       hiddenByDefault: true,
       exportable: false,
       filter: {
@@ -153,12 +146,9 @@ export default function UsersPage() {
       sortable: true,
       filter: {
         type: "enum",
-        options: [
-          { value: "active", label: "Active" },
-          { value: "inactive", label: "Inactive" },
-        ],
+        options: statusOptions("active"),
       },
-      render: (u) => <StatusChip value={u.status} />,
+      render: (u) => <StatusBadge kind="active" value={u.status} />,
     },
     {
       key: "lastLoginAt",
@@ -172,36 +162,22 @@ export default function UsersPage() {
       exportable: false,
       width: 140,
       render: (u) => (
-        <span className="flex gap-0.5">
-          <IconAction
-            icon="Pencil"
-            label={`Edit ${u.fullName}`}
-            size="small"
-            onClick={() => setEditing(u)}
-          />
-          <IconAction
-            icon="KeyRound"
-            label={`Reset password for ${u.fullName}`}
-            size="small"
-            disabled={u.status !== "active"}
-            onClick={() => setResetting(u)}
-          />
-          {u.status === "active" ? (
-            <IconAction
-              icon="Ban"
-              label={`Deactivate ${u.fullName}`}
-              size="small"
-              onClick={() => void askDeactivate(u)}
-            />
-          ) : (
-            <IconAction
-              icon="RefreshCw"
-              label={`Reactivate ${u.fullName}`}
-              size="small"
-              onClick={() => void askReactivate(u)}
-            />
-          )}
-        </span>
+        <RowActions
+          name={u.fullName}
+          maxVisible={1}
+          actions={[
+            { label: "Edit", onClick: () => setEditing(u) },
+            {
+              label: "Reset password",
+              disabled: u.status !== "active",
+              disabledReason: "Reactivate the user first",
+              onClick: () => setResetting(u),
+            },
+            u.status === "active"
+              ? { label: "Deactivate", danger: true, onClick: () => void askDeactivate(u) }
+              : { label: "Reactivate", onClick: () => void askReactivate(u) },
+          ]}
+        />
       ),
     },
   ];

@@ -168,7 +168,7 @@ describe("MastersPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("checkbox", { name: "Select department Audit" }));
     await user.click(screen.getByRole("button", { name: "Deactivate" }));
-    const dialog = await settledDialog("Deactivate");
+    const dialog = await settledDialog("Deactivate 1 department?");
     await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
     expect(await within(dialog).findByText(/at least 3 characters/)).toBeInTheDocument();
     expect(body).toEqual({});

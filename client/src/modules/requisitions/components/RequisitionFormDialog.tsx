@@ -14,6 +14,7 @@ import {
   TextField,
   focusFirstInvalid,
 } from "@/shared/components/fields";
+import { FieldGroup } from "@/shared/components/layout-kit";
 import { onCtrlEnter } from "@/shared/layout/shortcuts";
 import {
   LIMITS,
@@ -164,7 +165,7 @@ export function RequisitionFormDialog({
                 {requisition.decisionNote}
               </Alert>
             ) : null}
-            <div className="grid gap-3 md:grid-cols-2">
+            <FieldGroup title="Role">
               <TextField<RequisitionFormValues>
                 name="roleTitle"
                 label="Role title"
@@ -185,14 +186,6 @@ export function RequisitionFormDialog({
                 required
                 options={REASON_OPTIONS}
                 placeholder="Select a reason"
-              />
-              <TextField<RequisitionFormValues>
-                name="openings"
-                label="Openings"
-                required
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={4}
               />
               <TextField<RequisitionFormValues>
                 name="grade"
@@ -229,27 +222,44 @@ export function RequisitionFormDialog({
                   />
                 </>
               ) : null}
+            </FieldGroup>
+            <FieldGroup title="Openings, budget and dates">
+              <TextField<RequisitionFormValues>
+                name="openings"
+                label="Openings"
+                required
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                hint="How many people to hire for this role"
+              />
+              <DateField<RequisitionFormValues>
+                name="targetJoining"
+                label="Target joining date"
+                hint="DD-MM-YYYY, when the new hire should ideally start"
+              />
               <MoneyField<RequisitionFormValues>
                 name="budgetMin"
-                label="Budget from (per year)"
-                hint="Whole rupees per year, for example 6,00,000"
+                label="Budget from (₹ per year)"
+                hint="Whole rupees, for example 6,00,000"
               />
               <MoneyField<RequisitionFormValues>
                 name="budgetMax"
-                label="Budget to (per year)"
-                hint="Whole rupees per year"
+                label="Budget to (₹ per year)"
+                hint="Whole rupees, for example 9,00,000"
               />
-              <DateField<RequisitionFormValues> name="targetJoining" label="Target joining date" />
-            </div>
-            <TextField<RequisitionFormValues>
-              name="justification"
-              label="Justification"
-              required={replacement || rehire}
-              multiline
-              rows={3}
-              maxLength={LIMITS.justification}
-              hint={justificationHint(reason)}
-            />
+            </FieldGroup>
+            <FieldGroup title="Justification" columns={1}>
+              <TextField<RequisitionFormValues>
+                name="justification"
+                label="Justification"
+                required={replacement || rehire}
+                multiline
+                rows={3}
+                maxLength={LIMITS.justification}
+                hint={justificationHint(reason)}
+              />
+            </FieldGroup>
           </DialogContent>
           <DialogActions>
             <Button variant="text" onClick={() => void close()}>

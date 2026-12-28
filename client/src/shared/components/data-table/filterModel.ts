@@ -82,7 +82,7 @@ export function buildChips<Row>(
       if (v === "true" || v === "false") {
         chips.push({
           id: key,
-          text: `${header}: ${v === "true" ? "Yes" : "No"}`,
+          text: `${header}: ${v === "true" ? (def.trueLabel ?? "Yes") : (def.falseLabel ?? "No")}`,
           patch: { [key]: null },
         });
       }

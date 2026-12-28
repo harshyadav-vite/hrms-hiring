@@ -1,17 +1,10 @@
-import {
-  Alert,
-  Button,
-  Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { toastApiError } from "@/api/errors";
 import { downloadCompanyDocument } from "@/api/hooks/documents";
 import { useCheckOfferTemplate, useOfferTemplate, type CheckResult } from "@/api/hooks/offers";
+import { ToneChip } from "@/shared/components/chips";
 import { Icon } from "@/shared/components/feedback";
 import { formatDateTime } from "@/shared/utils/format";
 import { CheckFindings } from "./CheckFindings";
@@ -53,7 +46,11 @@ export function TemplateDetailDialog({
     <Dialog open onClose={onClose} fullWidth maxWidth="md" aria-labelledby={titleId}>
       <DialogTitle id={titleId}>{row ? row.name : "Offer letter template"}</DialogTitle>
       <DialogContent className="flex flex-col gap-4">
-        {detail.isPending ? <p role="status">Loading…</p> : null}
+        {detail.isPending ? (
+          <p role="status" className="text-sm text-ink-3">
+            Loading the template…
+          </p>
+        ) : null}
         {detail.isError ? (
           <Alert severity="error" role="alert">
             The template could not be loaded.
@@ -66,21 +63,20 @@ export function TemplateDetailDialog({
                 Version {row.version} of {row.versionCount}
               </span>
               {row.isDraftSeed ? (
-                <Chip size="small" color="warning" label="DRAFT placeholder: replace before use" />
+                <ToneChip tone="warning" label="Draft placeholder: replace before use" />
               ) : null}
-              <Chip
-                size="small"
-                color={row.salaryCheckPassed ? "success" : "error"}
+              <ToneChip
+                tone={row.salaryCheckPassed ? "success" : "danger"}
                 label={row.salaryCheckPassed ? "Passed the checks" : "Did not pass the checks"}
               />
-              <span className="opacity-70">
+              <span className="text-ink-3">
                 {row.fileName} · updated {formatDateTime(row.updatedAt)}
               </span>
             </div>
             <div>
               <h3 className="mb-1 text-sm font-semibold">Merge fields used</h3>
               {row.mergeFields.length === 0 ? (
-                <p className="text-sm opacity-70">None.</p>
+                <p className="text-sm text-ink-3">None.</p>
               ) : (
                 <p className="font-mono text-sm">{row.mergeFields.join(", ")}</p>
               )}
@@ -96,7 +92,7 @@ export function TemplateDetailDialog({
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-sm opacity-70">
+              <p className="mt-1 text-sm text-ink-3">
                 Letters use the newest version at the time they are made; letters already made keep
                 the version they used.
               </p>

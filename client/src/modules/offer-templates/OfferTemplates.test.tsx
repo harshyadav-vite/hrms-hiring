@@ -328,7 +328,7 @@ describe("OfferTemplateSection (tab 6)", () => {
       effective: row({ id: "t2", name: "Offer letter (DRAFT)", isDraftSeed: true }),
     });
     renderSection(["offer_templates.manage", "offers.view"]);
-    expect(await screen.findByText(/This is the DRAFT placeholder/, {}, WAIT)).toBeVisible();
+    expect(await screen.findByText(/This is the draft placeholder/, {}, WAIT)).toBeVisible();
     expect(screen.getByRole("button", { name: "Preview with sample data" })).toBeVisible();
   });
 

@@ -4,10 +4,12 @@ import { toast } from "sonner";
 import { normalizeError, toastApiError } from "@/api/errors";
 import { useCloneJob, useJobAction, type JobAction, type JobDetail } from "@/api/hooks/jobs";
 import { useConfirm, type ConfirmOptions } from "@/shared/components/confirm";
+import { sentenceCase } from "@/shared/status";
 import { formatDateLong, formatDateTime } from "@/shared/utils/format";
 import { JobStateChip } from "../components/StateChip";
 import { ReopenDialog } from "../components/ReopenDialog";
 import { READINESS_LABEL, READINESS_TAB } from "../schemas";
+import { BUILDER_TABS } from "./sectionRegistry";
 
 export type StateAction = Exclude<JobAction, "clone">;
 
@@ -119,16 +121,20 @@ export interface MissingItems {
   details: string[];
 }
 
+function tabLabel(id: string | undefined): string {
+  return BUILDER_TABS.find((t) => t.id === id)?.label ?? "the tab";
+}
+
 function MissingList({ items, onGo }: { items: MissingItems; onGo(tab: string): void }) {
   const codes = [...items.details, ...items.missing];
   return (
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {codes.map((code) => (
         <li key={code} className="flex items-center justify-between gap-2 text-sm">
-          <span>{READINESS_LABEL[code] ?? code}</span>
+          <span>{READINESS_LABEL[code] ?? sentenceCase(code)}</span>
           {READINESS_TAB[code] ? (
             <Button size="small" variant="text" onClick={() => onGo(READINESS_TAB[code] ?? "details")}>
-              Go to tab
+              {`Open ${tabLabel(READINESS_TAB[code])}`}
             </Button>
           ) : null}
         </li>

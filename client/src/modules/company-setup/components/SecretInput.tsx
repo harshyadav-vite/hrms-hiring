@@ -59,7 +59,7 @@ export function SecretInput<T extends FieldValues>(props: SecretInputProps<T>) {
             <span
               id={a11y.id}
               aria-describedby={a11y["aria-describedby"]}
-              className="inline-flex h-10 w-full items-center rounded border border-line px-3 text-ink-3"
+              className="inline-flex h-10 w-full items-center rounded-ui border border-line-strong bg-surface-2 px-3 text-ink-3"
             >
               <span aria-hidden="true">••••••••</span>
               <span className="sr-only">

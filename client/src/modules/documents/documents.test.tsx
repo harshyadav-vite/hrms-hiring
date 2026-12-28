@@ -366,7 +366,7 @@ describe("DocumentsTab", () => {
   it("lists items with their states, shows the first file in the viewer and passes axe", async () => {
     mockStaff(submitted());
     const { container } = wrap(<DocumentsTab company="vdtc" application={detail} />, HM);
-    expect(await screen.findByText("Submitted, to check")).toBeInTheDocument();
+    expect(await screen.findByText("Submitted to check")).toBeInTheDocument();
     expect(screen.getByText("Due 10-12-2026")).toBeInTheDocument();
     expect(screen.getByTestId("viewer")).toHaveTextContent("pan.pdf");
     expect(screen.getByText("17-05-1990")).toBeInTheDocument();
@@ -381,15 +381,15 @@ describe("DocumentsTab", () => {
     expect(calls.posts[0]?.url).toBe("/api/v1/c/vdtc/document-submissions/sub-qpancard/verify");
   });
 
-  it("marks Needs re-upload with a required reason; Send back stays off until one is marked", async () => {
+  it("asks for a re-upload with a required reason; Send back stays off until one is marked", async () => {
     const { calls, state } = mockStaff(submitted());
     wrap(<DocumentsTab company="vdtc" application={detail} />, HM);
     const user = userEvent.setup();
     const sendBack = await screen.findByRole("button", { name: "Send back" });
     expect(sendBack).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Needs re-upload for PAN card" }));
+    await user.click(screen.getByRole("button", { name: "Ask for re-upload of PAN card" }));
     const dialog = await screen.findByRole("alertdialog");
-    const confirmButton = within(dialog).getByRole("button", { name: "Needs re-upload" });
+    const confirmButton = within(dialog).getByRole("button", { name: "Ask for re-upload" });
     await user.click(confirmButton);
     expect(calls.posts).toHaveLength(0); // the reason is required
     await user.type(
@@ -405,7 +405,7 @@ describe("DocumentsTab", () => {
         files: [PAN_FILE],
       }),
     ]);
-    await user.click(within(dialog).getByRole("button", { name: "Needs re-upload" }));
+    await user.click(within(dialog).getByRole("button", { name: "Ask for re-upload" }));
     await waitFor(() => expect(calls.posts).toHaveLength(1));
     expect(calls.posts[0]).toMatchObject({
       url: "/api/v1/c/vdtc/document-submissions/sub-qpancard/send-back",
@@ -490,12 +490,12 @@ describe("DocumentsTab", () => {
   it("hides cancel from the hiring manager and every review button from a view-only user", async () => {
     mockStaff(submitted());
     const hm = wrap(<DocumentsTab company="vdtc" application={detail} />, HM);
-    await screen.findByText("Submitted, to check");
+    await screen.findByText("Submitted to check");
     expect(screen.queryByRole("button", { name: "Cancel request" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Verify PAN card" })).toBeInTheDocument();
     hm.unmount();
     wrap(<DocumentsTab company="vdtc" application={detail} />, VIEW_ONLY);
-    await screen.findByText("Submitted, to check");
+    await screen.findByText("Submitted to check");
     expect(screen.queryByRole("button", { name: /Verify PAN card/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send back" })).not.toBeInTheDocument();
   });

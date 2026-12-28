@@ -48,7 +48,7 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
     v16.saveState({ rehireReqId: id });
 
     await expect(
-      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Approved — locked|Submitted/)).first(),
+      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Locked: it can no longer be edited|Waiting for approval/)).first(),
     ).toBeVisible({ timeout: 20_000 });
     if ((await page.getByRole("button", { name: "Edit", exact: true }).count()) === 0) return;
 
@@ -60,10 +60,10 @@ test.describe("U59 flow 4: rehire requisition to job with defaults", () => {
     await edit.getByRole("button", { name: "Save", exact: true }).click();
     await expect(edit).toHaveCount(0, { timeout: 20_000 });
 
-    await page.getByRole("button", { name: "Submit for approval", exact: true }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Submit for approval?" });
+    await page.getByRole("button", { name: "Send for approval", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Send for approval?" });
     await confirm.getByRole("button", { name: "Submit", exact: true }).click();
-    await expect(page.getByText(/submitted|Submitted/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Waiting for approval|Sent for approval/).first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
 

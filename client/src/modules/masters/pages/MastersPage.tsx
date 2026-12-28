@@ -15,7 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentCompany, usePermission } from "@/shared/auth";
 import { selectionBody } from "@/shared/components/bulk/types";
-import { createChoiceChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/data-table";
 import { Icon, NotFoundPage } from "@/shared/components/feedback";
 import { ImportButton, TemplateDownloadLink } from "@/shared/components/import";
@@ -25,11 +25,6 @@ import { DeactivateDialog } from "../components/DeactivateDialog";
 import { AnswerListDialog } from "../components/AnswerListDialog";
 import { MasterFormDialog } from "../components/MasterFormDialog";
 import { UnlistedSkillsBanner, UnlistedSkillsTable } from "../components/UnlistedSkills";
-
-const StatusChip = createChoiceChip("status", {
-  active: { label: "Active", tone: "success" },
-  inactive: { label: "Inactive", tone: "neutral" },
-});
 
 function columnsFor(config: MasterKindConfig): ColumnDef<MasterRow>[] {
   const cols: ColumnDef<MasterRow>[] = [
@@ -103,7 +98,7 @@ function columnsFor(config: MasterKindConfig): ColumnDef<MasterRow>[] {
           { value: "inactive", label: "Inactive" },
         ],
       },
-      render: (r) => <StatusChip value={r.status} />,
+      render: (r) => <StatusBadge kind="active" value={r.status} />,
     },
     {
       key: "createdAt",
@@ -153,7 +148,11 @@ function MastersNav({ active, badge }: { active: string; badge: number }) {
                   {k.title}
                   {k.kind === "skills" && badge > 0 ? (
                     <span
-                      className="rounded-full bg-warning px-1.5 text-xs font-semibold text-white"
+                      className="rounded-full px-1.5 text-xs font-semibold"
+                      style={{
+                        background: "var(--chip-warning-bg)",
+                        color: "var(--chip-warning-fg)",
+                      }}
                       title="Skills used on jobs that are not in the list yet"
                     >
                       {badge}
@@ -233,7 +232,7 @@ function MasterGrid({ config, company }: { config: MasterKindConfig; company: st
   return (
     <>
       <PageHeader
-        title="Masters"
+        title={`Masters · ${config.title}`}
         subtitle="Lists used across requisitions, jobs and applications."
         actions={
           canManage ? (

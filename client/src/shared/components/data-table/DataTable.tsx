@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { useCurrentCompany } from "@/shared/auth";
 import { Icon } from "@/shared/components/feedback";
@@ -37,7 +38,7 @@ import { FilterPanel } from "./FilterPanel";
 import { Pagination } from "./Pagination";
 import { ScrollRegion } from "./ScrollRegion";
 import { ariaSortFor, cycleSort, formatSort, parseSort } from "./sort";
-import type { ColumnDef, DataTableProps } from "./types";
+import type { BulkAction, ColumnDef, DataTableProps } from "./types";
 import { useColumnPrefs } from "./useColumnPrefs";
 
 const SKELETON_ROWS = 8;
@@ -46,6 +47,16 @@ const INTERACTIVE = "a,button,input,select,textarea,label,[role='checkbox'],[dat
 function humanize(id: string): string {
   const s = id.replace(/[-_.]+/g, " ").trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Data";
+}
+
+/** "Applicants" -> "applicants" for running text; an acronym ("HR admins") keeps its capitals. */
+function inSentence(label: string): string {
+  const t = label.trim();
+  if (!t) return "this list";
+  const second = t.charAt(1);
+  return second && second === second.toUpperCase() && second !== second.toLowerCase()
+    ? t
+    : t.charAt(0).toLowerCase() + t.slice(1);
 }
 
 function defaultCell(value: unknown): ReactNode {
@@ -86,6 +97,8 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   } = props;
 
   const tableLabel = label ?? `${humanize(id)} list`;
+  // Loading and error texts name the list by its label, never by the grid id.
+  const listNoun = inSentence(label ?? "");
   const url = useUrlFilters(id, defaultSort ? { defaultSort } : {});
   const searchRef = useRef<HTMLInputElement>(null);
   const routeCompany = useCurrentCompany()?.slug;
@@ -164,7 +177,11 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     return f;
   }, [url.filters, url.search, fixedParams]);
   const sel = useRowSelection<Row>(getRowId, { filter: filterParams, total: count ?? 0 });
-  const [result, setResult] = useState<{ result: BulkResult; label: string } | null>(null);
+  const [result, setResult] = useState<{
+    result: BulkResult;
+    label: string;
+    wording?: BulkAction<Row>["resultWording"];
+  } | null>(null);
 
   // A different filter means a different set of rows: drop the selection and say so.
   const filterSig = JSON.stringify(filterParams);
@@ -244,6 +261,8 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
 
   const onRowClick = (e: MouseEvent<HTMLTableRowElement>, row: Row) => {
     if (!onRowOpen || e.defaultPrevented) return;
+    // React bubbles clicks from portals (a row's "More" menu, a dialog) up to the row: ignore them.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     if ((e.target as HTMLElement).closest(INTERACTIVE)) return;
     // A text selection drag must not open the row.
     if (window.getSelection()?.toString()) return;
@@ -257,9 +276,9 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   };
   const hasFilters = url.activeCount > 0;
   const statusText = firstLoad
-    ? `Loading ${humanize(id).toLowerCase()}…`
+    ? `Loading ${listNoun}…`
     : query.isError
-      ? "Could not load the list."
+      ? `Could not load ${listNoun}.`
       : count === undefined
         ? ""
         : `${formatNumber(count)} ${count === 1 ? "result" : "results"}`;
@@ -344,7 +363,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
           allMatching={sel.allMatching}
           onClear={sel.clear}
           onResult={(r, action) => {
-            setResult({ result: r, label: action.label });
+            setResult({ result: r, label: action.label, wording: action.resultWording });
             void queryClient.invalidateQueries({
               queryKey: listKeyPrefix(
                 endpoint,
@@ -381,7 +400,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
           <SkeletonTable columns={visibleColumns} />
         ) : query.isError ? (
           <div className="dt-state" role="alert">
-            <strong>Could not load {humanize(id).toLowerCase()}</strong>
+            <strong>Could not load {listNoun}</strong>
             <span>Check your connection and try again.</span>
             <Button variant="contained" onClick={() => void query.refetch()}>
               Retry
@@ -390,6 +409,18 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
         ) : rows.length === 0 ? (
           <div className="dt-state">
             <strong>{hasFilters ? emptyMessage.noMatch : emptyMessage.noData}</strong>
+            {!hasFilters && emptyMessage.hint ? <span>{emptyMessage.hint}</span> : null}
+            {!hasFilters && emptyMessage.action ? (
+              emptyMessage.action.to ? (
+                <Button variant="outlined" component={Link} to={emptyMessage.action.to}>
+                  {emptyMessage.action.label}
+                </Button>
+              ) : (
+                <Button variant="outlined" onClick={emptyMessage.action.onClick}>
+                  {emptyMessage.action.label}
+                </Button>
+              )
+            ) : null}
             {hasFilters && (
               <Button variant="outlined" onClick={clearAll}>
                 Clear all filters
@@ -502,6 +533,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
         <BulkResultDialog
           result={result.result}
           actionLabel={result.label}
+          {...(result.wording ?? {})}
           {...(bulkResultActions ? { extraActions: bulkResultActions(result.result) } : {})}
           onClose={() => setResult(null)}
         />

@@ -343,13 +343,13 @@ describe("ReleaseDialog", () => {
     expect(within(dialog).queryByTestId("viewer")).not.toBeInTheDocument();
   });
 
-  it("blocks the release of the DRAFT placeholder template", async () => {
+  it("blocks the release of the draft placeholder template", async () => {
     mockStaff(letters(), ["DRAFT_TEMPLATE"]);
     wrap(<ReleaseDialog company="vdtc" application={row} onDone={vi.fn()} onClose={vi.fn()} />, HM);
     const dialog = await screen.findByRole("dialog");
     const user = await fill(dialog);
     await user.click(within(dialog).getByRole("button", { name: "Preview" }));
-    expect(await within(dialog).findByText(/still uses the DRAFT placeholder/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/still uses the draft placeholder/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Release letter" })).toBeDisabled();
   });
 

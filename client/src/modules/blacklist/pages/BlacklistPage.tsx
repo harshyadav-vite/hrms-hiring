@@ -18,7 +18,7 @@ import { DataTable, type BulkAction, type ColumnDef } from "@/shared/components/
 import { Icon, NotFoundPage } from "@/shared/components/feedback";
 import { ImportButton, TemplateDownloadLink } from "@/shared/components/import";
 import { PageHeader } from "@/shared/components/PageHeader";
-import { formatDateTime } from "@/shared/utils/format";
+import { EMPTY, formatDateTime } from "@/shared/utils/format";
 import { REASON_OPTIONS, ReasonChip, StatusChip } from "../chips";
 import { clearKnownBlocked } from "../blockedCache";
 import { AddDialog } from "../components/AddDialog";
@@ -27,7 +27,11 @@ import { EntryDialog } from "../components/EntryDialog";
 import { REASON_TEXT_MAX, REASON_TEXT_MIN } from "../schemas";
 
 function masked(value: string) {
-  return value ? <span className="font-mono">{value}</span> : <span className="text-ink-3">—</span>;
+  return value ? (
+    <span className="font-mono">{value}</span>
+  ) : (
+    <span className="text-ink-3">{EMPTY}</span>
+  );
 }
 
 /** Route `blacklist`: every entry (blocks apply to all companies), add, remove, import, export. */
@@ -118,7 +122,7 @@ export default function BlacklistPage() {
         key: "active",
         header: "Status",
         width: 130,
-        filter: { type: "boolean" },
+        filter: { type: "boolean", trueLabel: "Blocked", falseLabel: "Removed" },
         render: (r) => (
           <Tooltip
             title={r.active ? "" : `Removed: ${r.removeReason}`}
@@ -237,7 +241,7 @@ export default function BlacklistPage() {
         columns={columns}
         getRowId={(r) => r.id}
         getRowLabel={(r) => `Select entry ${r.emailMasked || r.phoneMasked}`}
-        searchPlaceholder="Search by masked email, phone or note"
+        searchPlaceholder="Search by email or phone as shown, or the note"
         defaultSort="-addedAt"
         density="compact"
         exportScreen="Blacklist"
@@ -245,8 +249,14 @@ export default function BlacklistPage() {
         bulkActions={bulkActions}
         onRowOpen={(r) => setViewing({ entry: r, justAdded: false })}
         emptyMessage={{
-          noData: "Nobody is blacklisted yet",
+          noData: "Nobody is blacklisted yet.",
           noMatch: "No entries match your filters",
+          ...(canManage
+            ? {
+                hint: "Block an email or phone so it cannot apply again.",
+                action: { label: "Add to blacklist", onClick: () => setAdding(true) },
+              }
+            : { hint: "Blocked emails and phones appear here." }),
         }}
       />
       {adding ? (

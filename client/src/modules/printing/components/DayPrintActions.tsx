@@ -6,7 +6,7 @@ import { Icon } from "@/shared/components/feedback";
 import { ResumesDialog } from "./ResumesDialog";
 
 /**
- * "Print batch" (every sheet of the day, one per page, slot order) and "Resumes PDF" (merged, in
+ * "Print day sheets" (every sheet of the day, one per page, slot order) and "Resumes PDF" (merged, in
  * the viewer) for an interview-day screen. Shown to holders of `applications.print`; the server
  * checks the key on the job and logs every print.
  */
@@ -25,7 +25,7 @@ export function DayPrintActions({ company, batchId }: { company: string; batchId
         target="_blank"
         rel="noopener"
       >
-        Print batch
+        Print day sheets
       </Button>
       <Button
         variant="outlined"

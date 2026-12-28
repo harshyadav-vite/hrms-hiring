@@ -91,7 +91,7 @@ export function UploadDialog({ company, open, defaultName = "", onClose }: Uploa
               {fields.data.map((f) => (
                 <li key={f.name}>
                   <code className="font-mono">{`{{ ${f.name} }}`}</code>
-                  <span className="opacity-70"> — {f.description}</span>
+                  <span className="text-ink-3"> — {f.description}</span>
                 </li>
               ))}
             </ul>
@@ -108,15 +108,15 @@ export function UploadDialog({ company, open, defaultName = "", onClose }: Uploa
               onChange={(e) => setName(e.target.value)}
               aria-describedby="template-name-hint"
               aria-invalid={nameError ? true : undefined}
-              className="rounded border border-[var(--color-border,#b8bec9)] px-3 py-2 font-normal"
+              className="h-10 rounded-ui border border-line-strong bg-surface px-3 font-normal text-ink-1"
             />
           </label>
-          <span id="template-name-hint" className="text-sm opacity-70">
+          <span id="template-name-hint" className="text-sm text-ink-3">
             Leave blank to use the file name. A new upload under an existing name becomes its next
             version; letters already made keep the version they used.
           </span>
           {nameError ? (
-            <span role="alert" className="text-sm text-[var(--color-danger,#b02020)]">
+            <span role="alert" className="text-sm text-danger">
               {nameError}
             </span>
           ) : null}

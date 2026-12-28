@@ -135,7 +135,7 @@ test.describe("Vite hiring loop", () => {
     await imap.getByLabel(/^Security/).selectOption("ssl");
     await imap.getByLabel(/^Login name/).fill("mailer@vite.co.in");
     await replaceSecret(imap).then(() => imap.getByLabel(/^Password/).fill("not-a-real-password-U33"));
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save mail server" }).click();
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByText(/No mail server was contacted|Test passed/).first()).toBeVisible({ timeout: 30_000 });
   });
@@ -143,7 +143,7 @@ test.describe("Vite hiring loop", () => {
   test("technical admin adds and tests the sender (E01 set-up)", async ({ page, request }) => {
     await signInBootstrapAdmin(page, request);
     // Sender: one address on the allowed domain, tested, then made the default. The list shows each
-    // sender as a row; the Test button is named "Test <address>".
+    // sender as a row; the test button is named "Send a test from <address>".
     await openPath(page, `/c/${COMPANY}/settings/senders`);
     const row = page.getByRole("row").filter({ hasText: SENDER_EMAIL });
     const listed = await row.first().waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
@@ -156,7 +156,7 @@ test.describe("Vite hiring loop", () => {
       await expect(sender).toHaveCount(0, { timeout: 20_000 });
     }
     await expect(row).toBeVisible();
-    await page.getByRole("button", { name: `Test ${SENDER_EMAIL}` }).click();
+    await page.getByRole("button", { name: `Send a test from ${SENDER_EMAIL}` }).click();
     await expect(page.getByText(/Test message sent|Test passed/).first()).toBeVisible({ timeout: 30_000 });
     const isDefault = await row.getByText("Default", { exact: true }).first().waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
     if (!isDefault) {
@@ -242,7 +242,7 @@ test.describe("Vite job post from requisition to publication", () => {
 
     // Wait for the detail page to render its actions (count() does not wait, so it cannot be trusted alone).
     await expect(
-      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Approved — locked|Submitted/)).first(),
+      page.getByRole("button", { name: "Edit", exact: true }).or(page.getByText(/Locked: it can no longer be edited|Waiting for approval/)).first(),
     ).toBeVisible({ timeout: 20_000 });
     // A rerun on the same database finds the requisition already decided: nothing left to submit.
     if ((await page.getByRole("button", { name: "Edit", exact: true }).count()) === 0) return;
@@ -263,11 +263,11 @@ test.describe("Vite job post from requisition to publication", () => {
     await edit.getByRole("button", { name: "Save", exact: true }).click();
     await expect(edit).toHaveCount(0, { timeout: 20_000 });
 
-    await page.getByRole("button", { name: "Submit for approval", exact: true }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Submit for approval?" });
+    await page.getByRole("button", { name: "Send for approval", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Send for approval?" });
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Submit", exact: true }).click();
-    await expect(page.getByText(/submitted|Submitted/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Waiting for approval|Sent for approval/).first()).toBeVisible({ timeout: 20_000 });
     await expectNoIsoTimestamps(page);
   });
 
@@ -275,11 +275,11 @@ test.describe("Vite job post from requisition to publication", () => {
     await signInAs(page, "vite.hrAdmin");
     await openPath(page, `/c/${COMPANY}/requisitions/${requireState("requisitionId")}`);
     await expect(
-      page.getByRole("button", { name: "Approve", exact: true }).or(page.getByText("Approved — locked")).first(),
+      page.getByRole("button", { name: "Approve", exact: true }).or(page.getByText("Locked: it can no longer be edited")).first(),
     ).toBeVisible({ timeout: 20_000 });
     // A rerun finds the requisition approved already.
     if ((await page.getByRole("button", { name: "Approve", exact: true }).count()) === 0) {
-      await expect(page.getByText("Approved — locked").first()).toBeVisible();
+      await expect(page.getByText("Locked: it can no longer be edited").first()).toBeVisible();
       return;
     }
     await page.getByRole("button", { name: "Approve", exact: true }).click();
@@ -645,7 +645,7 @@ test.describe("Vite screening and bulk scheduling", () => {
     await dialog.getByRole("radio", { name: "Virtual" }).check();
     await dialog.getByLabel(/^Meeting link/).fill(MEETING_URL);
     await dialog.getByLabel(/^First slot/).fill("10:00 AM");
-    await dialog.getByLabel(/^Gap \(minutes\)/).fill("30");
+    await dialog.getByLabel(/^Gap between slots \(minutes\)/).fill("30");
     await dialog.getByRole("button", { name: /^Send 1 invitation/ }).click();
 
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
@@ -824,12 +824,12 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await signInAs(page, "vite.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Documents/ }).click();
-    await expect(page.getByText("Submitted, to check").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Submitted to check").first()).toBeVisible({ timeout: 20_000 });
     // Review is open only while the request is Submitted, so the item to fix is flagged before the other is verified.
-    await page.getByRole("button", { name: `Needs re-upload for ${ITEMS[1]}`, exact: true }).click();
+    await page.getByRole("button", { name: `Ask for re-upload of ${ITEMS[1]}`, exact: true }).click();
     const ask = page.getByRole("alertdialog").or(page.getByRole("dialog")).last();
     await ask.getByLabel("What should the candidate fix?").fill(SEND_BACK_REASON);
-    await ask.getByRole("button", { name: "Needs re-upload", exact: true }).click();
+    await ask.getByRole("button", { name: "Ask for re-upload", exact: true }).click();
     await expect(page.getByText(`Reason given: ${SEND_BACK_REASON}`)).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Send back", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Send back to the candidate" });
@@ -857,7 +857,7 @@ test.describe("Vite documents, interview-day print and offer", () => {
     await signInAs(page, "vite.hiringManager");
     await openPath(page, requireState("applicantPath"));
     await page.getByRole("tab", { name: /Documents/ }).click();
-    await expect(page.getByText(/Submitted, to check|Documents verified/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Submitted to check|Documents verified/).first()).toBeVisible({ timeout: 20_000 });
     // The optional salary slip first, then the required Aadhaar card: that one completes the request.
     for (const item of [...ITEMS].reverse()) {
       // A rerun on the same database finds the item verified already (no Verify button).

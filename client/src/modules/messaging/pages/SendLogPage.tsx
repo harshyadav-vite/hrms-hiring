@@ -74,7 +74,7 @@ export default function SendLogPage() {
     { key: "triggeredBy", header: "Triggered by" },
     {
       key: "state",
-      header: "State",
+      header: "Status",
       sortable: true,
       filter: { type: "enum", options: STATE_OPTIONS },
       render: (r) => <StateChip value={r.state} />,
@@ -97,15 +97,15 @@ export default function SendLogPage() {
   return (
     <div className="flex flex-col gap-3">
       <PageHeader
-        title="Send log"
-        subtitle="Every email this company sent or tried to send. Codes and password links are hidden."
+        title="Sent messages"
+        subtitle="Every email and WhatsApp message this company sent or tried to send. Codes and password links are hidden."
       />
       <DataTable<MessageRow>
         id="send-log"
         endpoint="/outbound-messages"
         columns={columns}
         getRowId={(r) => r.id}
-        label="Send log"
+        label="Sent messages"
         searchPlaceholder="Search by subject or sender"
         defaultSort="-queuedAt"
         emptyMessage={{
@@ -113,7 +113,7 @@ export default function SendLogPage() {
           noMatch: "No emails match your filters",
         }}
         onRowOpen={(r) => open(r.id)}
-        exportScreen="Send log"
+        exportScreen="Sent messages"
       />
       {messageId ? (
         <MessageDialog

@@ -75,7 +75,7 @@ test.describe("U59 flow 1: shortlist and schedule from the job page", () => {
     await dialog.getByLabel(/^Date/).fill(INTERVIEW_DATE);
     await dialog.getByLabel(/^Venue/).fill("VDTC office, conference room 2");
     await dialog.getByLabel(/^First slot/).fill("11:00 AM");
-    await dialog.getByLabel(/^Gap \(minutes\)/).fill("30");
+    await dialog.getByLabel(/^Gap between slots \(minutes\)/).fill("30");
     await dialog.getByRole("button", { name: /^Send 1 invitation/ }).click({ timeout: 30_000 });
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     // The result dialog opens next and hides the page behind it: read it, then close it.

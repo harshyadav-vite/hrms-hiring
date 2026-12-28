@@ -11,10 +11,10 @@ import {
   type ScoreGridRowInput,
 } from "@/api/hooks/assessments";
 import { useCompany } from "@/shared/auth";
-import { ToneChip } from "@/shared/components/chips";
+import { StatusBadge } from "@/shared/status";
 import { ForbiddenPage, Icon, LoadingScreen, NotFoundPage } from "@/shared/components/feedback";
 import { PageHeader } from "@/shared/components/PageHeader";
-import { formatDate, formatScore, formatTime } from "@/shared/utils/format";
+import { EMPTY, formatDate, formatScore, formatTime } from "@/shared/utils/format";
 import { DayPrintActions } from "@/modules/printing/components/DayPrintActions";
 import { REASON_MAX, REMARK_MAX, marksProblem, marksToNumber } from "../schemas";
 
@@ -103,7 +103,7 @@ function toInput(row: ScoreGridRow, draft: Draft): ScoreGridRowInput {
 
 const cell = "px-2 py-1 align-top";
 const input =
-  "h-8 w-full rounded border border-line bg-surface px-2 text-sm text-ink-1 focus:outline-2 focus:outline-offset-1 focus:outline-[var(--focus)]";
+  "h-8 w-full rounded-ui border border-line-strong bg-surface px-2 text-sm text-ink-1 focus:outline-2 focus:outline-offset-1 focus:outline-[var(--focus)]";
 
 function ErrorText({ id, text }: { id: string; text?: string }) {
   return text ? (
@@ -313,7 +313,7 @@ function GridBody({
               </tr>
             </thead>
             <tbody>
-              {grid.rows.map((row, index) => {
+              {grid.rows.map((row) => {
                 const id = row.applicationId;
                 const draft = draftOf(row);
                 const scored = row.result !== null;
@@ -389,7 +389,7 @@ function GridBody({
                           <ErrorText id={`${base}-marks-err`} text={mine.marks} />
                         </div>
                       ) : (
-                        <span className="text-ink-3">—</span>
+                        <span className="text-ink-3">{EMPTY}</span>
                       )}
                     </td>
                     <td className={cell}>
@@ -414,7 +414,7 @@ function GridBody({
                           <ErrorText id={`${base}-set-err`} text={mine.setLabel} />
                         </>
                       ) : (
-                        <span className="text-ink-3">—</span>
+                        <span className="text-ink-3">{EMPTY}</span>
                       )}
                     </td>
                     <td className={cell}>
@@ -455,14 +455,12 @@ function GridBody({
                     <td className={`${cell} whitespace-nowrap`}>
                       {scored ? (
                         <div className="flex flex-col items-start gap-1">
-                          <ToneChip
-                            tone={
-                              row.result?.revision && row.result.revision > 1 ? "info" : "success"
-                            }
-                            label={
+                          <StatusBadge
+                            kind="scoreRow"
+                            value={
                               row.result?.revision && row.result.revision > 1
-                                ? "Corrected"
-                                : "Saved"
+                                ? "corrected"
+                                : "saved"
                             }
                           />
                           {grid.canScore && locked ? (
@@ -477,11 +475,9 @@ function GridBody({
                           ) : null}
                         </div>
                       ) : dirty ? (
-                        <ToneChip tone="warning" label="Unsaved" />
+                        <StatusBadge kind="scoreRow" value="unsaved" />
                       ) : (
-                        <span className="text-xs text-ink-3">
-                          {index + 1} of {grid.rows.length}
-                        </span>
+                        <span className="text-xs text-ink-3">Not entered yet</span>
                       )}
                     </td>
                   </tr>
@@ -536,7 +532,7 @@ export default function ScoreGridPage() {
         }`}
         breadcrumbs={[
           { label: "Interviews", to: `/c/${company}/interviews` },
-          { label: "Interview day" },
+          { label: "Interview day", to: `/c/${company}/interviews/day/${batchId}` },
           { label: "Test scores" },
         ]}
         actions={<DayPrintActions company={company} batchId={batchId} />}

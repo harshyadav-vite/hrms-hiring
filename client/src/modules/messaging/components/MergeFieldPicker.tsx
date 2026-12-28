@@ -26,9 +26,9 @@ export function MergeFieldPicker({
             variant="outlined"
             disabled={disabled}
             onClick={() => onInsert(f)}
-            title={f.label}
+            title={`Inserts {{ ${f.key} }}`}
           >
-            {f.key}
+            {f.label}
           </Button>
         ))}
       </div>

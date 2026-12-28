@@ -73,8 +73,19 @@ const components: Components<Omit<Theme, "components">> = {
         },
         "&.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: "var(--danger)" },
         "&.Mui-disabled": { backgroundColor: "var(--surface-2)" },
+        // Form fields are 40 px tall (v1.7): medium inputs get 10 px top and bottom, not 16.5.
+        "&.MuiInputBase-multiline:not(.MuiInputBase-sizeSmall)": {
+          paddingTop: 10,
+          paddingBottom: 10,
+        },
       },
-      input: { "&.MuiInputBase-inputSizeSmall": { padding: "5px 10px" } },
+      input: {
+        "&:not(.MuiInputBase-inputSizeSmall):not(.MuiInputBase-inputMultiline)": {
+          paddingTop: 10,
+          paddingBottom: 10,
+        },
+        "&.MuiInputBase-inputSizeSmall": { padding: "5px 10px" },
+      },
     },
   },
   MuiInputLabel: { styleOverrides: { root: { color: "var(--ink-2)" } } },

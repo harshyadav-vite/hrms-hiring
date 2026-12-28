@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Bell,
   Briefcase,
+  BriefcaseBusiness,
   Building2,
   Calendar,
   CalendarDays,
@@ -24,6 +25,7 @@ import {
   Copy,
   Database,
   Download,
+  EllipsisVertical,
   ExternalLink,
   Eye,
   EyeOff,
@@ -86,6 +88,7 @@ import {
   PanelLeft,
   ZoomIn,
   ZoomOut,
+  LayoutDashboard,
 } from "lucide-react";
 
 export const ICONS = {
@@ -95,6 +98,7 @@ export const ICONS = {
   BadgeCheck,
   Bell,
   Briefcase,
+  BriefcaseBusiness,
   Building2,
   Calendar,
   CalendarDays,
@@ -112,6 +116,7 @@ export const ICONS = {
   Copy,
   Database,
   Download,
+  EllipsisVertical,
   ExternalLink,
   Eye,
   EyeOff,
@@ -173,6 +178,7 @@ export const ICONS = {
   PanelLeft,
   ZoomIn,
   ZoomOut,
+  LayoutDashboard,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

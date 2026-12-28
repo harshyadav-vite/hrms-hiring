@@ -6,6 +6,7 @@ import { PageHeader } from "@/shared/components/PageHeader/PageHeader";
 import { Icon } from "@/shared/components/feedback";
 import { formatDateTime, formatNumber, formatTime } from "@/shared/utils/format";
 import { Facts, HealthCard, StatusChip } from "../components";
+import { jobLabel } from "../labels";
 import { formatAge, formatBytes } from "../format";
 
 const QUEUE_NAMES = ["default", "heavy", "beat"];
@@ -34,7 +35,7 @@ function Cards({ s }: { s: HealthSnapshot }) {
         />
       </HealthCard>
 
-      <HealthCard id="redis" title="Redis and queues" status={s.redis.status}>
+      <HealthCard id="redis" title="Message queue (Redis)" status={s.redis.status}>
         {s.redis.status === "ok" ? (
           <Facts
             rows={QUEUE_NAMES.map((q): [string, string] => [
@@ -44,7 +45,7 @@ function Cards({ s }: { s: HealthSnapshot }) {
           />
         ) : (
           <p className="m-0">
-            Redis cannot be reached. The app keeps working; queued emails and jobs resume when it is
+            The message queue cannot be reached. The app keeps working; queued emails and jobs resume when it is
             back.
           </p>
         )}
@@ -53,17 +54,17 @@ function Cards({ s }: { s: HealthSnapshot }) {
       <HealthCard id="worker" title="Background worker" status={s.workers.status}>
         <Facts
           rows={[
-            ["Workers answering", formatNumber(s.workers.count ?? 0)],
-            ["Names", s.workers.nodes && s.workers.nodes.length ? s.workers.nodes.join(", ") : "—"],
+            ["Workers running", formatNumber(s.workers.count ?? 0)],
+            ["Worker names", s.workers.nodes && s.workers.nodes.length ? s.workers.nodes.join(", ") : "—"],
           ]}
         />
       </HealthCard>
 
-      <HealthCard id="beat" title="Scheduler (beat)" status={s.beat.status}>
+      <HealthCard id="beat" title="Scheduler" status={s.beat.status}>
         <Facts
           rows={[
             ["Last scheduled run", s.beat.lastRunAt ? formatDateTime(s.beat.lastRunAt) : "—"],
-            ["Ago", formatAge(s.beat.ageSeconds)],
+            ["Time since", formatAge(s.beat.ageSeconds)],
           ]}
         />
       </HealthCard>
@@ -100,12 +101,12 @@ function Cards({ s }: { s: HealthSnapshot }) {
 
       <HealthCard
         id="events"
-        title="Event log partitions"
+        title="Activity log storage"
         status={s.eventPartitions.status}
       >
         <Facts
           rows={[
-            ["Months present", formatNumber(s.eventPartitions.partitions?.length ?? 0)],
+            ["Months stored", formatNumber(s.eventPartitions.partitions?.length ?? 0)],
             [
               "Missing",
               s.eventPartitions.missing && s.eventPartitions.missing.length
@@ -161,7 +162,7 @@ function Cards({ s }: { s: HealthSnapshot }) {
           <ul className="m-0 list-none p-0">
             {s.jobs.failedJobs.map((j) => (
               <li key={j.id} className="border-t border-line py-1 first:border-t-0">
-                <span className="font-mono text-xs">{j.taskName}</span>{" "}
+                <span className="font-semibold text-ink-1" title={j.taskName}>{jobLabel(j.taskName)}</span>{" "}
                 <span className="text-ink-3">{formatDateTime(j.failedAt)}</span>
                 <div className="truncate text-ink-3">{j.error}</div>
               </li>
@@ -172,12 +173,12 @@ function Cards({ s }: { s: HealthSnapshot }) {
         )}
         <p className="m-0 mt-2">
           <Link to="/admin/jobs-runs" className="text-brand-text">
-            Open job runs and failed jobs
+            Open background jobs
           </Link>
         </p>
       </HealthCard>
 
-      <HealthCard id="runs" title="Latest 20 job runs" wide>
+      <HealthCard id="runs" title="Latest 20 background jobs" wide>
         {s.jobs.recentRuns && s.jobs.recentRuns.length ? (
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">The 20 most recent background job runs</caption>
@@ -200,7 +201,9 @@ function Cards({ s }: { s: HealthSnapshot }) {
             <tbody>
               {s.jobs.recentRuns.map((r) => (
                 <tr key={r.id} className="border-t border-line">
-                  <td className="py-1 pr-3 font-mono text-xs">{r.name}</td>
+                  <td className="py-1 pr-3" title={r.name}>
+                    {jobLabel(r.name)}
+                  </td>
                   <td className="py-1 pr-3">
                     <StatusChip status={r.state} />
                   </td>

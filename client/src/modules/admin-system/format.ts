@@ -1,6 +1,3 @@
-import type { Tone } from "@/theme/tokens";
-import type { IconName } from "@/shared/icons";
-
 /** 1536 -> "1.5 KB", 5_242_880 -> "5.0 MB" (binary units, one decimal from KB up). */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
@@ -26,32 +23,4 @@ export function formatAge(seconds: number | null | undefined): string {
   if (hours < 24) return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
   const days = Math.floor(hours / 24);
   return `${days} d${hours % 24 ? ` ${hours % 24} h` : ""}`;
-}
-
-export interface StatusLook {
-  tone: Tone;
-  label: string;
-  icon: IconName;
-}
-
-const LOOKS: Record<string, StatusLook> = {
-  ok: { tone: "success", label: "OK", icon: "Check" },
-  running: { tone: "info", label: "Running", icon: "LoaderCircle" },
-  failed: { tone: "danger", label: "Failed", icon: "CircleAlert" },
-  error: { tone: "danger", label: "Error", icon: "CircleAlert" },
-  unreachable: { tone: "danger", label: "Unreachable", icon: "CircleAlert" },
-  missing: { tone: "danger", label: "Missing", icon: "CircleAlert" },
-  late: { tone: "warning", label: "Late", icon: "Clock" },
-  stale: { tone: "warning", label: "Out of date", icon: "Clock" },
-  none: { tone: "warning", label: "None yet", icon: "Info" },
-  unknown: { tone: "neutral", label: "Unknown", icon: "CircleHelp" },
-  open: { tone: "danger", label: "Open", icon: "CircleAlert" },
-  retry_pending: { tone: "info", label: "Retry pending", icon: "LoaderCircle" },
-  retried: { tone: "warning", label: "Retried", icon: "Clock" },
-  resolved: { tone: "success", label: "Resolved", icon: "Check" },
-};
-
-/** Every status is a word plus an icon, never colour alone (accessibility guide, section 5). */
-export function statusLook(status: string): StatusLook {
-  return LOOKS[status] ?? { tone: "neutral", label: status || "Unknown", icon: "CircleHelp" };
 }

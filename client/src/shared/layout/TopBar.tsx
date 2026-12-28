@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { apiUrl } from "@/api/apiBase";
 import { useCurrentCompany } from "@/shared/auth/permissions";
-import { Icon, IconAction } from "@/shared/components/feedback/Icon";
+import { IconAction } from "@/shared/components/feedback/Icon";
 import { useUiStore } from "@/shared/store/ui";
 import { CompanySwitcher } from "./CompanySwitcher";
 import { GlobalSearch } from "./GlobalSearch";
+import { HrmsMark } from "./HrmsMark";
 import { NotificationBell } from "./NotificationBell";
 import { UserMenu } from "./UserMenu";
 
@@ -25,30 +26,26 @@ function useImageLoads(src: string | undefined): boolean {
   return Boolean(src) && loaded === src;
 }
 
-function CompanyMark() {
+/** Home link with the HRMS mark, then the open company (its logo if it loads, and its name). */
+function BrandArea() {
   const company = useCurrentCompany();
   const logo = apiUrl(company?.branding.logoUrl);
   const logoOk = useImageLoads(logo);
   return (
-    <Link
-      to="/"
-      className="flex min-w-0 items-center gap-2 text-ink-1 no-underline"
-      aria-label={company ? `${company.name}, home` : "Home"}
-    >
-      {logo && logoOk ? (
-        <img src={logo} alt="" className="h-6 w-auto max-w-24 object-contain" />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="flex h-7 w-7 items-center justify-center rounded-ui bg-brand text-on-brand"
-        >
-          <Icon name="Briefcase" decorative size={16} />
+    <div className="flex min-w-0 items-center gap-3">
+      <Link to="/" className="flex items-center rounded-ui no-underline">
+        <HrmsMark />
+        <span className="sr-only">, home</span>
+      </Link>
+      {company ? (
+        <span className="hidden min-w-0 items-center gap-2 border-l border-line pl-3 lg:flex">
+          {logo && logoOk ? (
+            <img src={logo} alt="" className="h-6 w-auto max-w-24 object-contain" />
+          ) : null}
+          <span className="truncate font-medium text-ink-2">{company.name}</span>
         </span>
-      )}
-      <span className="hidden truncate font-semibold lg:inline">
-        {company?.name ?? "HRMS Hiring"}
-      </span>
-    </Link>
+      ) : null}
+    </div>
   );
 }
 
@@ -64,7 +61,7 @@ export function TopBar(props: { collapsed: boolean; isPhone: boolean; onToggleMe
         onClick={props.onToggleMenu}
         {...(props.isPhone ? {} : { "aria-expanded": !props.collapsed })}
       />
-      <CompanyMark />
+      <BrandArea />
       <CompanySwitcher />
       <div className="mx-2 min-w-0 max-w-xl flex-1">
         <GlobalSearch />

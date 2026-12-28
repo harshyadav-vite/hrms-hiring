@@ -9,7 +9,7 @@ import { PageHeader } from "@/shared/components/PageHeader";
 import { ToneChip } from "@/shared/components/chips";
 import { normalizeError } from "@/api/errors";
 import { useStoredBoolean } from "@/shared/hooks/useStoredBoolean";
-import { formatTime } from "@/shared/utils/format";
+import { SaveIndicator, type SaveState } from "@/shared/components/layout-kit";
 import { CopyLinkButton } from "../components/CopyLinkButton";
 import { QrMenu } from "../components/QrMenu";
 import { isLiveState, jobPagePath } from "../jobPaths";
@@ -32,7 +32,8 @@ export interface JobBuilderProps {
   sections?: JobBuilderSection[];
 }
 
-function SaveIndicator({
+/** One indicator for the whole builder, in the shared wording ("Saved at 02:30 PM"). */
+function BuilderSaveIndicator({
   statuses,
   dirty,
   savedAt,
@@ -42,25 +43,11 @@ function SaveIndicator({
   savedAt: string;
 }) {
   const list = Object.values(statuses);
-  const saving = list.some((s) => s.saving);
-  const error = list.find((s) => s.error)?.error ?? null;
-  const unsaved = dirty || list.some((s) => s.dirty);
-  let text = `Saved ${formatTime(savedAt)}`;
-  let tone = "text-ink-3";
-  if (saving) {
-    text = "Saving…";
-  } else if (error) {
-    text = "Could not save";
-    tone = "text-danger";
-  } else if (unsaved) {
-    text = "Unsaved changes";
-    tone = "text-ink-2";
-  }
-  return (
-    <p role="status" aria-live="polite" className={`m-0 text-xs ${tone}`}>
-      {text}
-    </p>
-  );
+  let state: SaveState = "saved";
+  if (list.some((s) => s.saving)) state = "saving";
+  else if (list.some((s) => s.error)) state = "error";
+  else if (dirty || list.some((s) => s.dirty)) state = "unsaved";
+  return <SaveIndicator state={state} savedAt={savedAt} />;
 }
 
 /** Remembered show/hide choice for the candidate preview (a UI preference only, no data). */
@@ -310,7 +297,7 @@ export function JobBuilder({ company, jobId, sections = sectionRegistry }: JobBu
             {job.requisition?.reason === "rehire" ? (
               <ToneChip tone="accent" label="Rehire" />
             ) : null}
-            <SaveIndicator statuses={statuses} dirty={anyDirty} savedAt={job.updatedAt} />
+            <BuilderSaveIndicator statuses={statuses} dirty={anyDirty} savedAt={job.updatedAt} />
             {job.panelOnly ? null : (
               <>
                 <QrMenu company={company} job={job} />

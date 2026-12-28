@@ -15,7 +15,8 @@ import { Icon, NotFoundPage } from "@/shared/components/feedback";
 import { ImportButton, TemplateDownloadLink } from "@/shared/components/import";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDate, formatDateTime, formatINR, formatNumber } from "@/shared/utils/format";
-import { REASON_LABEL, STATE_OPTIONS, StateChip } from "../chips";
+import { StatusBadge } from "@/shared/status";
+import { reasonLabel, STATE_OPTIONS } from "../chips";
 import { REASON_OPTIONS } from "../schemas";
 import { RequisitionFormDialog } from "../components/RequisitionFormDialog";
 import { ReturnBulkDialog } from "../components/ReturnBulkDialog";
@@ -29,7 +30,7 @@ function budgetText(r: Requisition): string {
 const columns: ColumnDef<Requisition>[] = [
   {
     key: "number",
-    header: "Number",
+    header: "Requisition no.",
     sortable: true,
     searchable: true,
     width: 190,
@@ -48,6 +49,19 @@ const columns: ColumnDef<Requisition>[] = [
     render: (r) => r.roleTitle,
   },
   {
+    key: "state",
+    header: "Status",
+    sortable: true,
+    width: 120,
+    filter: { type: "enum", options: STATE_OPTIONS },
+    render: (r) => (
+      <span className="inline-flex items-center gap-1">
+        <StatusBadge kind="requisition" value={r.state} />
+        {r.locked ? <Icon name="Lock" size={13} label="Locked" /> : null}
+      </span>
+    ),
+  },
+  {
     key: "department",
     header: "Department",
     sortable: true,
@@ -64,7 +78,7 @@ const columns: ColumnDef<Requisition>[] = [
   },
   {
     key: "budgetMax",
-    header: "Budget (per year)",
+    header: "Budget (₹ per year)",
     sortable: true,
     align: "right",
     width: 220,
@@ -79,25 +93,12 @@ const columns: ColumnDef<Requisition>[] = [
     render: (r) => formatDate(r.targetJoining),
   },
   {
-    key: "state",
-    header: "Status",
-    sortable: true,
-    width: 120,
-    filter: { type: "enum", options: STATE_OPTIONS },
-    render: (r) => (
-      <span className="inline-flex items-center gap-1">
-        <StateChip value={r.state} />
-        {r.locked ? <Icon name="Lock" size={13} label="Locked" /> : null}
-      </span>
-    ),
-  },
-  {
     key: "reason",
     header: "Reason",
     width: 120,
     hiddenByDefault: true,
     filter: { type: "enum", options: REASON_OPTIONS },
-    render: (r) => REASON_LABEL[r.reason] ?? r.reason,
+    render: (r) => reasonLabel(r.reason),
   },
   { key: "raisedBy", header: "Raised by", sortable: true, render: (r) => r.raisedByName },
   {
@@ -136,6 +137,11 @@ export default function RequisitionsPage() {
         permission: "requisitions.approve",
         confirm: (n) =>
           `Approve ${n} ${n === 1 ? "requisition" : "requisitions"}? Approved requisitions are locked.`,
+        resultWording: {
+          nounSingular: "requisition",
+          nounPlural: "requisitions",
+          pastVerb: "approved",
+        },
         disabledReason: onlySubmitted("approved"),
         run: (sel, opts) =>
           bulkApproveRequisitions(company, selectionBody(sel), opts?.idempotencyKey),
@@ -145,6 +151,11 @@ export default function RequisitionsPage() {
         label: "Return…",
         permission: "requisitions.approve",
         confirm: (n) => `Return ${n} ${n === 1 ? "requisition" : "requisitions"}?`,
+        resultWording: {
+          nounSingular: "requisition",
+          nounPlural: "requisitions",
+          pastVerb: "returned",
+        },
         disabledReason: onlySubmitted("returned"),
         Dialog: (props) => <ReturnBulkDialog company={company} {...props} />,
       },
@@ -192,8 +203,14 @@ export default function RequisitionsPage() {
         bulkActions={bulkActions}
         onRowOpen={(r) => void navigate(`/c/${company}/requisitions/${r.id}`)}
         emptyMessage={{
-          noData: `No requisitions yet${canCreate ? " — raise one to start hiring" : ""}`,
+          noData: "No requisitions yet.",
           noMatch: "No requisitions match your filters",
+          ...(canCreate
+            ? {
+                hint: "Raise one to start hiring a role.",
+                action: { label: "New requisition", onClick: () => setCreating(true) },
+              }
+            : { hint: "Requisitions raised in this company will appear here." }),
         }}
       />
       {canCreate ? (
