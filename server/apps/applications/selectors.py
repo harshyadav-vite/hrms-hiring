@@ -519,8 +519,10 @@ def stage_counts_payload(ctx, job) -> dict:
 def board_payload(ctx, job, viewer: Viewer) -> dict:
     """Columns for one job: the movable group from the job's stage template (Applied, Screening,
     Shortlisted and the custom sub-stages in the template's order, H01), then read-only
-    interview..hired, plus counts of closed applications (H02)."""
-    from apps.stages.selectors import column_spec
+    interview..hired, plus counts of closed applications (H02). ``post_hire_steps`` are the
+    template's steps after Hired (only the "Workman onboarding" stub, U78): shown, never a column a
+    card can be in."""
+    from apps.stages.selectors import column_spec, post_hire_steps, template_for_job
 
     base = readable_applications(ctx).filter(job_post=job)
     counts = stage_counts(base)
@@ -549,6 +551,7 @@ def board_payload(ctx, job, viewer: Viewer) -> dict:
             {"stage": s, "label": STAGE_LABELS[s], "count": counts.get(s, 0)}
             for s in CLOSED_BOARD_STAGES
         ],
+        "post_hire_steps": post_hire_steps(template_for_job(job)),
     }
 
 
