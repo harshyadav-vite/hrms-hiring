@@ -35,6 +35,10 @@ class PipelineStage(BaseModel, CompanyOwned):
 class StageTemplate(BaseModel, CompanyOwned):
     name = models.CharField(max_length=120)
     is_default = models.BooleanField(default=False)
+    # Adds the "Workman onboarding" step after Hired (a stub for now: the board shows it as under
+    # development). Set only from the backend (``manage.py seed_pipeline_templates``); the template
+    # API neither shows a switch for it nor accepts it. See hrms-workman_integration plan 3.1.
+    workman_onboarding = models.BooleanField(default=False, db_default=False)
     stages = models.ManyToManyField(
         PipelineStage, through="StageTemplateItem", related_name="templates"
     )

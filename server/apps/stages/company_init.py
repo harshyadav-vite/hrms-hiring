@@ -61,6 +61,7 @@ def copy_stages(source, company, *, actor=None) -> dict:
             company=company,
             name=template.name,
             is_default=is_default,
+            workman_onboarding=template.workman_onboarding,
             created_by=actor,
             updated_by=actor,
         )

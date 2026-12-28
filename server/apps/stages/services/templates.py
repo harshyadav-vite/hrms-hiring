@@ -271,3 +271,36 @@ def update_template(ctx, template_id, data: dict, *, expected_updated_at=None, r
 
 
 __all__ = ["create_template", "refuse_if_stranded", "update_template", "validate_entries"]
+
+
+STANDARD_TEMPLATE_NAME = "Standard pipeline"
+WORKMAN_TEMPLATE_NAME = "Workman onboarding pipeline"
+
+
+def seed_pipeline_pair(ctx, *, request=None) -> list[tuple[StageTemplate, bool]]:
+    """Backend only (``manage.py seed_pipeline_templates``): two pipeline templates a job can choose
+    between, "Standard pipeline" (ends at Hired) and "Workman onboarding pipeline" (the same, plus
+    the stub step after Hired). Core stages only, so removing the demo data never trips over them;
+    HR may add custom stages from the screen and the Workman flag stays on. Neither becomes the
+    default unless the company has no template yet (then Standard does).
+
+    Idempotent: a template of either name (any capitals) is reused, and the Workman one is switched
+    on. Returns ``[(standard, created), (workman, created)]``."""
+    with transaction.atomic():
+        return [
+            _seed_one(ctx, STANDARD_TEMPLATE_NAME, workman=False, request=request),
+            _seed_one(ctx, WORKMAN_TEMPLATE_NAME, workman=True, request=request),
+        ]
+
+
+def _seed_one(ctx, name: str, *, workman: bool, request) -> tuple[StageTemplate, bool]:
+    found = company_templates(ctx.company).select_for_update().filter(name__iexact=name).first()
+    created = found is None
+    if created:
+        found = create_template(ctx, {"name": name, "entries": list(CORE_ORDER)}, request=request)
+    if workman and not found.workman_onboarding:
+        found.workman_onboarding = True
+        found.updated_by = ctx.actor
+        found.save(update_fields=["workman_onboarding", "updated_by", "updated_at"])
+        _event(ctx, "updated", found, {"after": {"workman_onboarding": True}}, request)
+    return found, created

@@ -211,6 +211,7 @@ def template_payload(template: StageTemplate, *, names: dict[str, str] | None = 
         "name": template.name,
         "is_default": template.is_default,
         "entries": entries,
+        "post_hire_steps": post_hire_steps(template),
         "jobs_using": template.job_posts.count(),
         "created_at": template.created_at,
         "updated_at": template.updated_at,
@@ -234,6 +235,16 @@ def template_page(ctx, params):
         company_templates(ctx.company).prefetch_related("items"), params, template_filter_spec()
     )
     return paginate(qs, params, to_payload=template_payload)
+
+
+def post_hire_steps(template: StageTemplate | None) -> list[dict]:
+    """Steps after Hired. Only "Workman onboarding" exists, and it is a stub: no application can be
+    moved there and the board shows it as under development."""
+    if template is None or not template.workman_onboarding:
+        return []
+    return [
+        {"key": "workman_onboarding", "label": "Workman onboarding", "status": "under_development"}
+    ]
 
 
 # --- columns of the kanban ------------------------------------------------------------------
@@ -317,6 +328,7 @@ def pipeline_columns(ctx, job) -> dict:
         "template_name": template.name if template else None,
         "uses_default": not job.stage_template_id,
         "columns": columns,
+        "post_hire_steps": post_hire_steps(template),
         "closed": [
             {"stage": key, "label": label, "count": counts.get(key, 0)}
             for key, label in CLOSED_COLUMNS
